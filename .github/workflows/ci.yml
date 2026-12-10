@@ -34,10 +34,11 @@ jobs:
           node-version: 20
           cache: npm
 
+      # La implementación Python es stdlib pura: no hay requirements.txt,
+      # así que `cache: pip` hacía fallar el "Post Run" del action.
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: pip
 
       - name: Instalar dependencias
         run: npm install
