@@ -42,6 +42,11 @@ jobs:
       - name: Instalar dependencias
         run: npm install
 
+      # Este job ejecuta `npm run wpt` y `validate`, y el guardián del runner
+      # WPT corre en Chromium: sin navegador, ambos pasos fallan.
+      - name: Navegador Chromium (WPT y validate)
+        run: npx playwright install chromium
+
       - name: Suite Node (tests + conformidad de las dos implementaciones)
         run: npm test
 

@@ -54,6 +54,10 @@ la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompati
   real construido en Node.
 - **Un test nuevo asumía la caché local** (`datasets/`) y dejaba la CI en rojo
   sin que el producto fallara; ahora se omite sin caché, como el recuenta.
+- **La CI en rojo por falta de Chromium**: el job `verificacion` corre
+  `npm run wpt` y `validate` (el guardián WPT usa Chromium) pero no instalaba
+  el navegador; los tres jobs de navegadores sí pasaban, así que el fallo sólo
+  se veía en el primer job. Añadido `npx playwright install chromium`.
 - **Documentación corregida**: el JSON de entrada lleva `schema.collections`
   (no plano), el `body` contiene los contenedores de destino y el empaquetador
   inserta los `<lwd-view>`; `render` es `table|kpi|list|json` (no `csv`); las
