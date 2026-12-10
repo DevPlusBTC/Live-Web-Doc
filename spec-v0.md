@@ -406,7 +406,7 @@ Demo de 5000 filas × 7 columnas (`examples/src/escala.json`), Node 20:
 
 Ahorro frente a JSON+gzip: **49,6 %**; frente a JSON crudo: **94,3 %**. Decodificación completa (base64 + gunzip + decodificar): **6 ms**. El documento `.lwd` completo de la demo pasa de `936,5 KB` (JSON legible) a `119,0 KB` (**87,3 %** de ahorro).
 
-> **Coste asumido:** el runtime va inline en el `.lwd` (autocontenido) y v2 lo ha engordado en ~7,7 KB. En documentos con muchos datos la ganancia es muy superior; en documentos diminutos el formato de datos es irrelevante frente al runtime. El runtime inline se **minifica en build-time** con `terser` (≈57,3 KB por documento en las demos; sin `terser` el build sigue funcionando sin minificar y lo avisa). La siguiente palanca de peso es **compartir el runtime por origen** (un `.js` externo cacheable), que rompería la autocontención de un solo archivo y queda fuera del alcance de v0.2.
+> **Coste asumido:** el runtime va inline en el `.lwd` (autocontenido) y v2 lo ha engordado en ~7,7 KB. En documentos con muchos datos la ganancia es muy superior; en documentos diminutos el formato de datos es irrelevante frente al runtime. El runtime inline se **minifica en build-time** con `terser` (≈57,4 KB por documento en las demos; sin `terser` el build sigue funcionando sin minificar y lo avisa). La siguiente palanca de peso es **compartir el runtime por origen** (un `.js` externo cacheable), que rompería la autocontención de un solo archivo y queda fuera del alcance de v0.2.
 
 ## 12. Persistencia e intercambio
 
@@ -431,7 +431,7 @@ El identificador por defecto es `meta.name`. No se exige COOP/COEP ni Workers. L
 - **`toCSV(name)` / `fromCSV(name, text)` / `exportCSV()`**: CSV con la cabecera del esquema y coerción de tipos. Es el formato de intercambio tabular.
 - **Binario columnar** (`format="columnar"`): formato interno de empaquetado.
 
-> **Decisión sobre Apache Arrow IPC:** no se implementa. Medido en la misma demo de 5000 filas, `columnar v2 + gzip` queda en **31,7 KB** frente a los **45,5 KB** de Arrow IPC+gzip, y el runtime propio pesa **122,0 KB** sin minificar (57,3 KB minificado) frente a los **8,3 MB** de `apache-arrow`. El formato IPC de Arrow se basa en FlatBuffers, lo que añadiría una superficie de parseo grande sin ganar en tamaño. El formato de intercambio externo es **CSV/JSON**; el binario columnar v2 es el formato de empaquetado interno.
+> **Decisión sobre Apache Arrow IPC:** no se implementa. Medido en la misma demo de 5000 filas, `columnar v2 + gzip` queda en **31,7 KB** frente a los **45,5 KB** de Arrow IPC+gzip, y el runtime propio pesa **122,0 KB** sin minificar (57,4 KB minificado) frente a los **8,3 MB** de `apache-arrow`. El formato IPC de Arrow se basa en FlatBuffers, lo que añadiría una superficie de parseo grande sin ganar en tamaño. El formato de intercambio externo es **CSV/JSON**; el binario columnar v2 es el formato de empaquetado interno.
 
 ## 13. Ejemplos
 
@@ -497,7 +497,7 @@ cliente; no hay broker, ni cuenta, ni sesión.
 - `export()` y `snapshot()` incluyen `crdt` y `nodeId`; el runtime reconstruye
   las estampas y adelanta el reloj al cargar.
 
-El runtime inline crece con la red y el transporte: **57,3 KB** minificados
+El runtime inline crece con la red y el transporte: **57,4 KB** minificados
 (`codec` 9,6 + `persist` 2,3 + `core` 24,6 + `stream` 2,4 + `transport` 4,6 + `lwd` 7,8). Es el
 precio de la autonomía: la alternativa es un servidor al que pagar y escalar.
 
@@ -552,7 +552,7 @@ navegador: compone primitivas existentes.
 - Sin IndexedDB, la persistencia degrada a memoria (no sobrevive a la recarga).
 - `crypto.subtle` solo existe en contexto seguro; si falta, la huella usa FNV-1a.
 - **Build:** el empaquetador minifica el runtime inline con `terser`, que es **dependencia de desarrollo** (`devDependencies`). Sin ella, el build sigue funcionando con el runtime sin minificar y lo avisa por consola. El `.lwd` generado no depende de nada.
-- **Peso del runtime:** el 89 % de un documento pequeño es runtime inline (57,3 KB minificados con la red y el transporte), que es la factura del autocontenido. Es la **firma de compromiso** de "un solo archivo": la alternativa (runtime externo cacheado) reduce el documento a ~5 KB pero pierde la apertura con doble clic.
+- **Peso del runtime:** el 89 % de un documento pequeño es runtime inline (57,4 KB minificados con la red y el transporte), que es la factura del autocontenido. Es la **firma de compromiso** de "un solo archivo": la alternativa (runtime externo cacheado) reduce el documento a ~5 KB pero pierde la apertura con doble clic.
 - **Transporte:** al servirse por HTTP, gzip deja un `.lwd` de 58,3 KB en 18,0 KB (−69 %) y brotli en 15,9 KB (−73 %). `tools/serve.js` los sirve comprimidos. No aplica a `file://`.
 
 ## 16.1 Escala, compatibilidad y accesibilidad verificadas
@@ -562,7 +562,7 @@ navegador: compone primitivas existentes.
 - **Compatibilidad:** el runtime no usa API exclusiva de Chromium. El **e2e completo pasa en Chromium 159, Firefox 159 y WebKit 2.48 (39/39 en los tres)**; WebKit 2.48 es el motor de Safari 27.2, así que Safari queda cubierto. Las recetas de arranque en el sandbox están en `docs/audit.md`.
 - **Descompresión:** inflador DEFLATE/GZIP propio con CRC32, ISIZE y límite de salida (256 MB), porque `DecompressionStream` de Firefox 159 es ~430× más lento.
 - **Accesibilidad:** contraste del texto atenuado ≥ 4,5:1 en modo claro y oscuro; `lang`, `<title>`, `viewport` y `color-scheme` en todo documento (`tests/a11y.test.js`).
-- **Cobertura (verificada):** `npm test` **183 tests, 182 pass, 0 fail, 1 skip**; e2e **39/39 en Chromium 159, Firefox 159 y WebKit 2.48 (Safari 27.2)**; `tools/agent-check.js --strict` **10/10** documentos; build de las demos byte-idéntico y sitemap idempotente; auditoría adversarial (`npm run audit`) **189 casos, 0 fallos**; validación integral (`npm run validate`) **67 comprobaciones, 0 fallos**; suite de conformidad estilo `web-platform-tests` (`wpt/`, `npm run wpt`) **99 pruebas, 0 fallos** en Chromium 159, Firefox 159 y WebKit 2.48.
+- **Cobertura (verificada):** `npm test` **184 tests, 0 fallos** (en CI se omiten dos: la recuenta del CSV y un caso de `BroadcastChannel`); e2e **39/39 en Chromium 159, Firefox 159 y WebKit 2.48 (Safari 27.2)**; `tools/agent-check.js --strict` **10/10** documentos; build de las demos byte-idéntico y sitemap idempotente; auditoría adversarial (`npm run audit`) **189 casos, 0 fallos**; validación integral (`npm run validate`) **67 comprobaciones, 0 fallos**; suite de conformidad estilo `web-platform-tests` (`wpt/`, `npm run wpt`) **99 pruebas, 0 fallos** en Chromium 159, Firefox 159 y WebKit 2.48.
 - **Casos borde corregidos por la auditoría:** vistas circuladas (ahora lanzan `Vista circular`, antes agotaban la pila); `setData` con un no-array (antes vaciaba la colección en silencio); `limit: 0` / `offset: 0` (antes se ignoraban por falsedad); `fromCSV` con saltos de línea en campos entrecomillados; y `busHub`, que con el veto `aplicandoRemoto` no garantizaba la convergencia si dos nodos arrancaban a la vez. Cada corrección tiene su test de regresión. Informe completo en `docs/audit.md`.
 - **El códec siempre rechaza:** `unpack` devuelve promesa en **todos** los caminos. Antes, con `gzip:false`, la validación de cabecera se hacía fuera de la promesa y **lanzaba síncronamente**, de modo que la misma llamada a veces rechazaba y a veces lanzaba. Test de regresión en `tests/codec.test.js`.
 - **El runner de `web-platform-tests` no puede volver a ser ciego:** el fallo del conteo (`!x.estado`, que siempre daba 0) quedó cerrado con `contarFallos()` extraído, `tests/wpt-runner.test.js` y una comprobación de `tools/validate.js` que inyecta un fallo deliberado y exige que el runner lo detecte.

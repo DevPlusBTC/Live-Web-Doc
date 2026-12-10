@@ -211,12 +211,12 @@ test("caso real: el documento se carga y rinde en un tiempo razonable", async ()
   assert.ok(vistas < 2000, "las vistas agregadas se calculan en menos de 2 s (" + vistas + " ms)");
 });
 
-test("caso real: la fecha de recuperación es determinista (no la del build)", async () => {
+test("caso real: la fecha de recuperación es determinista (no la del build)", { skip: !fs.existsSync(CSV) && "no está la caché datasets/csn/" }, async () => {
   // Hallazgo de la auditoría: `retrievedAt` era `new Date()`, así que
   // reconstruir cambiaba el .lwd byte a byte y la procedencia mentía. Debe ser
   // la fecha de la caché más reciente, no la del momento de compilar.
+  // (En un clon limpio no hay caché: se omite, igual que el recuenta.)
   const { doc } = await cargar();
-  assert.ok(fs.existsSync(CSV), "la caché del CSV está presente");
   const vividos = path.join(RAIZ, "datasets", "csn", "vivos.json");
   const candidatos = [CSV, vividos].filter((p) => fs.existsSync(p)).map((p) => fs.statSync(p).mtimeMs);
   const esperada = new Date(Math.max.apply(null, candidatos)).toISOString();

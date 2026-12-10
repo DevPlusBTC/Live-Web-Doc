@@ -22,7 +22,7 @@ Estado al cierre del P0 de producción y del caso de uso real.
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | **183 tests, 182 pass, 0 fail, 1 skip** |
+| `npm test` | **184 tests, 0 fallos** (2 omitidos en CI sin caché) |
 | e2e Chromium 159 / Firefox 159 / WebKit 2.48 | **39/39 en los tres** |
 | `web-platform-tests` (`wpt/`) | **99 pruebas, 0 fallos** en los tres motores |
 | Diferenciación JS ↔ Python | **1096 operaciones, 0 diferencias** |
@@ -31,7 +31,7 @@ Estado al cierre del P0 de producción y del caso de uso real.
 | Validación integral | **67 comprobaciones, 0 fallos** |
 | Contratos de agente | **10/10** documentos conformes |
 | Build de demos | byte-idéntico (dos pasadas) |
-| `npm pack --dry-run` | 112 ficheros · 9,8 MB desempaquetado · 5,75 MB tarball |
+| `npm pack --dry-run` | 121 ficheros · 9,8 MB desempaquetado · 5,77 MB tarball |
 
 Los detalles de la auditoría están en [`audit.md`](audit.md).
 
@@ -75,6 +75,11 @@ una implementación nativa.
 - **Escala**: el documento se descarga entero; no es streaming de colecciones
   enormes.
 - **Adopción temprana**: la spec es v0.2; puede cambiar.
+- **La regeneración del caso real depende de la red**: `npm run build:examples`
+  (y por tanto la CI) descarga el catálogo de Zenodo y la portada del CSN. Si
+  cualquiera de las dos fuentes cae o cambia de forma, la regeneración falla.
+  Por eso el artefacto commiteado es el `.lwd` ya empaquetado; regenerar es una
+  operación explícita, no una dependencia del arranque.
 
 ## 6. Hoja de ruta sugerida
 

@@ -82,15 +82,21 @@ function asegurarCatalogo() {
   }
   console.log("gen:sismos  catálogo: descargando " + URL_ZIP);
   return descargar(URL_ZIP).then((buf) => {
-    // El zip es pequeño (4,6 MB) y solo contiene el CSV que nos interesa: se
-    // descomprime en memoria con `unzip -p` (sin dependencias).
+    // El zip es pequeño (4,6 MB) y solo contiene el CSV que nos interesa.
+    // `unzip -p /dev/stdin` NO funciona con `execFileSync({ input })`: ahí la
+    // entrada es un pipe y unzip necesita un fichero seekable. Se escribe un
+    // temporal y se borra. (Fallo real: en un clon limpio la descarga rompía.)
     const { execFileSync } = require("child_process");
     fs.mkdirSync(DIR_DATASETS, { recursive: true });
-    const csv = execFileSync("unzip", ["-p", "/dev/stdin", "CHILE_SEISMICITY_RELOCATED.csv"], {
-      input: buf, maxBuffer: 64 * 1024 * 1024
-    });
-    fs.writeFileSync(CSV_CATEGORIA, csv);
-    console.log("gen:sismos  catálogo: " + (csv.length / 1024 / 1024).toFixed(2) + " MB guardados");
+    const temporal = path.join(DIR_DATASETS, ".descarga.zip");
+    fs.writeFileSync(temporal, buf);
+    try {
+      const csv = extraerCSVZip(temporal);
+      fs.writeFileSync(CSV_CATEGORIA, csv);
+      console.log("gen:sismos  catálogo: " + (csv.length / 1024 / 1024).toFixed(2) + " MB guardados");
+    } finally {
+      try { fs.unlinkSync(temporal); } catch (e) { /* si no existe, no pasa nada */ }
+    }
   });
 }
 
@@ -498,6 +504,18 @@ document.addEventListener("lwd:ready", function () {
 
 /* ---------------- 4. salida ---------------- */
 
+/** Extrae el CSV del zip de Zenodo.
+ *  El zip lleva un directorio raíz con fecha, así que se localiza el CSV por
+ *  sufijo (comodín de unzip), no por ruta exacta. Y `unzip -p /dev/stdin` no
+ *  sirve con `execFileSync({ input })` (pipe no seekable): hace falta un
+ *  fichero. Los dos fallos rompían la regeneración en un clon limpio. */
+function extraerCSVZip(rutaZip) {
+  const { execFileSync } = require("child_process");
+  return execFileSync("unzip", ["-p", rutaZip, "*CHILE_SEISMICITY_RELOCATED.csv"], {
+    maxBuffer: 64 * 1024 * 1024
+  });
+}
+
 /** Fecha de recuperación determinista: la de la caché más reciente.
  *  Un `new Date()` haría que el build no fuera reproducible (y la procedencia
  *  mentiría: «recuperado hoy» aunque la caché no haya cambiado). */
@@ -509,7 +527,7 @@ function marcaDeRecuperacion() {
   return new Date(Math.max.apply(null, candidatos)).toISOString();
 }
 
-(async function main() {
+async function main() {
   fs.mkdirSync(DIR_DATASETS, { recursive: true });
   await asegurarCatalogo();
   const cat = leerCatalogo();
@@ -527,7 +545,13 @@ function marcaDeRecuperacion() {
   fs.writeFileSync(fuente, JSON.stringify(doc));
   await build(fuente, path.join(RAIZ, "examples", "sismos.lwd"), true);
   console.log("gen:sismos  caso real generado: examples/sismos.lwd");
-})().catch(function (e) {
-  console.error("gen:sismos: " + (e && e.stack ? e.stack : e));
-  process.exit(1);
-});
+}
+
+module.exports = { extraerCSVZip, marcaDeRecuperacion };
+
+if (require.main === module) {
+  main().catch(function (e) {
+    console.error("gen:sismos: " + (e && e.stack ? e.stack : e));
+    process.exit(1);
+  });
+}

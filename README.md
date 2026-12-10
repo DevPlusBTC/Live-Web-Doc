@@ -49,7 +49,7 @@ npm install        # devDependencies: jsdom (tests), terser (build), playwright 
 npm test
 ```
 
-Incluye **183 tests**: semántica del núcleo (consultas, operadores, agregados, `distinct`, vistas encadenadas), **gobernanza ejecutable**, **códec columnar v2**, **CRDT e invariantes**, **red y transporte entre máquinas**, **persistencia e intercambio CSV**, **huella del contrato**, contrato de agente, **skill de agente e indexación**, empaquetado, **minificación del runtime**, runtime en navegador (jsdom) y **conformidad de las dos implementaciones**. Además, con navegadores reales (**39 comprobaciones e2e** por navegador, incluida la apertura local por `file://` de las 10 demos):
+Incluye **184 tests**: semántica del núcleo (consultas, operadores, agregados, `distinct`, vistas encadenadas), **gobernanza ejecutable**, **códec columnar v2**, **CRDT e invariantes**, **red y transporte entre máquinas**, **persistencia e intercambio CSV**, **huella del contrato**, contrato de agente, **skill de agente e indexación**, empaquetado, **minificación del runtime**, runtime en navegador (jsdom) y **conformidad de las dos implementaciones**. Además, con navegadores reales (**39 comprobaciones e2e** por navegador, incluida la apertura local por `file://` de las 10 demos):
 
 ```bash
 npx playwright install chromium firefox webkit
@@ -67,7 +67,7 @@ la caché del caso real, no parte del paquete). Medido:
 
 ```bash
 npm pack --dry-run --json
-# 112 ficheros · desempaquetado 9,8 MB · tarball 5,75 MB
+# 121 ficheros · desempaquetado 9,8 MB · tarball 5,77 MB
 # incluye examples/sismos.lwd (3,36 MB); no incluye datasets/
 ```
 
@@ -224,7 +224,7 @@ Atributos: `format="columnar"` y `encoding="gzip"` (este último se omite con `-
 
 ### Peso del documento
 
-El runtime viaja **inline** (autocontenido), así que es casi todo el peso de un documento pequeño. El build lo **minifica** con `terser` (dependencia de desarrollo, sólo para el build): el runtime inline queda en **57,3 KB** (codec 13,3 · persist 2,3 · core 26,9 · stream 2,4 · transport 4,5 · runtime 7,9).
+El runtime viaja **inline** (autocontenido), así que es casi todo el peso de un documento pequeño. El build lo **minifica** con `terser` (dependencia de desarrollo, sólo para el build): el runtime inline queda en **57,4 KB** (codec 13,3 · persist 2,3 · core 26,9 · stream 2,4 · transport 4,5 · runtime 7,9).
 
 | demo | Ola 3b (histórico) | actual (Ola 5) |
 |---|---|---|
@@ -249,7 +249,7 @@ node tools/build-lwd.js examples/src/escala.json -o examples/escala.lwd --no-min
 
 Sin `terser` el build sigue funcionando y lo avisa por consola; el `.lwd` generado no depende de nada.
 
-**El runtime está en su suelo.** Minificación por módulos o como bundle único da lo mismo (57,3 KB con la red, el transporte y el inflador) y las opciones agresivas (`unsafe`, `passes: 2`) sólo sacan <2 %: el 89 % de un documento pequeño es runtime, y esa es la factura del autocontenido. Bajar más exigiría recortar características del estándar.
+**El runtime está en su suelo.** Minificación por módulos o como bundle único da lo mismo (57,4 KB con la red, el transporte y el inflador) y las opciones agresivas (`unsafe`, `passes: 2`) sólo sacan <2 %: el 89 % de un documento pequeño es runtime, y esa es la factura del autocontenido. Bajar más exigiría recortar características del estándar.
 
 ### Transporte
 
@@ -513,7 +513,7 @@ await document.lwd.contractFingerprint(); // SHA-256 si hay crypto.subtle; si no
 
 `capabilities()` permite a una app adaptarse: si no hay `CompressionStream` el runtime avisa al decodificar un documento columnar, y si no hay IndexedDB la persistencia degrada a memoria sin romper. La huella del contrato detecta manipulaciones (p. ej. un contrato editado a mano).
 
-> **Sobre Apache Arrow IPC:** no se implementa. Medido en la misma demo, `columnar v2 + gzip` queda en **31,7 KB** frente a los **45,5 KB** de Arrow IPC+gzip, con un runtime propio de **122,0 KB** (sin minificar; 57,3 KB minificado) frente a los **8,3 MB** de `apache-arrow`. El binario columnar propio cubre el empaquetado y CSV/JSON el intercambio. Demo: `examples/persistido.html`.
+> **Sobre Apache Arrow IPC:** no se implementa. Medido en la misma demo, `columnar v2 + gzip` queda en **31,7 KB** frente a los **45,5 KB** de Arrow IPC+gzip, con un runtime propio de **122,0 KB** (sin minificar; 57,4 KB minificado) frente a los **8,3 MB** de `apache-arrow`. El binario columnar propio cubre el empaquetado y CSV/JSON el intercambio. Demo: `examples/persistido.html`.
 
 ## Documentación
 

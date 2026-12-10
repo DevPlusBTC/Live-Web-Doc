@@ -100,7 +100,13 @@ function servirProxy(nombre, req, res) {
     let total = 0;
     ar.on("data", (c) => {
       total += c.length;
-      if (total > conf.maximo) { req.destroy(); return; }
+      if (total > conf.maximo) {
+        // Hay que cortar también la respuesta aguas arriba: si sólo se cierra el
+        // socket del cliente, la conexión con la fuente sigue leyendo.
+        ar.destroy();
+        req.destroy();
+        return;
+      }
       cuerpo.push(c);
     });
     ar.on("end", () => {
@@ -147,7 +153,7 @@ const server = http.createServer((req, res) => {
       "Content-Type": MIME[ext] || "application/octet-stream",
       "Cache-Control": "no-store"
     }, cabecerasSeguridad());
-    // Compresión de transporte: un .lwd de 58,3 KB baja a ~18,0 KB (gzip) y ~15,9 KB (brotli).
+    // Compresión de transporte: un .lwd de 64,6 KB baja a ~20,5 KB (gzip) y ~18,0 KB (brotli).
     const codigo = acceptEncoding(req);
     const comprimido = codigo ? comprimirSiConviene(data, codigo) : null;
     if (comprimido) {

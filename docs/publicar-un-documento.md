@@ -20,14 +20,16 @@ node tools/build-lwd.js mifactoria.json -o mifactoria.lwd
     "license": "CC-BY-4.0"
   },
   "schema": {
-    "ventas": {
-      "key": "id",
-      "fields": {
-        "id": "integer",
-        "fecha": "string",
-        "region": "string",
-        "producto": "string",
-        "monto": "number"
+    "collections": {
+      "ventas": {
+        "key": "id",
+        "fields": {
+          "id": "integer",
+          "fecha": "string",
+          "region": "string",
+          "producto": "string",
+          "monto": "number"
+        }
       }
     }
   },
@@ -51,10 +53,16 @@ node tools/build-lwd.js mifactoria.json -o mifactoria.lwd
   },
   "views": [
     { "name": "por_region", "target": "#tabla-region", "render": "table",
-      "from": "ventas", "select": ["region", { "total": { "fn": "sum", "field": "monto" } }],
-      "groupBy": ["region"], "orderBy": [{ "field": "total", "dir": "desc" }] }
+      "label": "Por región",
+      "definition": {
+        "from": "ventas",
+        "select": ["region", { "total": { "fn": "sum", "field": "monto" } }],
+        "groupBy": ["region"],
+        "orderBy": [{ "field": "total", "dir": "desc" }]
+      }
+    }
   ],
-  "body": "<h1>Ventas 2026</h1><lwd-view name=\"por_region\"></lwd-view>"
+  "body": "<h1>Ventas 2026</h1><div id=\"tabla-region\"></div>"
 }
 ```
 
@@ -71,7 +79,8 @@ node tools/build-lwd.js mifactoria.json -o mifactoria.lwd
 
 ### `schema`
 
-Cada colección declara `key` (campo identificador) y `fields` con tipos:
+Va envuelto en `collections` (es lo que lee el runtime y lo que documenta la
+spec): cada colección declara `key` (campo identificador) y `fields` con tipos:
 `string`, `number`/`float`, `integer`/`int`, `boolean`/`bool`, `date`, `json`.
 
 Además de `key`/`fields`, una colección puede declarar **políticas** (véase la
@@ -80,9 +89,12 @@ referencia de la API y `spec-v0.md`): `readOnly`, `required`, `unique`,
 
 ### `views`
 
-Declarativas: `name`, `from` (colección u otra vista), `where`, `select`,
-`groupBy`, `orderBy`, `limit`, `offset`, `distinct`, `target`, `render`
-(`table`, `kpi`, `list`, `csv`). Las vistas pueden **encadenarse**
+Declarativas: `name`, `target`, `render` y, en la definición, `from`
+(colección u otra vista), `where`, `select`, `groupBy`, `orderBy`, `limit`,
+`offset`, `distinct`. El empaquetador acepta la definición en un objeto
+`definition` (forma recomendada, y la que genera él) o plana (las propiedades
+de definición en el mismo objeto que `name`). `render` admite `table`, `kpi`,
+`list` y `json` (texto JSON). Las vistas pueden **encadenarse**
 (`fromView`/`from` apuntando a otra vista) y su linaje se resolve
 automáticamente.
 
@@ -105,10 +117,11 @@ El `.lwd` es HTML con:
 
 - `<meta name="livewebdoc" content="0.2">`;
 - bloques `<lwd-schema>`, `<lwd-data>`, `<lwd-provenance>`, `<lwd-view>` y
-  `<lwd-agent>`;
+  `<lwd-agent>` (**los genera el empaquetador** a partir de tu JSON);
 - el runtime inline en un `<script>`;
-- el `body` que hayas escrito, con `<lwd-view name="…">` donde quieras que se
-  renderice cada vista.
+- tu `body`, que sólo necesita los **contenedores de destino** (`<div
+  id="tabla-region">`) que referencian los `target` de las vistas. No escribas
+  `<lwd-view>` a mano: el empaquetador los inserta.
 
 ## 4. Verificar antes de publicar
 

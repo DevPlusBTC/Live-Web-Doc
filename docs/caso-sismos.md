@@ -21,9 +21,10 @@ npm run gen:sismos     # datasets/csn/ → examples/sismos.lwd + .html
 npm run test           # incluye tests/caso-sismos.test.js (10 pruebas)
 ```
 
-`datasets/csn/` es una **caché** de trabajo. Si no está, el test de recuenta
-contra el CSV se omite (lo avisa) y el documento se verifica contra los valores
-de referencia publicados por la fuente.
+`datasets/csn/` es una **caché** de trabajo. Si no está, los dos tests que
+necesitan el CSV (el recuenta y la fecha de recuperación) se **omiten** y el
+documento se verifica contra los valores de referencia publicados por la fuente.
+Para regenerar desde la fuente: `npm run gen:sismos` (requiere red).
 
 ## 2. Estructura del documento
 
@@ -55,7 +56,7 @@ números del documento) y los contrasta con el documento.
 | Magnitud máxima | 8,8 | recuenta del CSV y `kpi_maxima` |
 | Primera fecha | 1982-01-08 | recuenta del CSV |
 | 27F (Maule) | 2010-02-27 06:34 UTC, 8,8, (−36,260371, −73,194144) | `query` por `magnitud >= 8.8` |
-| Macrozonas | Central 70.454 · Norte Grande 37.024 · Norte Chico 7.511 · Sur 2.577 · Austral 438 | recuento con `awk` sobre el CSV; el test exige que **sumen 118.004** |
+| Macrozonas | Zona Central 70.454 · Norte Grande 37.024 · Norte Chico 7.511 · Zona Sur 2.577 · Zona Austral 438 | recuento con `awk` sobre el CSV; el test exige que **sumen 118.004** |
 | `por_anio` | coincide con el recuenta año a año | test de recuenta |
 | Tipos de magnitud | recortados (`"W "` → `"W"`) | test «los valores del CSV vienen limpios» |
 | Gobernanza | `insert` en `catalogo` lanza `PolicyError` | test «la gobernanza se aplica» |

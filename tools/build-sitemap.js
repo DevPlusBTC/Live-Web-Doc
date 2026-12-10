@@ -43,9 +43,8 @@ ${entradas.join("\n")}
 </urlset>
 `;
 
-const robots = `# LiveWebDoc: los .lwd son documentos HTML autocontenidos.
-# MIME del estándar: application/vnd.livewebdoc
-# Para visualización en navegador se sirven como text/html.
+const robots = `# LiveWebDoc: los .lwd son HTML autocontenido (datos + vistas + procedencia).
+# El formato se sirve como text/html; la extensión .lwd es la del estándar.
 User-agent: *
 Allow: /
 

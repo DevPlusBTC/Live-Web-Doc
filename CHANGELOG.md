@@ -46,6 +46,24 @@ la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompati
   depender del codificador de referencia.
 
 ### Corregido
+- **La regeneración del caso real estaba rota**: `unzip -p /dev/stdin` con
+  `execFileSync({ input })` falla (pipe no seekable) y el zip de Zenodo lleva un
+  directorio raíz con fecha, así que no se encontraba el CSV. En un clon limpio
+  `npm run build:examples` fallaba. Ahora se extrae de un fichero temporal y se
+  localiza el CSV por sufijo; `tests/gen-sismos.test.js` cubre el caso con un zip
+  real construido en Node.
+- **Un test nuevo asumía la caché local** (`datasets/`) y dejaba la CI en rojo
+  sin que el producto fallara; ahora se omite sin caché, como el recuenta.
+- **Documentación corregida**: el JSON de entrada lleva `schema.collections`
+  (no plano), el `body` contiene los contenedores de destino y el empaquetador
+  inserta los `<lwd-view>`; `render` es `table|kpi|list|json` (no `csv`); las
+  macrozonas son «Zona Central»/«Zona Sur»/«Zona Austral»; el runtime inline es
+  **57,4 KB** (57,36, no 57,3).
+- `tools/serve.js`: comentario de compresión obsoleto y, en el proxy, se corta
+  también la respuesta aguas arriba al exceder el máximo (antes sólo se cerraba
+  el socket del cliente).
+- `gen-sismos.js` ya es **reproducible**: `retrievedAt` es la fecha de la caché
+  más reciente, no la del build.
 - Vistas circuladas: ahora lanzan `Vista circular` en vez de agotar la pila.
 - `setData` con un no-array ya no vacía la colección en silencio.
 - `limit: 0` / `offset: 0` se respetan.
