@@ -1,0 +1,533 @@
+#!/usr/bin/env node
+"use strict";
+/*
+ * Genera el CASO DE USO REAL: `examples/sismos.lwd`.
+ *
+ * Fuente: catálogo sísmico reubicado del Centro Sismológico Nacional
+ * (Universidad de Chile), 1982 – mid-2020, 118.004 eventos.
+ *   DOI:    https://doi.org/10.5281/zenodo.13146436
+ *   Artículo: Potin, Ruiz, Aden-Antoniow, Madariaga & Barrientos (2024),
+ *             Seismol. Res. Lett. https://doi.org/10.1785/0220240047
+ *   Licencia: CC-BY-4.0
+ *
+ * Es un caso real, no una demo sintética: los datos no se han modificado (sólo
+ * se normalizaron los nombres de columna, se derivaron `fecha`/`hora`/
+ * `macrozona` y se descartó la columna `#` como clave autoincremental).
+ *
+ * Además, el documento incluye una colección **viva** (`vivos`) con los
+ * últimos sismos publicados por el CSN en su portada, que el runtime actualiza
+ * con `stream()` al pulsar «Actualizar en vivo».
+ *
+ *   node tools/gen-sismos.js                 # usa la caché de datasets/csn/
+ *   node tools/gen-sismos.js --forzar        # re-descarga el CSV del catálogo
+ *   node tools/gen-sismos.js --vivos         # re-descarga la portada del CSN
+ *
+ * La caché vive en `datasets/csn/` (no forma parte del paquete npm).
+ */
+const fs = require("fs");
+const path = require("path");
+const https = require("https");
+const { build } = require("./build-lwd.js");
+
+const RAIZ = path.join(__dirname, "..");
+const DIR_DATASETS = path.join(RAIZ, "datasets", "csn");
+const CSV_CATEGORIA = path.join(DIR_DATASETS, "CHILE_SEISMICITY_RELOCATED.csv");
+const JSON_VIVOS = path.join(DIR_DATASETS, "vivos.json");
+
+const URL_ZIP =
+  "https://zenodo.org/records/13146436/files/chilean_seismic_catalogue-1982-2020-publication_release.zip?download=1";
+const URL_CSN = "https://www.sismologia.cl/";
+
+const args = new Set(process.argv.slice(2));
+const FORZAR = args.has("--forzar");
+const REFRESCAR_VIVOS = args.has("--vivos");
+
+/* ---------------- descarga con tope y timeout ---------------- */
+
+function descargar(url, { maximo = 16 * 1024 * 1024, timeout = 60000 } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, { headers: { "User-Agent": "LiveWebDoc/0.2 (generador de datasets)" } }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume();
+        return descargar(res.headers.location, { maximo, timeout }).then(resolve, reject);
+      }
+      if (res.statusCode !== 200) {
+        res.resume();
+        return reject(new Error("HTTP " + res.statusCode + " en " + url));
+      }
+      const trozos = [];
+      let total = 0;
+      res.on("data", (c) => {
+        total += c.length;
+        if (total > maximo) {
+          req.destroy();
+          return reject(new Error("descarga demasiado grande (> " + maximo + " B): " + url));
+        }
+        trozos.push(c);
+      });
+      res.on("end", () => resolve(Buffer.concat(trozos)));
+      res.on("error", reject);
+    });
+    req.setTimeout(timeout, () => { req.destroy(new Error("tiempo agotado: " + url)); });
+    req.on("error", reject);
+  });
+}
+
+/* ---------------- 1. catálogo histórico ---------------- */
+
+function asegurarCatalogo() {
+  if (fs.existsSync(CSV_CATEGORIA) && !FORZAR) {
+    console.log("gen:sismos  catálogo: usando la caché " + path.relative(RAIZ, CSV_CATEGORIA));
+    return Promise.resolve();
+  }
+  console.log("gen:sismos  catálogo: descargando " + URL_ZIP);
+  return descargar(URL_ZIP).then((buf) => {
+    // El zip es pequeño (4,6 MB) y solo contiene el CSV que nos interesa: se
+    // descomprime en memoria con `unzip -p` (sin dependencias).
+    const { execFileSync } = require("child_process");
+    fs.mkdirSync(DIR_DATASETS, { recursive: true });
+    const csv = execFileSync("unzip", ["-p", "/dev/stdin", "CHILE_SEISMICITY_RELOCATED.csv"], {
+      input: buf, maxBuffer: 64 * 1024 * 1024
+    });
+    fs.writeFileSync(CSV_CATEGORIA, csv);
+    console.log("gen:sismos  catálogo: " + (csv.length / 1024 / 1024).toFixed(2) + " MB guardados");
+  });
+}
+
+/** Macrozona sísmica de Chile a partir de la latitud (decisión declarada). */
+function macrozona(lat, lon) {
+  if (lat == null || lon == null) return "sin dato";
+  if (lon < -77 || lat > -17 || lat < -57) return "fuera de Chile";
+  if (lat >= -25) return "Norte Grande";
+  if (lat >= -30) return "Norte Chico";
+  if (lat >= -37) return "Zona Central";
+  if (lat >= -43) return "Zona Sur";
+  return "Zona Austral";
+}
+
+function leerCatalogo() {
+  const texto = fs.readFileSync(CSV_CATEGORIA, "utf8");
+  const lineas = texto.split(/\r?\n/).slice(1).filter(Boolean);
+  const filas = lineas.map((linea) => {
+    const p = linea.split(",");
+    const anio = Number(p[1]);
+    const mes = Number(p[2]);
+    const dia = Number(p[3]);
+    const hora = Number(p[4]);
+    const minuto = Number(p[5]);
+    const segundo = Number(p[6]);
+    const lon = Number(p[7]);
+    const lat = Number(p[8]);
+    const profundidad = Number(p[9]);
+    const rms = Number(p[10]);
+    const magnitud = p[11] === "" ? null : Number(p[11]);
+    // El CSV real trae espacios al final (p. ej. "W "); se recortan.
+    const tipo = (p[12] || "xx").trim() || "xx";
+    // El catálogo del CSN expresa el tiempo de origen en UTC. Verificado contra
+    // el sismo de Maule (27F): el catálogo dice 2010-02-27 06:34:08, que es la
+    // hora UTC del terremoto (03:34 local, UTC-3).
+    const fecha = new Date(Date.UTC(anio, mes - 1, dia, hora, minuto, Math.floor(segundo)));
+    return {
+      id: Number(p[0]),
+      fecha: fecha.toISOString().slice(0, 10),
+      hora: String(hora).padStart(2, "0") + ":" + String(minuto).padStart(2, "0"),
+      anio: anio,
+      lat: lat,
+      lon: lon,
+      profundidadKm: profundidad,
+      rms: rms,
+      magnitud: magnitud,
+      tipo: tipo,
+      macrozona: macrozona(lat, lon)
+    };
+  });
+  return { filas: filas, lineas: lineas.length };
+}
+
+/* ---------------- 2. fuente viva (portada del CSN) ---------------- */
+
+/**
+ * Parse de la portada del CSN. La tabla `sismologia` tiene filas con:
+ *   <td><a href="/sismicidad/informes/2026/12/396824.html">2026-12-09 07:47:00</a><br>
+ *         22 km al O de Mina Collahuasi
+ *   </td><td>107 km</td><td class="magnitud">2.8</td>
+ * El identificador del informe (396824) es la clave estable que asigna el CSN.
+ * La hora de la portada es **local** (Chile); el catálogo histórico es UTC.
+ */
+function parsearPortada(html) {
+  const filas = [];
+  const bloques = html.split(/<tr\b/i).slice(1);
+  for (const b of bloques) {
+    // Ojo: el `<` de `</a>` NO debe formar parte del match, o `resto` ya no
+    // contiene la etiqueta y el parse de la plaza falla.
+    const m = b.match(/href="\/sismicidad\/informes\/(\d{4})\/(\d{2})\/(\d+)\.html"\s*>([^<]+)/i);
+    if (!m) continue;
+    const resto = b.slice(m.index + m[0].length);
+    const plaza = (resto.match(/<\/a>\s*<br>\s*([^<]+)/i) || [null, ""])[1].trim();
+    const prof = (resto.match(/<\/td>\s*<td>\s*([\d.]+)\s*km\s*<\/td>/i) || [])[1];
+    const mag = (resto.match(/class="magnitud"\s*>\s*([\d.]+)/i) || [])[1];
+    const fechaHora = m[4].trim(); // "2026-12-09 07:47:00"
+    const partes = fechaHora.split(/\s+/);
+    filas.push({
+      id: Number(m[3]),
+      fechaLocal: partes[0],
+      horaLocal: partes[1] || "",
+      lugar: plaza,
+      profundidadKm: prof === undefined ? null : Number(prof),
+      magnitud: mag === undefined ? null : Number(mag)
+    });
+    if (filas.length >= 200) break; // tope de la colección viva
+  }
+  return filas;
+}
+
+function asegurarVivos() {
+  if (fs.existsSync(JSON_VIVOS) && !REFRESCAR_VIVOS) {
+    console.log("gen:sismos  vivos: usando la caché " + path.relative(RAIZ, JSON_VIVOS));
+    return Promise.resolve(JSON.parse(fs.readFileSync(JSON_VIVOS, "utf8")));
+  }
+  console.log("gen:sismos  vivos: descargando " + URL_CSN);
+  return descargar(URL_CSN, { maximo: 2 * 1024 * 1024 }).then((buf) => {
+    const vivos = parsearPortada(buf.toString("utf8"));
+    fs.mkdirSync(DIR_DATASETS, { recursive: true });
+    fs.writeFileSync(JSON_VIVOS, JSON.stringify(vivos, null, 2));
+    console.log("gen:sismos  vivos: " + vivos.length + " sismos");
+    return vivos;
+  });
+}
+
+/* ---------------- 3. documento ---------------- */
+
+function documento(catalogo, vivos, recuperadoEl) {
+  return {
+    meta: {
+      name: "sismos-chile-1982-2020",
+      title: "Sismicidad de Chile 1982–2020 · CSN",
+      description:
+        "Catálogo sísmico real del Centro Sismológico Nacional (Universidad de Chile): " +
+        "118.004 eventos reubicados entre 1982 y mediados de 2020, autocontenido y con una " +
+        "colección viva que se actualiza desde la portada del CSN.",
+      author: "Centro Sismológico Nacional (Universidad de Chile)",
+      license: "CC-BY-4.0",
+      lang: "es",
+      policies: {
+        retention: "indefinida (registro histórico)",
+        redistribution: "CC-BY-4.0",
+        catalogo: {
+          readOnly: true,
+          required: ["id", "fecha", "lat", "lon", "profundidadKm"],
+          types: {
+            id: "number", fecha: "date", hora: "string", anio: "number",
+            lat: "number", lon: "number", profundidadKm: "number", rms: "number",
+            magnitud: "number", tipo: "string", macrozona: "string"
+          },
+          unique: ["id"]
+        },
+        vivos: {
+          crdt: true,
+          maxRows: 200,
+          required: ["id", "fechaLocal", "lugar", "profundidadKm", "magnitud"],
+          types: {
+            id: "number", fechaLocal: "date", horaLocal: "string",
+            lugar: "string", profundidadKm: "number", magnitud: "number"
+          },
+          unique: ["id"]
+        }
+      },
+      interaction: {
+        queryable: true,
+        cite:
+          "Potin, B., Ruiz, S., Aden-Antoniow, F., Madariaga, R. y Barrientos, S. (2024). " +
+          "A Revised Chilean Seismic Catalog from 1982 to Mid-2020. Seismol. Res. Lett. " +
+          "https://doi.org/10.1785/0220240047 · Dataset: https://doi.org/10.5281/zenodo.13146436",
+        avoid: [
+          "El catálogo histórico es un piso: las réplicas posteriores a un gran terremoto están incompletas en la fuente.",
+          "El catálogo histórico está en UTC; la colección viva, en hora local de Chile.",
+          "No uses la magnitud como medida de intensidad percibida: depende del tipo de magnitud."
+        ]
+      }
+    },
+    schema: {
+      collections: {
+        catalogo: {
+          key: "id",
+          fields: {
+            id: "number", fecha: "date", hora: "string", anio: "number",
+            lat: "number", lon: "number", profundidadKm: "number", rms: "number",
+            magnitud: "number", tipo: "string", macrozona: "string"
+          }
+        },
+        vivos: {
+          key: "id",
+          fields: {
+            id: "number", fechaLocal: "date", horaLocal: "string",
+            lugar: "string", profundidadKm: "number", magnitud: "number"
+          }
+        }
+      }
+    },
+    data: { catalogo: catalogo, vivos: vivos },
+    provenance: {
+      catalogo: {
+        source: "CSN — Chilean Seismic Catalogue 1982–mid-2020 (Zenodo)",
+        query: "CHILE_SEISMICITY_RELOCATED.csv · 118.004 filas · columnas: #, year, month, day, hour, minute, seconds, longitude, latitude, depth, rms, magnitude, magnitude_type",
+        retrievedAt: recuperadoEl,
+        transform:
+          "Se normalizaron nombres de columna y se derivaron fecha (ISO, UTC), hora (HH:MM), anio y macrozona (desde la latitud). No se modificó ningún valor.",
+        license: "CC-BY-4.0",
+        doi: "10.5281/zenodo.13146436",
+        citation:
+          "Potin, B., Ruiz, S., Aden-Antoniow, F., Madariaga, R. y Barrientos, S. (2024). " +
+          "A Revised Chilean Seismic Catalog from 1982 to Mid-2020. Seismol. Res. Lett. " +
+          "https://doi.org/10.1785/0220240047",
+        timezone: "UTC",
+        limitacion:
+          "Las réplicas posteriores a un gran terremoto no están completas en la fuente (piso, no censo)."
+      },
+      vivos: {
+        source: "https://www.sismologia.cl/ (portada, tabla «Últimos sismos»)",
+        query: "portada › Últimos sismos · hasta 200 filas",
+        retrievedAt: recuperadoEl,
+        transform: "Se extrajo el identificador del informe, la hora local, el lugar de referencia, la profundidad y la magnitud.",
+        license: "CSN (Centro Sismológico Nacional, Universidad de Chile)",
+        timezone: "local (Chile)",
+        limitacion: "La fuente no publica coordenadas en la portada; hay que seguir el enlace de cada informe."
+      }
+    },
+    views: vistas(),
+    body: cuerpo()
+  };
+}
+
+function vistas() {
+  return [
+    { name: "kpi_total", target: "#kpi-total", render: "kpi", label: "Sismos del catálogo",
+      definition: { from: "catalogo", select: [{ total: { fn: "count" } }] } },
+    { name: "kpi_maxima", target: "#kpi-maxima", render: "kpi", label: "Magnitud máxima",
+      definition: { from: "catalogo", select: [{ max: { fn: "max", field: "magnitud" } }] } },
+    // Ojo: no encadenar desde `sin_medida`, que lleva `limit: 20`: el KPI
+    // heredaría el límite y diría 20 en vez de los 8.694 reales. Se filtra
+    // sobre la colección.
+    { name: "kpi_sin_medida", target: "#kpi-sin-medida", render: "kpi", label: "Sin magnitud",
+      definition: { from: "catalogo", select: [{ total: { fn: "count" } }],
+        where: { magnitud: { isNull: true } } } },
+
+    { name: "por_macrozona", target: "#tabla-macrozona", render: "table",
+      description: "Sismos por macrozona (media y máximo de magnitud)",
+      definition: { from: "catalogo", select: ["macrozona",
+        { n: { fn: "count" } }, { media: { fn: "avg", field: "magnitud" } },
+        { maxima: { fn: "max", field: "magnitud" } }],
+        groupBy: ["macrozona"], orderBy: [{ field: "n", dir: "desc" }] } },
+
+    { name: "por_anio", target: "#tabla-anio", render: "table",
+      description: "Sismos por año (UTC)",
+      definition: { from: "catalogo", select: ["anio", { n: { fn: "count" } }],
+        groupBy: ["anio"], orderBy: [{ field: "anio", dir: "asc" }] } },
+
+    { name: "mayores", target: "#tabla-mayores", render: "table",
+      description: "Magnitud ≥ 6,0",
+      definition: { from: "catalogo", select: ["fecha", "hora", "macrozona", "lat", "lon",
+        "profundidadKm", "magnitud", "tipo"],
+        where: { magnitud: { ">=": 6 } },
+        orderBy: [{ field: "magnitud", dir: "desc" }, { field: "fecha", dir: "desc" }],
+        limit: 50 } },
+
+    { name: "superficiales", target: "#tabla-superficiales", render: "table",
+      description: "Profundidad < 70 km y magnitud ≥ 5,0",
+      definition: { from: "catalogo", select: ["fecha", "hora", "macrozona", "profundidadKm", "magnitud"],
+        where: { $and: [{ profundidadKm: { "<": 70 } }, { magnitud: { ">=": 5 } }] },
+        orderBy: [{ field: "magnitud", dir: "desc" }], limit: 50 } },
+
+    { name: "sin_medida", target: "#tabla-sin-medida", render: "table",
+      description: "Eventos sin magnitud determinada",
+      definition: { from: "catalogo", select: ["fecha", "hora", "macrozona", "profundidadKm"],
+        where: { magnitud: { isNull: true } },
+        orderBy: [{ field: "fecha", dir: "desc" }], limit: 20 } },
+
+    { name: "recientes", target: "#tabla-recientes", render: "table",
+      description: "Los últimos eventos del catálogo (1982–2020)",
+      definition: { from: "catalogo", select: ["fecha", "hora", "macrozona", "magnitud", "profundidadKm"],
+        orderBy: [{ field: "fecha", dir: "desc" }], limit: 20 } },
+
+    // Vista encadenada: se apoya en `mayores`, no en la colección.
+    { name: "mayores_por_zona", target: "#tabla-mayores-zona", render: "table",
+      description: "Macrozona de los sismos ≥ 6,0 (encadenada desde `mayores`)",
+      fromView: "mayores", select: ["macrozona", { n: { fn: "count" } }],
+      groupBy: ["macrozona"], orderBy: [{ field: "n", dir: "desc" }] },
+
+    { name: "vivos_tabla", target: "#tabla-vivos", render: "table",
+      description: "Últimos sismos publicados por el CSN (hora local)",
+      definition: { from: "vivos", select: ["fechaLocal", "horaLocal", "lugar", "profundidadKm", "magnitud"],
+        orderBy: [{ field: "id", dir: "desc" }], limit: 50 } }
+  ];
+}
+
+function cuerpo() {
+  return [
+    "<h1>Sismicidad de Chile 1982–2020</h1>",
+    "<p><strong>Caso de uso real.</strong> Este documento es el catálogo sísmico reubicado del " +
+    "<a href=\"https://www.sismologia.cl/\" rel=\"noreferrer\">Centro Sismológico Nacional</a> " +
+    "(Universidad de Chile): <strong>118.004 eventos</strong> entre 1982 y mediados de 2020, " +
+    "empaquetados en el propio archivo, sin servidor y sin base de datos externa.</p>",
+    "<p>Licencia de los datos: <strong>CC-BY-4.0</strong> · Dataset " +
+    "<a href=\"https://doi.org/10.5281/zenodo.13146436\" rel=\"noreferrer\">10.5281/zenodo.13146436</a> " +
+    "· Artículo <a href=\"https://doi.org/10.1785/0220240047\" rel=\"noreferrer\">10.1785/0220240047</a>.</p>",
+
+    "<h2>El catálogo</h2>",
+    "<div style=\"display:flex;gap:1rem;flex-wrap:wrap\">",
+    "  <div id=\"kpi-total\"></div>",
+    "  <div id=\"kpi-maxima\"></div>",
+    "  <div id=\"kpi-sin-medida\"></div>",
+    "</div>",
+    "<h3>Por macrozona</h3>",
+    "<div id=\"tabla-macrozona\"></div>",
+    "<h3>Por año</h3>",
+    "<div id=\"tabla-anio\"></div>",
+    "<h3>Los mayores (magnitud ≥ 6,0)</h3>",
+    "<div id=\"tabla-mayores\"></div>",
+    "<h3>Macrozona de los mayores (vista encadenada)</h3>",
+    "<div id=\"tabla-mayores-zona\"></div>",
+    "<h3>Superficiales y grandes (profundidad &lt; 70 km, magnitud ≥ 5,0)</h3>",
+    "<div id=\"tabla-superficiales\"></div>",
+    "<h3>Sin magnitud determinada</h3>",
+    "<div id=\"tabla-sin-medida\"></div>",
+    "<h3>Últimos del catálogo</h3>",
+    "<div id=\"tabla-recientes\"></div>",
+
+    "<h2>En vivo desde el CSN</h2>",
+    "<p>La colección <code>vivos</code> se actualiza con <code>stream()</code> leyendo la portada del CSN " +
+    "a través del proxy del servidor (<code>/proxy/csn</code>): la fuente no envía cabeceras CORS, así que " +
+    "el navegador no puede leerla directamente. En <code>file://</code> no hay servidor que haga de proxy y " +
+    "la actualización lo avisa en lugar de fallar en silencio.</p>",
+    "<p><button id=\"vivos\">Actualizar en vivo</button> <button id=\"vivos-auto\">Actualización automática (60 s)</button> " +
+    "<span id=\"vivos-estado\">sin iniciar</span></p>",
+    "<div id=\"tabla-vivos\"></div>",
+
+    "<h2>Procedencia y gobernanza</h2>",
+    "<div id=\"procedencia\"></div>",
+    "<div id=\"gobernanza\"></div>",
+    "<h2>Contrato para agentes</h2>",
+    "<div id=\"agente\"></div>",
+    "<p id=\"huella\"></p>"
+  ].join("\n") + "\n" + SCRIPT;
+}
+
+const SCRIPT = `<script>
+document.addEventListener("lwd:ready", function () {
+  var lwd = document.lwd;
+
+  function ver(vista) {
+    return JSON.stringify(lwd.view(vista).rows || lwd.view(vista), null, 1);
+  }
+
+  function texto(id, obj) {
+    var el = document.getElementById(id);
+    if (el) el.textContent = typeof obj === "string" ? obj : JSON.stringify(obj, null, 1);
+  }
+
+  // Procedencia real, leída del propio documento.
+  var p = lwd.provenanceFor("catalogo");
+  texto("procedencia", "Fuente: " + p.source + "\\nRecuperado: " + p.retrievedAt +
+    "\\nLicencia: " + p.license + "\\nDOI: " + p.doi + "\\nZona horaria: " + p.timezone +
+    "\\nLimitación: " + p.limitacion + "\\n\\nTransformación: " + p.transform);
+
+  // Gobernanza: el catálogo es de solo lectura; los vivos son CRDT.
+  texto("gobernanza", "catalogo → " + JSON.stringify(lwd.policyFor("catalogo")) +
+    "\\nvivos → " + JSON.stringify(lwd.policyFor("vivos")));
+
+  // Contrato de agente (lo que un agente puede consultar sin adivinar).
+  texto("agente", lwd.agentContract());
+
+  lwd.contractFingerprint().then(function (h) {
+    texto("huella", "Huella del contrato: " + h.algorithm + " " + h.hex +
+      "\\nValidación del catálogo: " + JSON.stringify(lwd.validate("catalogo")));
+  });
+
+  // Streaming de la portada del CSN.
+  var handle = null;
+  var estado = document.getElementById("vivos-estado");
+  function pull() {
+    // URL relativa: el servidor hace de proxy (la fuente no tiene CORS).
+    return fetch("/proxy/csn").then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.text();
+    }).then(function (html) {
+      var filas = [];
+      var bloques = html.split(/<tr\\b/i).slice(1);
+      for (var i = 0; i < bloques.length && filas.length < 200; i++) {
+        var b = bloques[i];
+        var m = b.match(/href="\\/sismicidad\\/informes\\/(\\d{4})\\/(\\d{2})\\/(\\d+)\\.html"\\s*>([^<]+)/i);
+        if (!m) continue;
+        var resto = b.slice(m.index + m[0].length);
+        var plaza = (resto.match(/<\\/a>\\s*<br>\\s*([^<]+)/i) || [null, ""])[1].trim();
+        var prof = (resto.match(/<\\/td>\\s*<td>\\s*([\\d.]+)\\s*km\\s*<\\/td>/i) || [])[1];
+        var mag = (resto.match(/class="magnitud"\\s*>\\s*([\\d.]+)/i) || [])[1];
+        var fh = m[4].trim().split(/\\s+/);
+        filas.push({
+          id: Number(m[3]), fechaLocal: fh[0], horaLocal: fh[1] || "",
+          lugar: plaza,
+          profundidadKm: prof === undefined ? null : Number(prof),
+          magnitud: mag === undefined ? null : Number(mag)
+        });
+      }
+      return filas;
+    });
+  }
+  function pintarEstado() {
+    if (!estado) return;
+    estado.textContent = handle
+      ? ("actualizado " + handle.runs + " vez · " + (handle.error || handle.last || ""))
+      : "sin iniciar";
+  }
+  document.getElementById("vivos").addEventListener("click", function () {
+    pull().then(function (filas) {
+      lwd.setData("vivos", filas);
+      estado.textContent = "actualizado manualmente · " + filas.length + " sismos";
+    }).catch(function (e) { estado.textContent = "error: " + e.message; });
+  });
+  document.getElementById("vivos-auto").addEventListener("click", function () {
+    if (handle) { handle.stop(); handle = null; this.textContent = "Actualización automática (60 s)"; pintarEstado(); return; }
+    handle = lwd.stream("vivos", { pull: pull, interval: 60000 });
+    this.textContent = "Detener actualización";
+    setInterval(pintarEstado, 1000);
+  });
+  // Primer pintado de la colección (viene embebida en el documento).
+  lwd.renderAll();
+});
+</` + `script>`;
+
+/* ---------------- 4. salida ---------------- */
+
+/** Fecha de recuperación determinista: la de la caché más reciente.
+ *  Un `new Date()` haría que el build no fuera reproducible (y la procedencia
+ *  mentiría: «recuperado hoy» aunque la caché no haya cambiado). */
+function marcaDeRecuperacion() {
+  const candidatos = [CSV_CATEGORIA, JSON_VIVOS]
+    .filter((p) => fs.existsSync(p))
+    .map((p) => fs.statSync(p).mtimeMs);
+  if (!candidatos.length) return new Date().toISOString();
+  return new Date(Math.max.apply(null, candidatos)).toISOString();
+}
+
+(async function main() {
+  fs.mkdirSync(DIR_DATASETS, { recursive: true });
+  await asegurarCatalogo();
+  const cat = leerCatalogo();
+  const vivos = await asegurarVivos();
+  const recuperadoEl = marcaDeRecuperacion();
+
+  console.log("gen:sismos  catálogo " + cat.filas.length + " filas · vivos " + vivos.length + " filas");
+  const sinMedida = cat.filas.filter((f) => f.magnitud == null).length;
+  console.log("gen:sismos  sin magnitud: " + sinMedida);
+
+  const doc = documento(cat.filas, vivos, recuperadoEl);
+  // La fuente intermedia se guarda en datasets/ (no en examples/) para no
+  // versionar un JSON de 19 MB: lo que se distribuye es el .lwd ya empaquetado.
+  const fuente = path.join(DIR_DATASETS, "sismos-fuente.json");
+  fs.writeFileSync(fuente, JSON.stringify(doc));
+  await build(fuente, path.join(RAIZ, "examples", "sismos.lwd"), true);
+  console.log("gen:sismos  caso real generado: examples/sismos.lwd");
+})().catch(function (e) {
+  console.error("gen:sismos: " + (e && e.stack ? e.stack : e));
+  process.exit(1);
+});

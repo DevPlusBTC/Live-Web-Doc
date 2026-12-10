@@ -1,0 +1,808 @@
+{
+  "meta": {
+    "name": "sintetico",
+    "title": "Documento sintético",
+    "description": "Cobertura del códec: RLE, JSON y nulos",
+    "lang": "es",
+    "license": "MIT",
+    "policies": {
+      "mixto": {
+        "required": [
+          "id",
+          "etiqueta"
+        ],
+        "types": {
+          "id": "number",
+          "activo": "boolean",
+          "etiqueta": "string"
+        },
+        "unique": [
+          "clave"
+        ],
+        "maxRows": 100
+      }
+    }
+  },
+  "schema": {
+    "collections": {
+      "mixto": {
+        "key": "id",
+        "fields": {
+          "id": "number",
+          "activo": "boolean",
+          "etiqueta": "string",
+          "ratio": "number",
+          "datos": "object",
+          "lista": "array",
+          "nota": "string",
+          "mezcla": "object",
+          "clave": "string"
+        }
+      }
+    }
+  },
+  "data": {
+    "mixto": [
+      {
+        "id": 1,
+        "activo": true,
+        "etiqueta": "alfa",
+        "ratio": 0.25,
+        "datos": {
+          "indice": 1,
+          "cuadrado": 1
+        },
+        "lista": [
+          1,
+          2
+        ],
+        "nota": "nota 1",
+        "mezcla": 1,
+        "clave": "k001"
+      },
+      {
+        "id": 2,
+        "activo": true,
+        "etiqueta": "beta",
+        "ratio": 0.5,
+        "datos": {
+          "indice": 2,
+          "cuadrado": 4
+        },
+        "lista": [
+          2,
+          3
+        ],
+        "nota": "nota 2",
+        "mezcla": "txt2",
+        "clave": "k002"
+      },
+      {
+        "id": 3,
+        "activo": true,
+        "etiqueta": "gamma",
+        "ratio": 0.75,
+        "datos": {
+          "indice": 3,
+          "cuadrado": 9
+        },
+        "lista": [
+          3,
+          4
+        ],
+        "nota": "nota 3",
+        "mezcla": false,
+        "clave": "k003"
+      },
+      {
+        "id": 4,
+        "activo": false,
+        "etiqueta": "delta",
+        "ratio": 1,
+        "datos": {
+          "indice": 4,
+          "cuadrado": 16
+        },
+        "lista": [
+          4,
+          5
+        ],
+        "nota": "nota 4",
+        "mezcla": null,
+        "clave": "k004"
+      },
+      {
+        "id": 5,
+        "activo": false,
+        "etiqueta": "alfa",
+        "ratio": 1.25,
+        "datos": {
+          "indice": 5,
+          "cuadrado": 25
+        },
+        "lista": [
+          5,
+          6
+        ],
+        "nota": "nota 5",
+        "mezcla": 5,
+        "clave": "k005"
+      },
+      {
+        "id": 6,
+        "activo": false,
+        "etiqueta": "beta",
+        "ratio": 1.5,
+        "datos": {
+          "indice": 6,
+          "cuadrado": 36
+        },
+        "lista": [
+          6,
+          7
+        ],
+        "nota": "nota 6",
+        "mezcla": "txt6",
+        "clave": "k006"
+      },
+      {
+        "id": 7,
+        "activo": true,
+        "etiqueta": "gamma",
+        "ratio": 1.75,
+        "datos": {
+          "indice": 7,
+          "cuadrado": 49
+        },
+        "lista": [
+          7,
+          8
+        ],
+        "nota": null,
+        "mezcla": false,
+        "clave": "k007"
+      },
+      {
+        "id": 8,
+        "activo": true,
+        "etiqueta": "delta",
+        "ratio": 2,
+        "datos": {
+          "indice": 8,
+          "cuadrado": 64
+        },
+        "lista": [
+          8,
+          9
+        ],
+        "nota": "nota 8",
+        "mezcla": null,
+        "clave": "k008"
+      },
+      {
+        "id": 9,
+        "activo": true,
+        "etiqueta": "alfa",
+        "ratio": 2.25,
+        "datos": {
+          "indice": 9,
+          "cuadrado": 81
+        },
+        "lista": [
+          9,
+          10
+        ],
+        "nota": "nota 9",
+        "mezcla": 9,
+        "clave": "k009"
+      },
+      {
+        "id": 10,
+        "activo": false,
+        "etiqueta": "beta",
+        "ratio": 2.5,
+        "datos": {
+          "indice": 10,
+          "cuadrado": 100
+        },
+        "lista": [
+          10,
+          11
+        ],
+        "nota": "nota 10",
+        "mezcla": "txt10",
+        "clave": "k010"
+      },
+      {
+        "id": 11,
+        "activo": false,
+        "etiqueta": "gamma",
+        "ratio": 2.75,
+        "datos": {
+          "indice": 11,
+          "cuadrado": 121
+        },
+        "lista": [
+          11,
+          12
+        ],
+        "nota": "nota 11",
+        "mezcla": false,
+        "clave": "k011"
+      },
+      {
+        "id": 12,
+        "activo": false,
+        "etiqueta": "delta",
+        "ratio": 3,
+        "datos": {
+          "indice": 12,
+          "cuadrado": 144
+        },
+        "lista": [
+          12,
+          13
+        ],
+        "nota": "nota 12",
+        "mezcla": null,
+        "clave": "k012"
+      },
+      {
+        "id": 13,
+        "activo": true,
+        "etiqueta": "alfa",
+        "ratio": 3.25,
+        "datos": {
+          "indice": 13,
+          "cuadrado": 169
+        },
+        "lista": [
+          13,
+          14
+        ],
+        "nota": "nota 13",
+        "mezcla": 13,
+        "clave": "k013"
+      },
+      {
+        "id": 14,
+        "activo": true,
+        "etiqueta": "beta",
+        "ratio": 3.5,
+        "datos": {
+          "indice": 14,
+          "cuadrado": 196
+        },
+        "lista": [
+          14,
+          15
+        ],
+        "nota": null,
+        "mezcla": "txt14",
+        "clave": "k014"
+      },
+      {
+        "id": 15,
+        "activo": true,
+        "etiqueta": "gamma",
+        "ratio": 3.75,
+        "datos": {
+          "indice": 15,
+          "cuadrado": 225
+        },
+        "lista": [
+          15,
+          16
+        ],
+        "nota": "nota 15",
+        "mezcla": false,
+        "clave": "k015"
+      },
+      {
+        "id": 16,
+        "activo": false,
+        "etiqueta": "delta",
+        "ratio": 4,
+        "datos": {
+          "indice": 16,
+          "cuadrado": 256
+        },
+        "lista": [
+          16,
+          17
+        ],
+        "nota": "nota 16",
+        "mezcla": null,
+        "clave": "k016"
+      },
+      {
+        "id": 17,
+        "activo": false,
+        "etiqueta": "alfa",
+        "ratio": 4.25,
+        "datos": {
+          "indice": 17,
+          "cuadrado": 289
+        },
+        "lista": [
+          17,
+          18
+        ],
+        "nota": "nota 17",
+        "mezcla": 17,
+        "clave": "k017"
+      },
+      {
+        "id": 18,
+        "activo": false,
+        "etiqueta": "beta",
+        "ratio": 4.5,
+        "datos": {
+          "indice": 18,
+          "cuadrado": 324
+        },
+        "lista": [
+          18,
+          19
+        ],
+        "nota": "nota 18",
+        "mezcla": "txt18",
+        "clave": "k018"
+      },
+      {
+        "id": 19,
+        "activo": true,
+        "etiqueta": "gamma",
+        "ratio": 4.75,
+        "datos": {
+          "indice": 19,
+          "cuadrado": 361
+        },
+        "lista": [
+          19,
+          20
+        ],
+        "nota": "nota 19",
+        "mezcla": false,
+        "clave": "k019"
+      },
+      {
+        "id": 20,
+        "activo": true,
+        "etiqueta": "delta",
+        "ratio": 5,
+        "datos": {
+          "indice": 20,
+          "cuadrado": 400
+        },
+        "lista": [
+          20,
+          21
+        ],
+        "nota": "nota 20",
+        "mezcla": null,
+        "clave": "k020"
+      },
+      {
+        "id": 21,
+        "activo": true,
+        "etiqueta": "alfa",
+        "ratio": 5.25,
+        "datos": {
+          "indice": 21,
+          "cuadrado": 441
+        },
+        "lista": [
+          21,
+          22
+        ],
+        "nota": null,
+        "mezcla": 21,
+        "clave": "k021"
+      },
+      {
+        "id": 22,
+        "activo": false,
+        "etiqueta": "beta",
+        "ratio": 5.5,
+        "datos": {
+          "indice": 22,
+          "cuadrado": 484
+        },
+        "lista": [
+          22,
+          23
+        ],
+        "nota": "nota 22",
+        "mezcla": "txt22",
+        "clave": "k022"
+      },
+      {
+        "id": 23,
+        "activo": false,
+        "etiqueta": "gamma",
+        "ratio": 5.75,
+        "datos": {
+          "indice": 23,
+          "cuadrado": 529
+        },
+        "lista": [
+          23,
+          24
+        ],
+        "nota": "nota 23",
+        "mezcla": false,
+        "clave": "k023"
+      },
+      {
+        "id": 24,
+        "activo": false,
+        "etiqueta": "delta",
+        "ratio": 6,
+        "datos": {
+          "indice": 24,
+          "cuadrado": 576
+        },
+        "lista": [
+          24,
+          25
+        ],
+        "nota": "nota 24",
+        "mezcla": null,
+        "clave": "k024"
+      },
+      {
+        "id": 25,
+        "activo": true,
+        "etiqueta": "alfa",
+        "ratio": 6.25,
+        "datos": {
+          "indice": 25,
+          "cuadrado": 625
+        },
+        "lista": [
+          25,
+          26
+        ],
+        "nota": "nota 25",
+        "mezcla": 25,
+        "clave": "k025"
+      },
+      {
+        "id": 26,
+        "activo": true,
+        "etiqueta": "beta",
+        "ratio": 6.5,
+        "datos": {
+          "indice": 26,
+          "cuadrado": 676
+        },
+        "lista": [
+          26,
+          27
+        ],
+        "nota": "nota 26",
+        "mezcla": "txt26",
+        "clave": "k026"
+      },
+      {
+        "id": 27,
+        "activo": true,
+        "etiqueta": "gamma",
+        "ratio": 6.75,
+        "datos": {
+          "indice": 27,
+          "cuadrado": 729
+        },
+        "lista": [
+          27,
+          28
+        ],
+        "nota": "nota 27",
+        "mezcla": false,
+        "clave": "k027"
+      },
+      {
+        "id": 28,
+        "activo": false,
+        "etiqueta": "delta",
+        "ratio": 7,
+        "datos": {
+          "indice": 28,
+          "cuadrado": 784
+        },
+        "lista": [
+          28,
+          29
+        ],
+        "nota": null,
+        "mezcla": null,
+        "clave": "k028"
+      },
+      {
+        "id": 29,
+        "activo": false,
+        "etiqueta": "alfa",
+        "ratio": 7.25,
+        "datos": {
+          "indice": 29,
+          "cuadrado": 841
+        },
+        "lista": [
+          29,
+          30
+        ],
+        "nota": "nota 29",
+        "mezcla": 29,
+        "clave": "k029"
+      },
+      {
+        "id": 30,
+        "activo": false,
+        "etiqueta": "beta",
+        "ratio": 7.5,
+        "datos": {
+          "indice": 30,
+          "cuadrado": 900
+        },
+        "lista": [
+          30,
+          31
+        ],
+        "nota": "nota 30",
+        "mezcla": "txt30",
+        "clave": "k030"
+      },
+      {
+        "id": 31,
+        "activo": true,
+        "etiqueta": "gamma",
+        "ratio": 7.75,
+        "datos": {
+          "indice": 31,
+          "cuadrado": 961
+        },
+        "lista": [
+          31,
+          32
+        ],
+        "nota": "nota 31",
+        "mezcla": false,
+        "clave": "k031"
+      },
+      {
+        "id": 32,
+        "activo": true,
+        "etiqueta": "delta",
+        "ratio": 8,
+        "datos": {
+          "indice": 32,
+          "cuadrado": 1024
+        },
+        "lista": [
+          32,
+          33
+        ],
+        "nota": "nota 32",
+        "mezcla": null,
+        "clave": "k032"
+      },
+      {
+        "id": 33,
+        "activo": true,
+        "etiqueta": "alfa",
+        "ratio": 8.25,
+        "datos": {
+          "indice": 33,
+          "cuadrado": 1089
+        },
+        "lista": [
+          33,
+          34
+        ],
+        "nota": "nota 33",
+        "mezcla": 33,
+        "clave": "k033"
+      },
+      {
+        "id": 34,
+        "activo": false,
+        "etiqueta": "beta",
+        "ratio": 8.5,
+        "datos": {
+          "indice": 34,
+          "cuadrado": 1156
+        },
+        "lista": [
+          34,
+          35
+        ],
+        "nota": "nota 34",
+        "mezcla": "txt34",
+        "clave": "k034"
+      },
+      {
+        "id": 35,
+        "activo": false,
+        "etiqueta": "gamma",
+        "ratio": 8.75,
+        "datos": {
+          "indice": 35,
+          "cuadrado": 1225
+        },
+        "lista": [
+          35,
+          36
+        ],
+        "nota": null,
+        "mezcla": false,
+        "clave": "k035"
+      },
+      {
+        "id": 36,
+        "activo": false,
+        "etiqueta": "delta",
+        "ratio": 9,
+        "datos": {
+          "indice": 36,
+          "cuadrado": 1296
+        },
+        "lista": [
+          36,
+          37
+        ],
+        "nota": "nota 36",
+        "mezcla": null,
+        "clave": "k036"
+      },
+      {
+        "id": 37,
+        "activo": true,
+        "etiqueta": "alfa",
+        "ratio": 9.25,
+        "datos": {
+          "indice": 37,
+          "cuadrado": 1369
+        },
+        "lista": [
+          37,
+          38
+        ],
+        "nota": "nota 37",
+        "mezcla": 37,
+        "clave": "k037"
+      },
+      {
+        "id": 38,
+        "activo": true,
+        "etiqueta": "beta",
+        "ratio": 9.5,
+        "datos": {
+          "indice": 38,
+          "cuadrado": 1444
+        },
+        "lista": [
+          38,
+          39
+        ],
+        "nota": "nota 38",
+        "mezcla": "txt38",
+        "clave": "k038"
+      },
+      {
+        "id": 39,
+        "activo": true,
+        "etiqueta": "gamma",
+        "ratio": 9.75,
+        "datos": {
+          "indice": 39,
+          "cuadrado": 1521
+        },
+        "lista": [
+          39,
+          40
+        ],
+        "nota": "nota 39",
+        "mezcla": false,
+        "clave": "k039"
+      },
+      {
+        "id": 40,
+        "activo": false,
+        "etiqueta": "delta",
+        "ratio": 10,
+        "datos": {
+          "indice": 40,
+          "cuadrado": 1600
+        },
+        "lista": [
+          40,
+          41
+        ],
+        "nota": "nota 40",
+        "mezcla": null,
+        "clave": "k040"
+      }
+    ]
+  },
+  "provenance": {
+    "mixto": {
+      "source": "generado",
+      "retrievedAt": "2026-12-08"
+    }
+  },
+  "views": [
+    {
+      "name": "conteo",
+      "description": "conteo por etiqueta",
+      "from": "mixto",
+      "groupBy": [
+        "etiqueta"
+      ],
+      "select": [
+        "etiqueta",
+        {
+          "n": {
+            "fn": "count"
+          }
+        },
+        {
+          "suma": {
+            "fn": "sum",
+            "field": "id"
+          }
+        },
+        {
+          "distintos": {
+            "fn": "countDistinct",
+            "field": "nota"
+          }
+        }
+      ],
+      "orderBy": [
+        {
+          "field": "etiqueta",
+          "dir": "asc"
+        }
+      ]
+    },
+    {
+      "name": "objetos",
+      "description": "columnas JSON",
+      "from": "mixto",
+      "select": [
+        "id",
+        "datos",
+        "lista",
+        "mezcla"
+      ],
+      "limit": 4
+    },
+    {
+      "name": "nulos",
+      "description": "filas sin nota",
+      "from": "mixto",
+      "where": {
+        "nota": {
+          "isNull": true
+        }
+      },
+      "select": [
+        "id",
+        "nota"
+      ]
+    },
+    {
+      "name": "rosc",
+      "from": "mixto",
+      "select": [
+        "id",
+        "activo"
+      ],
+      "where": {
+        "activo": true
+      },
+      "limit": 5
+    }
+  ]
+}

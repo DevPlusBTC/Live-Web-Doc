@@ -1,0 +1,115 @@
+name: CI
+
+# Verificación automática de LiveWebDoc en cada push y PR:
+#   1. `verificacion` — tests Node, suite Python, diferenciación JS↔Python,
+#      auditoría adversarial, contratos, build idempotente y validación integral
+#      (con el preview levantado).
+#   2. `navegadores` — e2e completo en Chromium, Firefox y WebKit.
+#
+# Si esto se rompe, el commit no se merges. Es la red de seguridad que faltaba:
+# hoy toda la verificación dependía de correrla a mano.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificacion:
+    name: Tests, auditoría y validación
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: npm install
+
+      - name: Suite Node (tests + conformidad de las dos implementaciones)
+        run: npm test
+
+      - name: Suite propia de la implementación Python
+        run: npm run python:test
+
+      - name: Diferenciación JS ↔ Python
+        run: npm run cross:check
+
+      - name: web-platform-tests (Chromium)
+        run: npm run wpt
+
+      - name: Auditoría adversarial
+        run: npm run audit
+
+      - name: Contratos de agente
+        run: npm run agent:check -- --strict
+
+      - name: Build de demos idempotente
+        run: |
+          cp examples/informe.lwd /tmp/informe.lwd
+          npm run build:examples
+          cmp /tmp/informe.lwd examples/informe.lwd
+
+      - name: Validación integral (con el preview)
+        run: |
+          node tools/serve.js examples 8080 &
+          for i in $(seq 1 40); do
+            curl -sf -o /dev/null http://127.0.0.1:8080/informe.html && break
+            sleep 1
+          done
+          npm run validate
+
+  navegadores:
+    name: e2e y WPT (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm install
+
+      - name: Navegadores de Playwright
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: web-platform-tests
+        run: node tools/run-wpt.js --${{ matrix.browser }}
+
+      - name: e2e completo (con el preview)
+        run: |
+          node tools/serve.js examples 8080 &
+          SERVIDOR=$!
+          for i in $(seq 1 40); do
+            curl -sf -o /dev/null http://127.0.0.1:8080/informe.html && break
+            sleep 1
+          done
+          set +e
+          node tests/browser.test.js http://127.0.0.1:8080/ ${{ matrix.browser }}
+          ESTADO=$?
+          set -e
+          kill $SERVIDOR
+          exit $ESTADO

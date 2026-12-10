@@ -1,0 +1,826 @@
+/*!
+ * LiveWebDoc — códec columnar comprimido (v2).
+ *
+ * Serializa los datos de un documento a una forma **columnar** binaria (una
+ * columna por campo) y, de forma opcional, la comprime con gzip. El resultado
+ * se incrusta en el HTML como base64 dentro de
+ * <lwd-data format="columnar" encoding="gzip">.
+ *
+ * Es un script autónomo (UMD): funciona en el navegador (window.LWDCodec)
+ * y en Node (module.exports), sin dependencias.
+ *
+ * v2 elige **automáticamente la codificación más compacta por columna**
+ * (igual que Parquet/Arrow eligen codificación por columna):
+ *   - textos   → dictionary encoding (diccionario + índices varint)
+ *   - enteros  → delta + zigzag varint
+ *   - booleanos→ run-length encoding (RLE)
+ *   - floats y JSON → plain (ancho fijo / longitud + UTF-8)
+ * Cada columna declara su codificación en la cabecera, así que una columna con
+ * alta entropía se queda en "plain" sin penalización y una repetida se encoge.
+ *
+ * Formato binario (little-endian):
+ *   cabecera:  "LWD2C" (5 bytes) + versión (u8) + núm. colecciones (u32)
+ *   por colección:
+ *     nombre (u16 longitud + UTF-8)
+ *     núm. filas (u32)
+ *     núm. columnas (u16)
+ *     por columna:
+ *       nombre (u16 longitud + UTF-8)
+ *       tipo (u8: 0=null, 1=bool, 2=int32, 3=float64, 4=string, 5=json)
+ *       codificación (u8: 0=plain, 1=dict, 2=delta, 3=rle)
+ *       mapa de nulos (ceil(filas/8) bytes)   [si tipo != 0]
+ *       valores (sólo no nulos, en orden de fila):
+ *         plain bool    → 1 byte por valor
+ *         plain int32   → 4 bytes LE
+ *         plain float64 → 8 bytes LE
+ *         plain string  → u32 longitud + UTF-8
+ *         plain json    → u32 longitud + JSON en UTF-8
+ *         dict string   → u32 núm. entradas; entradas: u16 longitud + UTF-8;
+ *                          luego un varint con el índice por valor
+ *         delta int32   → varint(zigzag(primero)); luego varint(zigzag(delta))
+ *         rle bool      → u32 núm. tramos; por tramo: u8 valor + varint longitud
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) {
+    module.exports = factory();
+  } else {
+    root.LWDCodec = factory();
+  }
+})(typeof self !== "undefined" ? self : globalThis, function () {
+  "use strict";
+
+  var MAGIC = "LWD2C";
+  var VERSION = 2;
+
+  var T_NULL = 0;
+  var T_BOOL = 1;
+  var T_INT32 = 2;
+  var T_FLOAT64 = 3;
+  var T_STRING = 4;
+  var T_JSON = 5; // arrays/objetos (y mezclas) serializados como JSON
+
+  var E_PLAIN = 0;
+  var E_DICT = 1;
+  var E_DELTA = 2;
+  var E_RLE = 3;
+
+  /** A partir de esta cantidad de valores merece la pena comparar codificaciones. */
+  var ADAPTIVE_MIN = 16;
+
+  var TEXT_ENCODER = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
+  var TEXT_DECODER = typeof TextDecoder !== "undefined" ? new TextDecoder("utf-8") : null;
+
+  function utf8Encode(str) {
+    if (TEXT_ENCODER) return TEXT_ENCODER.encode(str);
+    // Plan B: UTF-8 manual
+    var out = [];
+    for (var i = 0; i < str.length; i++) {
+      var c = str.charCodeAt(i);
+      if (c < 0x80) out.push(c);
+      else if (c < 0x800) out.push(0xC0 | (c >> 6), 0x80 | (c & 63));
+      else if (c >= 0xD800 && c <= 0xDBFF && i + 1 < str.length) {
+        var c2 = str.charCodeAt(++i);
+        var cp = 0x10000 + ((c - 0xD800) << 10) + (c2 - 0xDC00);
+        out.push(0xF0 | (cp >> 18), 0x80 | ((cp >> 12) & 63), 0x80 | ((cp >> 6) & 63), 0x80 | (cp & 63));
+      } else out.push(0xE0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    }
+    return new Uint8Array(out);
+  }
+
+  function utf8Decode(bytes, offset, length) {
+    if (TEXT_DECODER) return TEXT_DECODER.decode(bytes.subarray(offset, offset + length));
+    var s = "";
+    for (var i = 0; i < length; i++) s += String.fromCharCode(bytes[offset + i]);
+    return decodeURIComponent(escape(s));
+  }
+
+  /* ---------------- Escritura ---------------- */
+
+  function Writer() {
+    this.cap = 1024;
+    this.buf = new Uint8Array(this.cap);
+    this.len = 0;
+    this.view = new DataView(this.buf.buffer);
+  }
+
+  Writer.prototype._grow = function (extra) {
+    if (this.len + extra <= this.cap) return;
+    var cap = this.cap;
+    while (cap < this.len + extra) cap *= 2;
+    var next = new Uint8Array(cap);
+    next.set(this.buf.subarray(0, this.len), 0);
+    this.buf = next;
+    this.cap = cap;
+    this.view = new DataView(next.buffer);
+  };
+
+  Writer.prototype.u8 = function (v) { this._grow(1); this.buf[this.len++] = v & 0xFF; };
+  Writer.prototype.u16 = function (v) { this._grow(2); this.view.setUint16(this.len, v & 0xFFFF, true); this.len += 2; };
+  Writer.prototype.u32 = function (v) { this._grow(4); this.view.setUint32(this.len, v >>> 0, true); this.len += 4; };
+  Writer.prototype.i32 = function (v) { this._grow(4); this.view.setInt32(this.len, v | 0, true); this.len += 4; };
+  Writer.prototype.f64 = function (v) { this._grow(8); this.view.setFloat64(this.len, v, true); this.len += 8; };
+  Writer.prototype.bytes = function (b) { this._grow(b.length); this.buf.set(b, this.len); this.len += b.length; };
+  Writer.prototype.ascii = function (s) { this.bytes(utf8Encode(s)); };
+
+  /** Varint sin signo (LEB128). */
+  Writer.prototype.varint = function (v) {
+    var n = v >>> 0;
+    if (n < 0) n += 4294967296; // tolera valores negativos Outside u32
+    do {
+      var b = n & 0x7F;
+      n >>>= 7;
+      if (n !== 0) b |= 0x80;
+      this.u8(b);
+    } while (n !== 0);
+  };
+
+  /** Varint con zigzag (enteros con signo). */
+  Writer.prototype.svarint = function (v) {
+    var n = ((v | 0) << 1) ^ ((v | 0) >> 31);
+    this.varint(n >>> 0);
+  };
+
+  Writer.prototype.take = function () { return this.buf.subarray(0, this.len); };
+
+  /* ---------------- Lectura ---------------- */
+
+  function Reader(buf) {
+    this.buf = buf;
+    this.pos = 0;
+    this.view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  }
+
+  Reader.prototype.u8 = function () { return this.buf[this.pos++]; };
+  Reader.prototype.u16 = function () { var v = this.view.getUint16(this.pos, true); this.pos += 2; return v; };
+  Reader.prototype.u32 = function () { var v = this.view.getUint32(this.pos, true); this.pos += 4; return v; };
+  Reader.prototype.i32 = function () { var v = this.view.getInt32(this.pos, true); this.pos += 4; return v; };
+  Reader.prototype.f64 = function () { var v = this.view.getFloat64(this.pos, true); this.pos += 8; return v; };
+  Reader.prototype.bytes = function (n) { var b = this.buf.subarray(this.pos, this.pos + n); this.pos += n; return b; };
+  Reader.prototype.ascii = function (n) {
+    var s = utf8Decode(this.buf, this.pos, n);
+    this.pos += n;
+    return s;
+  };
+
+  Reader.prototype.varint = function () {
+    var result = 0, shift = 0, b;
+    do {
+      b = this.buf[this.pos++];
+      result |= (b & 0x7F) << shift;
+      shift += 7;
+    } while (b & 0x80);
+    return result >>> 0;
+  };
+
+  Reader.prototype.svarint = function () {
+    var x = this.varint();
+    return (x >>> 1) ^ -(x & 1);
+  };
+
+  function bitsCount(n) { return Math.ceil(n / 8); }
+  function isNullBit(bitmap, i) { return ((bitmap[i >> 3] >> (i & 7)) & 1) === 1; }
+
+  /* ---------------- Inferencia de tipos ---------------- */
+
+  var DECLARED = {
+    string: T_STRING,
+    date: T_STRING,
+    boolean: T_BOOL,
+    bool: T_BOOL,
+    integer: T_INT32,
+    int: T_INT32,
+    number: T_FLOAT64,
+    float: T_FLOAT64,
+    array: T_JSON,
+    object: T_JSON
+  };
+
+  /**
+   * El tipo de una columna: el declarado en el esquema manda; si no hay, se
+   * infiere mirando todos los valores (nunca solo el primero: una columna con
+   * enteros y decimales debe ser float64).
+   */
+  function inferType(rows, field, declared) {
+    if (declared && DECLARED[declared]) {
+      var d = DECLARED[declared];
+      var all = true;
+      var allInt = true;
+      for (var i = 0; i < rows.length; i++) {
+        var v = rows[i][field];
+        if (v === null || v === undefined) continue;
+        if (d === T_STRING) { if (typeof v !== "string") { all = false; break; } }
+        else if (d === T_BOOL) { if (typeof v !== "boolean") { all = false; break; } }
+        else if (d === T_INT32) {
+          if (typeof v !== "number" || v !== Math.floor(v) || Math.abs(v) >= 2147483648) { all = false; break; }
+        } else if (d === T_FLOAT64) {
+          if (typeof v !== "number") { all = false; break; }
+          if (v !== Math.floor(v) || Math.abs(v) >= 2147483648) allInt = false;
+        }
+      }
+      if (!all) return T_JSON; // el valor no respeta el esquema: degrada sin perder datos
+      if (d === T_FLOAT64) return allInt ? T_INT32 : T_FLOAT64;
+      return d;
+    }
+
+    var hasString = false, hasBool = false, hasInt = false, hasFloat = false, hasJson = false;
+    for (var j = 0; j < rows.length; j++) {
+      var x = rows[j][field];
+      if (x === null || x === undefined) continue;
+      if (typeof x === "string") hasString = true;
+      else if (typeof x === "boolean") hasBool = true;
+      else if (typeof x === "number") {
+        if (x === Math.floor(x) && Math.abs(x) < 2147483648) hasInt = true; else hasFloat = true;
+      } else hasJson = true;
+    }
+    if (hasJson) return T_JSON;
+    if (hasString && (hasInt || hasFloat || hasBool)) return T_JSON; // mezcla: preservar tipos
+    if (hasString) return T_STRING;
+    if (hasBool) return T_BOOL;
+    if (hasFloat) return T_FLOAT64;
+    if (hasInt) return T_INT32;
+    return T_NULL;
+  }
+
+  function serializeValue(v) {
+    return typeof v === "string" ? v : JSON.stringify(v);
+  }
+
+  /* ---------------- Cuerpos de columna ---------------- */
+
+  function plainBody(type, values) {
+    var w = new Writer();
+    var i, b;
+    if (type === T_BOOL) {
+      for (i = 0; i < values.length; i++) w.u8(values[i] ? 1 : 0);
+    } else if (type === T_INT32) {
+      for (i = 0; i < values.length; i++) w.i32(values[i] | 0);
+    } else if (type === T_FLOAT64) {
+      for (i = 0; i < values.length; i++) w.f64(values[i]);
+    } else if (type === T_JSON) {
+      for (i = 0; i < values.length; i++) {
+        b = utf8Encode(JSON.stringify(values[i]));
+        w.u32(b.length);
+        w.bytes(b);
+      }
+    } else {
+      for (i = 0; i < values.length; i++) {
+        b = utf8Encode(serializeValue(values[i]));
+        w.u32(b.length);
+        w.bytes(b);
+      }
+    }
+    return w.take();
+  }
+
+  /** Dictionary encoding para textos: diccionario + índices varint. */
+  function dictBody(values) {
+    var dict = [];
+    var indexOf = Object.create(null);
+    var indices = new Uint32Array(values.length);
+    for (var i = 0; i < values.length; i++) {
+      var v = values[i];
+      var idx = indexOf[v];
+      if (idx === undefined) {
+        idx = dict.length;
+        indexOf[v] = idx;
+        dict.push(v);
+      }
+      indices[i] = idx;
+    }
+    var w = new Writer();
+    w.u32(dict.length);
+    for (var d = 0; d < dict.length; d++) {
+      var b = utf8Encode(dict[d]);
+      w.u16(b.length);
+      w.bytes(b);
+    }
+    for (var k = 0; k < indices.length; k++) w.varint(indices[k]);
+    return w.take();
+  }
+
+  /** Delta + zigzag varint para enteros. */
+  function deltaBody(values) {
+    var w = new Writer();
+    var prev = 0;
+    for (var i = 0; i < values.length; i++) {
+      var v = values[i] | 0;
+      w.svarint(i === 0 ? v : v - prev);
+      prev = v;
+    }
+    return w.take();
+  }
+
+  /** Run-length encoding para booleanos. */
+  function rleBody(values) {
+    var w = new Writer();
+    var runs = [];
+    for (var i = 0; i < values.length; i++) {
+      var v = values[i] ? 1 : 0;
+      if (runs.length && runs[runs.length - 1].v === v) runs[runs.length - 1].n++;
+      else runs.push({ v: v, n: 1 });
+    }
+    w.u32(runs.length);
+    for (var r = 0; r < runs.length; r++) {
+      w.u8(runs[r].v);
+      w.varint(runs[r].n);
+    }
+    return w.take();
+  }
+
+  /** Codificaciones candidatas para un tipo; la primera es la de reserva. */
+  function candidatesFor(type, values) {
+    if (type === T_STRING) return [{ enc: E_DICT, body: dictBody(values) }, { enc: E_PLAIN, body: plainBody(T_STRING, values) }];
+    if (type === T_INT32) return [{ enc: E_DELTA, body: deltaBody(values) }, { enc: E_PLAIN, body: plainBody(T_INT32, values) }];
+    if (type === T_BOOL) return [{ enc: E_RLE, body: rleBody(values) }, { enc: E_PLAIN, body: plainBody(T_BOOL, values) }];
+    return null;
+  }
+
+  /* ---------------- Codificación ---------------- */
+
+  function encodeColumnar(data, schema) {
+    var names = Object.keys(data || {});
+    var collections = (schema && schema.collections) || {};
+    var w = new Writer();
+    w.ascii(MAGIC);
+    w.u8(VERSION);
+    w.u32(names.length);
+
+    names.forEach(function (name) {
+      var rows = Array.isArray(data[name]) ? data[name] : [];
+      var fields = [];
+      rows.forEach(function (row) {
+        Object.keys(row || {}).forEach(function (k) { if (fields.indexOf(k) === -1) fields.push(k); });
+      });
+      var declFields = (collections[name] && collections[name].fields) || {};
+
+      w.u16(utf8Encode(name).length);
+      w.ascii(name);
+      w.u32(rows.length);
+      w.u16(fields.length);
+
+      fields.forEach(function (field) {
+        var type = inferType(rows, field, declFields[field]);
+        w.u16(utf8Encode(field).length);
+        w.ascii(field);
+        w.u8(type);
+
+        if (type === T_NULL) return;
+
+        var bitmap = new Uint8Array(bitsCount(rows.length));
+        var values = [];
+        rows.forEach(function (row, i) {
+          var v = row[field];
+          if (v === null || v === undefined) { bitmap[i >> 3] |= (1 << (i & 7)); return; }
+          values.push(v);
+        });
+
+        // Selección automática de codificación: la más pequeña, con reserva "plain".
+        var enc = E_PLAIN;
+        var body = null;
+        if (values.length >= ADAPTIVE_MIN) {
+          var cands = candidatesFor(type, values);
+          if (cands) {
+            body = cands[0].body;
+            enc = cands[0].enc;
+            for (var c = 1; c < cands.length; c++) {
+              if (cands[c].body.length < body.length) { body = cands[c].body; enc = cands[c].enc; }
+            }
+          }
+        }
+        if (!body) body = plainBody(type, values);
+
+        w.u8(enc);
+        w.bytes(bitmap);
+        w.bytes(body);
+      });
+    });
+
+    return w.buf.subarray(0, w.len).slice().buffer;
+  }
+
+  /* ---------------- Decodificación ---------------- */
+
+  function decodeColumnar(buffer) {
+    var r = new Reader(new Uint8Array(buffer));
+    var magic = r.ascii(5);
+    if (magic !== MAGIC) throw new Error("LWDCodec: cabecera desconocida '" + magic + "'");
+    var version = r.u8();
+    if (version !== VERSION) throw new Error("LWDCodec: versión no soportada " + version);
+
+    var nCols = r.u32();
+    var out = {};
+    for (var c = 0; c < nCols; c++) {
+      var name = r.ascii(r.u16());
+      var nRows = r.u32();
+      var nFields = r.u16();
+      var columns = [];
+      for (var f = 0; f < nFields; f++) {
+        var field = r.ascii(r.u16());
+        var type = r.u8();
+        var values = new Array(nRows);
+        if (type !== T_NULL) {
+          var enc = r.u8();
+          var bitmap = r.bytes(bitsCount(nRows));
+          var i, v;
+
+          if (enc === E_DICT) {
+            if (type !== T_STRING) throw new Error("LWDCodec: dictionary sobre tipo " + type);
+            var nDict = r.u32();
+            var dict = new Array(nDict);
+            for (i = 0; i < nDict; i++) {
+              var dl = r.u16();
+              dict[i] = utf8Decode(r.bytes(dl), 0, dl);
+            }
+            for (i = 0; i < nRows; i++) {
+              if (isNullBit(bitmap, i)) { values[i] = null; continue; }
+              var idx = r.varint();
+              if (idx >= nDict) throw new Error("LWDCodec: índice de diccionario fuera de rango");
+              values[i] = dict[idx];
+            }
+          } else if (enc === E_DELTA) {
+            if (type !== T_INT32) throw new Error("LWDCodec: delta sobre tipo " + type);
+            var prev = 0;
+            for (i = 0; i < nRows; i++) {
+              if (isNullBit(bitmap, i)) { values[i] = null; continue; }
+              prev += r.svarint();
+              values[i] = prev;
+            }
+          } else if (enc === E_RLE) {
+            if (type !== T_BOOL) throw new Error("LWDCodec: rle sobre tipo " + type);
+            var nRuns = r.u32();
+            var pending = 0, runVal = false;
+            for (i = 0; i < nRows; i++) {
+              if (isNullBit(bitmap, i)) { values[i] = null; continue; }
+              if (pending === 0) {
+                if (nRuns === 0) throw new Error("LWDCodec: rle truncado");
+                runVal = r.u8() === 1;
+                pending = r.varint();
+                nRuns--;
+              }
+              values[i] = runVal;
+              pending--;
+            }
+          } else if (enc === E_PLAIN) {
+            if (type === T_BOOL) {
+              for (i = 0; i < nRows; i++) values[i] = isNullBit(bitmap, i) ? null : (r.u8() === 1);
+            } else if (type === T_INT32) {
+              for (i = 0; i < nRows; i++) values[i] = isNullBit(bitmap, i) ? null : r.i32();
+            } else if (type === T_FLOAT64) {
+              for (i = 0; i < nRows; i++) values[i] = isNullBit(bitmap, i) ? null : r.f64();
+            } else if (type === T_JSON) {
+              for (i = 0; i < nRows; i++) {
+                if (isNullBit(bitmap, i)) { values[i] = null; continue; }
+                var jlen = r.u32();
+                var js = utf8Decode(r.bytes(jlen), 0, jlen);
+                try { values[i] = JSON.parse(js); } catch (e) { values[i] = js; }
+              }
+            } else {
+              for (i = 0; i < nRows; i++) {
+                if (isNullBit(bitmap, i)) { values[i] = null; continue; }
+                var slen = r.u32();
+                values[i] = utf8Decode(r.bytes(slen), 0, slen);
+              }
+            }
+          } else {
+            throw new Error("LWDCodec: codificación no soportada " + enc);
+          }
+        } else {
+          for (var n = 0; n < nRows; n++) values[n] = null;
+        }
+        columns.push({ field: field, values: values });
+      }
+      var rows = [];
+      for (var row = 0; row < nRows; row++) {
+        var obj = {};
+        columns.forEach(function (col) { obj[col.field] = col.values[row]; });
+        rows.push(obj);
+      }
+      out[name] = rows;
+    }
+    return out;
+  }
+
+  /* ---------------- Base64 ---------------- */
+
+  function bytesToBase64(bytes) {
+    var binary = "";
+    var CHUNK = 0x8000;
+    for (var i = 0; i < bytes.length; i += CHUNK) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+    }
+    if (typeof btoa === "function") return btoa(binary);
+    return Buffer.from(binary, "binary").toString("base64");
+  }
+
+  function base64ToBytes(str) {
+    var clean = String(str).replace(/\s+/g, "");
+    if (typeof atob === "function") {
+      var binary = atob(clean);
+      var out = new Uint8Array(binary.length);
+      for (var i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+      return out;
+    }
+    return new Uint8Array(Buffer.from(clean, "base64"));
+  }
+
+  /* ---------------- gzip ---------------- */
+
+  function gzip(input) {
+    var bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+    if (typeof require === "function") {
+      try {
+        var zlib = require("zlib");
+        if (zlib && zlib.gzipSync) {
+          var gz = zlib.gzipSync(Buffer.from(bytes));
+          return Promise.resolve(new Uint8Array(gz).buffer);
+        }
+      } catch (e) { /* sigue por CompressionStream */ }
+    }
+    if (typeof CompressionStream !== "function") return Promise.reject(new Error("LWDCodec: gzip no disponible"));
+    var cs = new CompressionStream("gzip");
+    var stream = new Blob([bytes]).stream().pipeThrough(cs);
+    return new Response(stream).arrayBuffer();
+  }
+
+  /* ---------------- inflado DEFLATE/GZIP propio ----------------
+   * Motivo: en Firefox 159, `Blob.stream().pipeThrough(new
+   * DecompressionStream("gzip"))` tarda ~21 s en descomprimir 0,4 KB (Chromium:
+   * 49 ms). El inflador siguiente es determinista, sin dependencias y con
+   * límite de salida (bomba de compresión) y verificación de CRC32/ISIZE.
+   */
+  var GZIP_MAX = 256 * 1024 * 1024;
+
+  function crc32(u8) {
+    var table = crc32.table;
+    if (!table) {
+      table = crc32.table = new Uint32Array(256);
+      for (var n = 0; n < 256; n++) {
+        var c = n;
+        for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        table[n] = c >>> 0;
+      }
+    }
+    var crc = 0xFFFFFFFF;
+    for (var i = 0; i < u8.length; i++) crc = ((crc >>> 8) ^ table[(crc ^ u8[i]) & 0xFF]) >>> 0;
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  var LEN_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
+  var LEN_EXTRA = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+  var DIST_BASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+  var DIST_EXTRA = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+  var CLC_ORD = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+
+  function buildHuff(lengths) {
+    var counts = new Array(16), i;
+    for (i = 0; i < 16; i++) counts[i] = 0;
+    for (i = 0; i < lengths.length; i++) counts[lengths[i]]++;
+    // `symbols` va ordenado por longitud: los códigos de longitud 0 no ocupan
+    // sitio, así que offs[1] = 0 (y offs[len] = suma de counts[1..len-1]).
+    var offs = new Array(16), total;
+    offs[0] = 0; offs[1] = 0;
+    for (i = 1; i < 15; i++) offs[i + 1] = offs[i] + counts[i];
+    total = offs[15] + counts[15];
+    var symbols = new Array(total), cursor = offs.slice(0, 16);
+    for (i = 0; i < lengths.length; i++) {
+      var l = lengths[i];
+      if (l) symbols[cursor[l]++] = i;
+    }
+    return { counts: counts, symbols: symbols };
+  }
+
+  function inflateRaw(data, start) {
+    var pos = start, bitbuf = 0, bitcnt = 0;
+    var out = [];
+    function bits(n) {
+      while (bitcnt < n) {
+        if (pos >= data.length) throw new Error("LWDCodec: deflate truncado");
+        bitbuf += data[pos++] * Math.pow(2, bitcnt);
+        bitcnt += 8;
+      }
+      var v = bitbuf & ((1 << n) - 1);
+      bitbuf = Math.floor(bitbuf / Math.pow(2, n));
+      bitcnt -= n;
+      return v;
+    }
+    function decode(h) {
+      var code = 0, first = 0, index = 0;
+      for (var len = 1; len <= 15; len++) {
+        code |= bits(1);
+        var count = h.counts[len];
+        if (code - first < count) return h.symbols[index + (code - first)];
+        index += count;
+        first = (first + count) * 2;
+        code *= 2;
+      }
+      throw new Error("LWDCodec: deflate: código Huffman inválido");
+    }
+    function need(n) {
+      if (out.length + n > GZIP_MAX) throw new Error("LWDCodec: salida inflada demasiado grande");
+    }
+    var lit, dist, i, last, type, s;
+    for (;;) {
+      last = bits(1);
+      type = bits(2);
+      if (type === 0) {
+        bitbuf = 0; bitcnt = 0;
+        if (pos + 4 > data.length) throw new Error("LWDCodec: deflate: bloque stored truncado");
+        var len = data[pos] | (data[pos + 1] << 8);
+        var nlen = data[pos + 2] | (data[pos + 3] << 8);
+        pos += 4;
+        if ((len ^ 0xFFFF) !== nlen) throw new Error("LWDCodec: deflate: NLEN inválido");
+        need(len);
+        if (pos + len > data.length) throw new Error("LWDCodec: deflate: stored fuera de rango");
+        for (i = 0; i < len; i++) out.push(data[pos++]);
+      } else if (type === 1 || type === 2) {
+        if (type === 1) {
+          var L = [], D = [];
+          for (i = 0; i < 144; i++) L.push(8);
+          for (; i < 256; i++) L.push(9);
+          for (; i < 280; i++) L.push(7);
+          for (; i < 288; i++) L.push(8);
+          for (i = 0; i < 30; i++) D.push(5);
+          lit = buildHuff(L); dist = buildHuff(D);
+        } else {
+          var hlit = bits(5) + 257, hdist = bits(5) + 1, hclen = bits(4) + 4;
+          var cl = [], j;
+          for (j = 0; j < 19; j++) cl[j] = 0;
+          for (j = 0; j < hclen; j++) cl[CLC_ORD[j]] = bits(3);
+          var clh = buildHuff(cl);
+          var lens = [], k = 0;
+          while (k < hlit + hdist) {
+            s = decode(clh);
+            if (s < 16) { lens.push(s); k++; }
+            else if (s === 16) {
+              if (!k) throw new Error("LWDCodec: deflate: repeat sin anterior");
+              var r = bits(2) + 3, prev = lens[k - 1];
+              for (j = 0; j < r; j++) lens.push(prev);
+              k += r;
+            } else if (s === 17) {
+              var r2 = bits(3) + 3;
+              for (j = 0; j < r2; j++) lens.push(0);
+              k += r2;
+            } else {
+              var r3 = bits(7) + 11;
+              for (j = 0; j < r3; j++) lens.push(0);
+              k += r3;
+            }
+          }
+          if (lens[256] === 0) throw new Error("LWDCodec: deflate: sin código de fin");
+          lit = buildHuff(lens.slice(0, hlit));
+          dist = buildHuff(lens.slice(hlit));
+        }
+        for (;;) {
+          s = decode(lit);
+          if (s === 256) break;
+          if (s < 256) { need(1); out.push(s); continue; }
+          var li = s - 257;
+          if (li >= LEN_BASE.length) throw new Error("LWDCodec: deflate: longitud inválida");
+          var length = LEN_BASE[li] + bits(LEN_EXTRA[li]);
+          var ds = decode(dist);
+          if (ds >= DIST_BASE.length) throw new Error("LWDCodec: deflate: distancia inválida");
+          var d = DIST_BASE[ds] + bits(DIST_EXTRA[ds]);
+          if (d > out.length) throw new Error("LWDCodec: deflate: distancia fuera de rango");
+          need(length);
+          for (i = 0; i < length; i++) out.push(out[out.length - d]);
+        }
+      } else {
+        throw new Error("LWDCodec: deflate: tipo de bloque inválido");
+      }
+      if (last) break;
+    }
+    bitbuf = 0; bitcnt = 0;
+    return new Uint8Array(out);
+  }
+
+  function inflateGzip(input) {
+    var u8 = input instanceof Uint8Array ? input : new Uint8Array(input);
+    if (u8.length < 18) throw new Error("LWDCodec: gzip truncado");
+    if (u8[0] !== 0x1F || u8[1] !== 0x8B) throw new Error("LWDCodec: gzip: magic inválido");
+    if (u8[2] !== 8) throw new Error("LWDCodec: gzip: método no soportado");
+    var flg = u8[3];
+    var pos = 10;
+    if (flg & 4) {
+      if (pos + 2 > u8.length) throw new Error("LWDCodec: gzip: FEXTRA truncado");
+      var xlen = u8[pos] | (u8[pos + 1] << 8);
+      pos += 2 + xlen;
+    }
+    if (flg & 8) { while (pos < u8.length && u8[pos] !== 0) pos++; pos++; }
+    if (flg & 16) { while (pos < u8.length && u8[pos] !== 0) pos++; pos++; }
+    if (flg & 2) pos += 2;
+    if (pos + 8 > u8.length) throw new Error("LWDCodec: gzip: cola truncada");
+    var out = inflateRaw(u8, pos);
+    var tail = u8.subarray(u8.length - 8);
+    // `>>> 0`: el OR de bits de JS es int32 con signo y un CRC con el byte alto
+    // >= 0x80 saldría negativo, rompiendo la comparación.
+    var wantCrc = (tail[0] | (tail[1] << 8) | (tail[2] << 16) | (tail[3] * 0x1000000)) >>> 0;
+    var wantSize = (tail[4] | (tail[5] << 8) | (tail[6] << 16) | (tail[7] * 0x1000000)) >>> 0;
+    if ((out.length % 0x100000000) !== wantSize) throw new Error("LWDCodec: gzip: ISIZE no coincide");
+    if (crc32(out) !== wantCrc) throw new Error("LWDCodec: gzip: CRC32 no coincide");
+    return out;
+  }
+
+  function ungzip(input) {
+    var bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+    if (typeof require === "function") {
+      try {
+        var zlib = require("zlib");
+        if (zlib && zlib.gunzipSync) {
+          var raw = zlib.gunzipSync(Buffer.from(bytes));
+          return Promise.resolve(new Uint8Array(raw).buffer);
+        }
+      } catch (e) { /* sigue por el inflador propio */ }
+    }
+    // El inflador propio es determinista y no depende de DecompressionStream,
+    // que en Firefox 159 es ~430x más lento. Si falla, se intenta la API.
+    try {
+      return Promise.resolve(inflateGzip(bytes).buffer);
+    } catch (err) {
+      if (typeof DecompressionStream !== "function") {
+        return Promise.reject(err);
+      }
+      var ds = new DecompressionStream("gzip");
+      var stream = new Blob([bytes]).stream().pipeThrough(ds);
+      return new Response(stream).arrayBuffer();
+    }
+  }
+
+  /* ---------------- API combinada ---------------- */
+
+  function pack(data, options) {
+    options = options || {};
+    var buf = encodeColumnar(data, options.schema);
+    if (!options.gzip) return Promise.resolve(bytesToBase64(new Uint8Array(buf)));
+    return gzip(buf).then(function (gz) { return bytesToBase64(new Uint8Array(gz)); });
+  }
+
+  function unpack(text, options) {
+    options = options || {};
+    // Siempre asíncrono: la validación de cabecera solía lanzar síncronamente
+    // cuando `gzip:false`, y una API que a veces rechaza y a veces lanza no es
+    // implementable de forma uniforme (WPT: `promise_rejects_exactly`).
+    return Promise.resolve().then(function () {
+      var bytes = base64ToBytes(text);
+      return options.gzip
+        ? ungzip(bytes).then(function (raw) { return decodeColumnar(raw); })
+        : decodeColumnar(bytes);
+    });
+  }
+
+  /* --- Estado completo del documento (datos columnares + cabecera JSON) --- */
+
+  var STATE_MAGIC = "LWD2S";
+
+  function packState(state, options) {
+    options = options || {};
+    var head = {
+      format: state.format || "livewebdoc",
+      version: state.version || "0.1",
+      meta: state.meta || {},
+      schema: state.schema || { collections: {} },
+      provenance: state.provenance || {},
+      views: state.views || [],
+      // CRDT (Ola 3): estampas y nodo. Ausente en estados previos.
+      crdt: state.crdt || {},
+      nodeId: state.nodeId || null
+    };
+    return pack(state.data || {}, { gzip: options.gzip, schema: head.schema }).then(function (b64) {
+      var h = JSON.stringify(head);
+      return STATE_MAGIC + "|" + h.length + "|" + h + "|" + b64;
+    });
+  }
+
+  function unpackState(text, options) {
+    options = options || {};
+    var s = String(text);
+    if (s.indexOf(STATE_MAGIC + "|") !== 0) {
+      return Promise.reject(new Error("LWDCodec: estado de documento no reconocido"));
+    }
+    var p2 = s.indexOf("|", STATE_MAGIC.length + 1);
+    var len = parseInt(s.slice(STATE_MAGIC.length + 1, p2), 10);
+    var head = JSON.parse(s.slice(p2 + 1, p2 + 1 + len));
+    var b64 = s.slice(p2 + 1 + len + 1);
+    return unpack(b64, { gzip: options.gzip }).then(function (data) {
+      head.data = data;
+      return head;
+    });
+  }
+
+  return {
+    encodeColumnar: encodeColumnar,
+    decodeColumnar: decodeColumnar,
+    bytesToBase64: bytesToBase64,
+    base64ToBytes: base64ToBytes,
+    gzip: gzip,
+    ungzip: ungzip,
+    inflateGzip: inflateGzip,
+    pack: pack,
+    unpack: unpack,
+    packState: packState,
+    unpackState: unpackState,
+    STATE_MAGIC: STATE_MAGIC,
+    MAGIC: MAGIC,
+    VERSION: VERSION,
+    ENCODINGS: { PLAIN: E_PLAIN, DICT: E_DICT, DELTA: E_DELTA, RLE: E_RLE }
+  };
+});

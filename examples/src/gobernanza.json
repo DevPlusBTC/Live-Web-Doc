@@ -1,0 +1,284 @@
+{
+  "meta": {
+    "name": "gobernanza-ejecutable",
+    "title": "Gobernanza ejecutable — LiveWebDoc",
+    "description": "Políticas de datos declaradas y ejecutadas por el runtime: required, types, unique, maxRows, readOnly, retention y noExport.",
+    "author": "Equipo de Datos",
+    "license": "CC-BY-4.0",
+    "policies": {
+      "ventas": {
+        "required": [
+          "id",
+          "fecha",
+          "region",
+          "producto",
+          "units",
+          "monto"
+        ],
+        "types": {
+          "id": "number",
+          "fecha": "date",
+          "region": "string",
+          "producto": "string",
+          "units": "integer",
+          "monto": "number"
+        },
+        "unique": [
+          "id"
+        ],
+        "maxRows": 13,
+        "retention": {
+          "field": "fecha",
+          "maxDays": 365
+        }
+      },
+      "saldo": {
+        "readOnly": true,
+        "required": [
+          "id"
+        ]
+      },
+      "privada": {
+        "noExport": true,
+        "required": [
+          "id"
+        ]
+      }
+    },
+    "interaction": {
+      "queryable": true,
+      "cite": "Equipo de Datos (2026). Informe de ventas 2026. LiveWebDoc.",
+      "avoid": [
+        "No proyectes tendencias que no estén en los datos.",
+        "No identifiques personas a partir de los registros."
+      ]
+    }
+  },
+  "schema": {
+    "collections": {
+      "ventas": {
+        "key": "id",
+        "fields": {
+          "id": "number",
+          "fecha": "date",
+          "region": "string",
+          "producto": "string",
+          "units": "number",
+          "monto": "number"
+        }
+      },
+      "saldo": {
+        "key": "id",
+        "fields": {
+          "id": "number",
+          "concepto": "string",
+          "monto": "number"
+        }
+      },
+      "privada": {
+        "key": "id",
+        "fields": {
+          "id": "number",
+          "nota": "string"
+        }
+      }
+    }
+  },
+  "data": {
+    "ventas": [
+      {
+        "id": 1,
+        "fecha": "2026-01-15",
+        "region": "Norte",
+        "producto": "Alpha",
+        "units": 10,
+        "monto": 1200
+      },
+      {
+        "id": 2,
+        "fecha": "2026-01-22",
+        "region": "Sur",
+        "producto": "Beta",
+        "units": 5,
+        "monto": 750
+      },
+      {
+        "id": 3,
+        "fecha": "2026-02-03",
+        "region": "Norte",
+        "producto": "Alpha",
+        "units": 8,
+        "monto": 960
+      },
+      {
+        "id": 4,
+        "fecha": "2026-02-18",
+        "region": "Centro",
+        "producto": "Gamma",
+        "units": 12,
+        "monto": 1800
+      },
+      {
+        "id": 5,
+        "fecha": "2026-03-05",
+        "region": "Sur",
+        "producto": "Beta",
+        "units": 9,
+        "monto": 1350
+      },
+      {
+        "id": 6,
+        "fecha": "2026-03-21",
+        "region": "Norte",
+        "producto": "Gamma",
+        "units": 4,
+        "monto": 600
+      },
+      {
+        "id": 7,
+        "fecha": "2026-04-02",
+        "region": "Centro",
+        "producto": "Alpha",
+        "units": 15,
+        "monto": 1800
+      },
+      {
+        "id": 8,
+        "fecha": "2026-04-19",
+        "region": "Sur",
+        "producto": "Gamma",
+        "units": 7,
+        "monto": 1050
+      },
+      {
+        "id": 9,
+        "fecha": "2026-05-08",
+        "region": "Norte",
+        "producto": "Beta",
+        "units": 6,
+        "monto": 900
+      },
+      {
+        "id": 10,
+        "fecha": "2026-05-27",
+        "region": "Centro",
+        "producto": "Beta",
+        "units": 11,
+        "monto": 1650
+      },
+      {
+        "id": 11,
+        "fecha": "2026-06-12",
+        "region": "Sur",
+        "producto": "Alpha",
+        "units": 3,
+        "monto": 360
+      },
+      {
+        "id": 12,
+        "fecha": "2026-06-30",
+        "region": "Norte",
+        "producto": "Gamma",
+        "units": 14,
+        "monto": 2100
+      }
+    ],
+    "saldo": [
+      {
+        "id": 1,
+        "concepto": "Caja inicial",
+        "monto": 5000
+      },
+      {
+        "id": 2,
+        "concepto": "Devoluciones",
+        "monto": -320
+      }
+    ],
+    "privada": [
+      {
+        "id": 1,
+        "nota": "interno"
+      }
+    ]
+  },
+  "provenance": {
+    "ventas": {
+      "source": "ventas-2026.csv",
+      "query": "SELECT fecha, region, producto, units, monto FROM ventas WHERE fecha >= '2026-01-01'",
+      "retrievedAt": "2026-12-01T09:00:00Z",
+      "transform": "Limpieza de duplicados y normalización de regiones."
+    }
+  },
+  "views": [
+    {
+      "name": "por_region",
+      "target": "#tabla-region",
+      "render": "table",
+      "description": "Ingresos por región",
+      "definition": {
+        "from": "ventas",
+        "select": [
+          {
+            "region": {
+              "fn": "first",
+              "field": "region"
+            }
+          },
+          {
+            "ingresos": {
+              "fn": "sum",
+              "field": "monto"
+            }
+          },
+          {
+            "unidades": {
+              "fn": "sum",
+              "field": "units"
+            }
+          }
+        ],
+        "groupBy": [
+          "region"
+        ],
+        "orderBy": [
+          "region"
+        ]
+      }
+    },
+    {
+      "name": "kpi_ingresos",
+      "target": "#kpi-ingresos",
+      "render": "kpi",
+      "label": "Ingresos totales",
+      "definition": {
+        "from": "ventas",
+        "select": [
+          {
+            "total": {
+              "fn": "sum",
+              "field": "monto"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "saldo",
+      "target": "#tabla-saldo",
+      "render": "table",
+      "description": "Saldo (solo lectura)",
+      "definition": {
+        "from": "saldo",
+        "select": [
+          "concepto",
+          "monto"
+        ],
+        "orderBy": [
+          "id"
+        ]
+      }
+    }
+  ],
+  "body": "<h1>Gobernanza ejecutable</h1>\n<p>Las políticas declaradas en <code>&lt;lwd-agent&gt;</code> se aplican de verdad: el runtime las ejecuta en cada escritura. Prueba los botones y observa los avisos.</p>\n<p>\n<button id=\"add\">Simular venta válida</button> \n<button id=\"bad\">Insertar sin monto</button> \n<button id=\"dup\">Duplicar id 1</button> \n<button id=\"ro\">Borrar de «saldo» (readOnly)</button>\n</p>\n<div id=\"policy-warnings\" class=\"lwd-json\" hidden></div>\n<div id=\"kpi-ingresos\"></div>\n<div id=\"tabla-region\"></div>\n<div id=\"tabla-saldo\"></div>\n<h2>Políticas declaradas</h2><pre id=\"pol\" class=\"lwd-provenance\"></pre>\n<h2>Validación del documento</h2><pre id=\"val\" class=\"lwd-provenance\"></pre>\n<script>\ndocument.addEventListener(\"lwd:ready\", function () {\n  document.getElementById(\"pol\").textContent = JSON.stringify(document.lwd.policies(), null, 2);\n  document.getElementById(\"val\").textContent = JSON.stringify(document.lwd.validate(\"ventas\"), null, 2);\n  var id = 100;\n  document.getElementById(\"add\").addEventListener(\"click\", function () {\n    id += 1;\n    try { document.lwd.insert(\"ventas\", { id: id, fecha: \"2026-12-05\", region: \"Norte\", producto: \"Alpha\", units: 4, monto: 480 }); } catch (e) { /* el runtime ya notifica */ }\n  });\n  document.getElementById(\"bad\").addEventListener(\"click\", function () {\n    try { document.lwd.insert(\"ventas\", { id: 900, fecha: \"2026-12-05\", region: \"Sur\", producto: \"Beta\", units: 2 }); } catch (e) {}\n  });\n  document.getElementById(\"dup\").addEventListener(\"click\", function () {\n    try { document.lwd.insert(\"ventas\", { id: 1, fecha: \"2026-12-05\", region: \"Sur\", producto: \"Beta\", units: 2, monto: 200 }); } catch (e) {}\n  });\n  document.getElementById(\"ro\").addEventListener(\"click\", function () {\n    try { document.lwd.remove(\"saldo\", 1); } catch (e) {}\n  });\n});\n</script>"
+}

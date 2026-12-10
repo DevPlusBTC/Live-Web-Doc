@@ -1,0 +1,174 @@
+{
+  "meta": {
+    "name": "agente",
+    "title": "Agente — contrato y consulta · LiveWebDoc",
+    "description": "Contrato de agente declarativo: colecciones, vistas, políticas e interacción, con un consultador y verificación de integridad.",
+    "author": "Equipo de Datos",
+    "license": "CC-BY-4.0",
+    "lang": "es",
+    "policies": {
+      "retention": "1y",
+      "redistribution": "CC-BY-4.0",
+      "ventas": {
+        "crdt": false,
+        "required": [
+          "id",
+          "fecha",
+          "region",
+          "producto",
+          "units",
+          "monto"
+        ],
+        "unique": [
+          "id"
+        ]
+      }
+    },
+    "interaction": {
+      "queryable": true,
+      "cite": "Equipo de Datos (2026). Ventas 2026. LiveWebDoc.",
+      "avoid": [
+        "No proyectes tendencias que no estén en los datos.",
+        "No identifiques personas.",
+        "No mezcles con fuentes externas sin declararlo."
+      ]
+    }
+  },
+  "schema": {
+    "collections": {
+      "ventas": {
+        "key": "id",
+        "fields": {
+          "id": "integer",
+          "fecha": "date",
+          "region": "string",
+          "producto": "string",
+          "units": "integer",
+          "monto": "number"
+        }
+      }
+    }
+  },
+  "data": {
+    "ventas": [
+      {
+        "id": 1,
+        "fecha": "2026-01-05",
+        "region": "Norte",
+        "producto": "Alpha",
+        "units": 4,
+        "monto": 480
+      },
+      {
+        "id": 2,
+        "fecha": "2026-01-12",
+        "region": "Sur",
+        "producto": "Beta",
+        "units": 3,
+        "monto": 270
+      },
+      {
+        "id": 3,
+        "fecha": "2026-02-03",
+        "region": "Norte",
+        "producto": "Gamma",
+        "units": 5,
+        "monto": 750
+      },
+      {
+        "id": 4,
+        "fecha": "2026-02-18",
+        "region": "Centro",
+        "producto": "Alpha",
+        "units": 2,
+        "monto": 240
+      },
+      {
+        "id": 5,
+        "fecha": "2026-03-02",
+        "region": "Sur",
+        "producto": "Gamma",
+        "units": 6,
+        "monto": 900
+      },
+      {
+        "id": 6,
+        "fecha": "2026-03-21",
+        "region": "Centro",
+        "producto": "Beta",
+        "units": 7,
+        "monto": 630
+      }
+    ]
+  },
+  "provenance": {
+    "ventas": {
+      "source": "ventas-2026.csv",
+      "query": "SELECT fecha, region, producto, units, monto FROM ventas",
+      "retrievedAt": "2026-12-01T09:00:00Z",
+      "transform": "Sin transformación."
+    }
+  },
+  "views": [
+    {
+      "name": "por_region",
+      "target": "#tabla-region",
+      "render": "table",
+      "label": "Ingresos por región",
+      "definition": {
+        "from": "ventas",
+        "select": [
+          "region",
+          {
+            "total": {
+              "fn": "sum",
+              "field": "monto"
+            }
+          },
+          {
+            "n": {
+              "fn": "count"
+            }
+          }
+        ],
+        "groupBy": [
+          "region"
+        ],
+        "orderBy": [
+          {
+            "field": "total",
+            "dir": "desc"
+          }
+        ]
+      }
+    },
+    {
+      "name": "por_producto",
+      "target": "#tabla-producto",
+      "render": "table",
+      "label": "Ingresos por producto",
+      "definition": {
+        "from": "ventas",
+        "select": [
+          "producto",
+          {
+            "total": {
+              "fn": "sum",
+              "field": "monto"
+            }
+          }
+        ],
+        "groupBy": [
+          "producto"
+        ],
+        "orderBy": [
+          {
+            "field": "total",
+            "dir": "desc"
+          }
+        ]
+      }
+    }
+  ],
+  "body": "<h1>Agente · contrato y consulta</h1>\n<p>Este documento expone un <strong>contrato de agente</strong> declarativo: qué datos tiene, qué vistas, qué políticas y cómo citar. Un agente lee el contrato antes de los datos y respeta <code>interaction.avoid</code>.</p>\n<p>La skill de referencia está en <code>docs/agent-skill.md</code>; el verificador, en <code>tools/agent-check.js</code>.</p>\n<dl id=\"contrato\" class=\"lwd-json\"></dl>\n<h2>Consultar</h2>\n<p><input id=\"q\" type=\"text\" value=\"ingresos en Norte\" size=\"40\"> <button id=\"preguntar\">Preguntar</button></p>\n<p id=\"respuesta\">—</p>\n<p id=\"procedencia\" class=\"lwd-provenance\"></p>\n<h2>Integridad del contrato</h2>\n<p><button id=\"h1\">contractHash</button> <button id=\"h2\">contractFingerprint (SHA-256)</button></p>\n<p id=\"huella\" class=\"lwd-provenance\">—</p>\n<div id=\"tabla-region\"></div>\n<div id=\"tabla-producto\"></div>\n<script>  var c = null;\n  function pintaContrato() {\n    if (!c) return;\n    var el = document.getElementById(\"contrato\");\n    el.textContent = \"\";\n    var lineas = [\n      [\"Documento\", c.name],\n      [\"Descripcion\", c.description],\n      [\"Autor\", c.author || \"—\"],\n      [\"Licencia\", c.license || \"—\"],\n      [\"Colecciones\", c.collections.map(function (x) { return x.name + \" (\" + x.count + \" filas)\"; }).join(\", \")],\n      [\"Vistas\", c.views.map(function (x) { return x.name; }).join(\", \")],\n      [\"Politicas\", Object.keys(c.policies).join(\", \") || \"—\"],\n      [\"Interaccion\", c.interaction.queryable ? \"consultable\" : \"solo lectura\"]\n    ];\n    lineas.forEach(function (par) {\n      var dt = document.createElement(\"dt\"); dt.textContent = par[0];\n      var dd = document.createElement(\"dd\"); dd.textContent = par[1];\n      el.appendChild(dt); el.appendChild(dd);\n    });\n  }\n  function pregunta(q) {\n    var t = q.toLowerCase();\n    var filas = document.lwd.collection(\"ventas\");\n    if (t.indexOf(\"norte\") >= 0 || t.indexOf(\"sur\") >= 0) {\n      var region = t.indexOf(\"norte\") >= 0 ? \"Norte\" : \"Sur\";\n      var r = filas.filter(function (f) { return f.region === region; })\n        .reduce(function (a, f) { return a + f.monto; }, 0);\n      return { texto: \"Ingresos en \" + region + \": \" + r + \".\", vista: \"por_region\", procedencia: document.lwd.provenanceFor(\"ventas\") };\n    }\n    if (t.indexOf(\"producto\") >= 0) {\n      return { texto: \"Usa la vista por_producto: ingresos por producto.\", vista: \"por_producto\", procedencia: document.lwd.provenanceFor(\"ventas\") };\n    }\n    if (t.indexOf(\"total\") >= 0 || t.indexOf(\"ingresos\") >= 0) {\n      var suma = filas.reduce(function (a, f) { return a + f.monto; }, 0);\n      return { texto: \"Ingresos totales: \" + suma + \" en \" + filas.length + \" ventas.\", vista: null, procedencia: document.lwd.provenanceFor(\"ventas\") };\n    }\n    return { texto: \"Pregunta por ingresos totales, por region (Norte/Sur) o por producto.\", vista: null, procedencia: null };\n  }\n  document.addEventListener(\"lwd:ready\", function () {\n    c = document.lwd.agentContract();\n    pintaContrato();\n    var out = document.getElementById(\"respuesta\"), prov = document.getElementById(\"procedencia\");\n    document.getElementById(\"preguntar\").addEventListener(\"click\", function () {\n      var r = pregunta(document.getElementById(\"q\").value);\n      out.textContent = r.texto;\n      prov.textContent = r.procedencia ? (\"Fuente: \" + (r.procedencia.source || \"?\") + \" · \" + (r.procedencia.query || \"\")) : \"\";\n    });\n    document.getElementById(\"h1\").addEventListener(\"click\", function () {\n      var f = document.lwd.contractHash();\n      document.getElementById(\"huella\").textContent = \"contractHash \" + f.algorithm + \" \" + f.hex;\n    });\n    document.getElementById(\"h2\").addEventListener(\"click\", function () {\n      document.lwd.contractFingerprint().then(function (f) { document.getElementById(\"huella\").textContent = \"huella \" + f.algorithm + \" \" + f.hex.slice(0, 32) + \"…\"; });\n    });\n    document.getElementById(\"huella\").textContent = \"contractHash \" + document.lwd.contractHash().hex;\n  });</script>"
+}

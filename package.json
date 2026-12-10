@@ -1,0 +1,57 @@
+{
+  "name": "livewebdoc",
+  "version": "0.2.0",
+  "description": "LiveWebDoc (LWD): documentos vivos de datos — estándar v0.2, runtime de referencia y demos.",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/core.test.js tests/policies.test.js tests/codec.test.js tests/crdt.test.js tests/crdt-invariants.test.js tests/stream.test.js tests/transport.test.js tests/persist.test.js tests/agent.test.js tests/build.test.js tests/minify.test.js tests/runtime.test.js tests/agent-skill.test.js tests/inflate.test.js tests/a11y.test.js tests/security.test.js tests/cross-impl.test.js tests/caso-sismos.test.js",
+    "build:examples": "node tools/gen-sismos.js && node tools/build-lwd.js examples/src/informe.json -o examples/informe.lwd && node tools/build-lwd.js examples/src/catalogo.json -o examples/catalogo.lwd && node tools/build-lwd.js examples/src/procedencia.json -o examples/procedencia.lwd && node tools/build-lwd.js examples/src/gobernanza.json -o examples/gobernanza.lwd && node tools/build-lwd.js examples/src/persistido.json -o examples/persistido.lwd && node tools/build-lwd.js examples/src/escala.json -o examples/escala.lwd && node tools/build-lwd.js examples/src/red.json -o examples/red.lwd && node tools/build-lwd.js examples/src/agente.json -o examples/agente.lwd && node tools/build-lwd.js examples/src/consultas.json -o examples/consultas.lwd && cp examples/src/index.html examples/index.html",
+    "test:browser": "node tests/browser.test.js",
+    "test:browsers": "node tests/browser.test.js",
+    "agent:check": "node tools/agent-check.js examples --strict",
+    "sitemap": "node tools/build-sitemap.js examples https://livewebdoc.example",
+    "gen:agente": "node tools/gen-agente.js",
+    "firefox:check": "node tools/firefox-check.js",
+    "gen:consultas": "node tools/gen-consultas.js",
+    "audit": "node tools/audit.js && node tools/audit-runtime.js && node tools/audit-codec.js && node tools/audit-net.js",
+    "validate": "node tools/validate.js",
+    "prepublishOnly": "npm test && npm run validate && npm run cross:check",
+    "webkit:check": "node tools/webkit-check.js",
+    "browsers": "node tests/browser.test.js",
+    "cross:check": "node tools/cross-check.js",
+    "python:test": "cd python && python3 -m unittest discover -s tests",
+    "wpt": "node tools/run-wpt.js",
+    "wpt:firefox": "node tools/run-wpt.js --firefox",
+    "wpt:webkit": "node tools/run-wpt.js --webkit",
+    "wpt:all": "node tools/run-wpt.js && node tools/run-wpt.js --firefox && node tools/run-wpt.js --webkit",
+    "gen:sismos": "node tools/gen-sismos.js"
+  },
+  "keywords": [
+    "livewebdoc",
+    "lwd",
+    "document",
+    "data",
+    "reactive",
+    "standard"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "jsdom": "^29.1.1",
+    "terser": "^5.36.0",
+    "playwright": "^1.65.2"
+  },
+  "files": [
+    "src",
+    "tools",
+    "examples",
+    "docs",
+    "tests",
+    "spec-v0.md",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "python"
+  ]
+}

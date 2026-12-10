@@ -1,0 +1,254 @@
+{
+  "meta": {
+    "name": "persistido-local",
+    "title": "Persistencia local — LiveWebDoc",
+    "description": "Informe interactivo y verificable: cada cifra procede de una consulta con linaje.",
+    "author": "Equipo de Datos",
+    "license": "CC-BY-4.0",
+    "policies": {
+      "retention": "1y",
+      "redistribution": "CC-BY-4.0",
+      "anonymize": false,
+      "expires": null
+    },
+    "interaction": {
+      "queryable": true,
+      "cite": "Equipo de Datos (2026). Informe de ventas 2026. LiveWebDoc.",
+      "avoid": [
+        "No proyectes tendencias que no estén en los datos.",
+        "No identifiques personas a partir de los registros."
+      ]
+    }
+  },
+  "schema": {
+    "collections": {
+      "ventas": {
+        "key": "id",
+        "fields": {
+          "id": "number",
+          "fecha": "date",
+          "region": "string",
+          "producto": "string",
+          "units": "number",
+          "monto": "number"
+        }
+      }
+    }
+  },
+  "data": {
+    "ventas": [
+      {
+        "id": 1,
+        "fecha": "2026-01-15",
+        "region": "Norte",
+        "producto": "Alpha",
+        "units": 10,
+        "monto": 1200
+      },
+      {
+        "id": 2,
+        "fecha": "2026-01-22",
+        "region": "Sur",
+        "producto": "Beta",
+        "units": 5,
+        "monto": 750
+      },
+      {
+        "id": 3,
+        "fecha": "2026-02-03",
+        "region": "Norte",
+        "producto": "Alpha",
+        "units": 8,
+        "monto": 960
+      },
+      {
+        "id": 4,
+        "fecha": "2026-02-18",
+        "region": "Centro",
+        "producto": "Gamma",
+        "units": 12,
+        "monto": 1800
+      },
+      {
+        "id": 5,
+        "fecha": "2026-03-05",
+        "region": "Sur",
+        "producto": "Beta",
+        "units": 9,
+        "monto": 1350
+      },
+      {
+        "id": 6,
+        "fecha": "2026-03-21",
+        "region": "Norte",
+        "producto": "Gamma",
+        "units": 4,
+        "monto": 600
+      },
+      {
+        "id": 7,
+        "fecha": "2026-04-02",
+        "region": "Centro",
+        "producto": "Alpha",
+        "units": 15,
+        "monto": 1800
+      },
+      {
+        "id": 8,
+        "fecha": "2026-04-19",
+        "region": "Sur",
+        "producto": "Gamma",
+        "units": 7,
+        "monto": 1050
+      },
+      {
+        "id": 9,
+        "fecha": "2026-05-08",
+        "region": "Norte",
+        "producto": "Beta",
+        "units": 6,
+        "monto": 900
+      },
+      {
+        "id": 10,
+        "fecha": "2026-05-27",
+        "region": "Centro",
+        "producto": "Beta",
+        "units": 11,
+        "monto": 1650
+      },
+      {
+        "id": 11,
+        "fecha": "2026-06-12",
+        "region": "Sur",
+        "producto": "Alpha",
+        "units": 3,
+        "monto": 360
+      },
+      {
+        "id": 12,
+        "fecha": "2026-06-30",
+        "region": "Norte",
+        "producto": "Gamma",
+        "units": 14,
+        "monto": 2100
+      }
+    ]
+  },
+  "provenance": {
+    "ventas": {
+      "source": "ventas-2026.csv",
+      "query": "SELECT fecha, region, producto, units, monto FROM ventas WHERE fecha >= '2026-01-01'",
+      "retrievedAt": "2026-12-01T09:00:00Z",
+      "transform": "Limpieza de duplicados y normalización de regiones."
+    }
+  },
+  "views": [
+    {
+      "name": "kpi_ingresos",
+      "target": "#kpi-ingresos",
+      "render": "kpi",
+      "label": "Ingresos totales",
+      "definition": {
+        "from": "ventas",
+        "select": [
+          {
+            "total": {
+              "fn": "sum",
+              "field": "monto"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "kpi_unidades",
+      "target": "#kpi-unidades",
+      "render": "kpi",
+      "label": "Unidades vendidas",
+      "definition": {
+        "from": "ventas",
+        "select": [
+          {
+            "unidades": {
+              "fn": "sum",
+              "field": "units"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "por_region",
+      "target": "#tabla-region",
+      "render": "table",
+      "description": "Ingresos agregados por región",
+      "definition": {
+        "from": "ventas",
+        "select": [
+          "region",
+          {
+            "total": {
+              "fn": "sum",
+              "field": "monto"
+            }
+          },
+          {
+            "unidades": {
+              "fn": "sum",
+              "field": "units"
+            }
+          },
+          {
+            "n": {
+              "fn": "count"
+            }
+          }
+        ],
+        "groupBy": [
+          "region"
+        ],
+        "orderBy": [
+          {
+            "field": "total",
+            "dir": "desc"
+          }
+        ]
+      }
+    },
+    {
+      "name": "por_producto",
+      "target": "#tabla-producto",
+      "render": "table",
+      "description": "Ingresos agregados por producto",
+      "definition": {
+        "from": "ventas",
+        "select": [
+          "producto",
+          {
+            "total": {
+              "fn": "sum",
+              "field": "monto"
+            }
+          },
+          {
+            "unidades": {
+              "fn": "sum",
+              "field": "units"
+            }
+          }
+        ],
+        "groupBy": [
+          "producto"
+        ],
+        "orderBy": [
+          {
+            "field": "total",
+            "dir": "desc"
+          }
+        ]
+      }
+    }
+  ],
+  "body": "<h1>Persistencia local</h1>\n<p>Este documento puede guardar su estado en el navegador (IndexedDB) y restaurarlo. Los datos se serializan en forma columnar comprimida.</p>\n<p><button id=\"add\">Simular venta</button> <button id=\"save\">Guardar en este navegador</button> <button id=\"load\">Restaurar lo guardado</button> <button id=\"clear\">Borrar guardado</button></p>\n<p>Estado: <span id=\"st\">—</span> · Almacén: <span id=\"be\">—</span> · Filas: <span id=\"n\"></span></p>\n<div id=\"policy-warnings\" class=\"lwd-json\" hidden></div>\n<div id=\"kpi-ingresos\"></div>\n<div id=\"tabla-region\"></div>\n<h2>CSV de la colección ventas</h2><pre id=\"csv\" class=\"lwd-provenance\"></pre>\n<script>\ndocument.addEventListener(\"lwd:ready\", function () {\n  var st = document.getElementById(\"st\"), n = document.getElementById(\"n\");\n  document.getElementById(\"be\").textContent = document.lwd.backend();\n  function paint() { n.textContent = document.lwd.rowCount(); }\n  paint();\n  var id = 100;\n  document.getElementById(\"add\").addEventListener(\"click\", function () {\n    id += 1;\n    try { document.lwd.insert(\"ventas\", { id: id, fecha: \"2026-12-05\", region: \"Norte\", producto: \"Alpha\", units: 4, monto: 480 }); } catch (e) {}\n    paint();\n  });\n  document.getElementById(\"save\").addEventListener(\"click\", function () {\n    document.lwd.save().then(function (r) { st.textContent = \"guardado (\" + r.rows + \" filas, persistente=\" + r.persistent + \")\"; paint(); });\n  });\n  document.getElementById(\"load\").addEventListener(\"click\", function () {\n    document.lwd.load().then(function (obj) { st.textContent = obj ? \"restaurado\" : \"no hay estado guardado\"; paint(); });\n  });\n  document.getElementById(\"clear\").addEventListener(\"click\", function () {\n    document.lwd.clearState().then(function () { st.textContent = \"guardado borrado\"; paint(); });\n  });\n  document.getElementById(\"csv\").textContent = document.lwd.toCSV(\"ventas\");\n});\n</script>"
+}

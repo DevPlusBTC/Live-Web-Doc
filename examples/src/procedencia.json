@@ -1,0 +1,57 @@
+{
+  "meta": {
+    "name": "metricas-verificables",
+    "title": "Métricas verificables — LiveWebDoc",
+    "description": "Documento cuyo valor diferencial es la procedencia: cada cifra se puede rastrear hasta su fuente.",
+    "author": "Equipo de Datos",
+    "license": "CC-BY-4.0",
+    "policies": { "retention": "5y", "redistribution": "CC-BY-4.0", "anonymize": false, "expires": null },
+    "interaction": {
+      "queryable": true,
+      "cite": "Equipo de Datos (2026). Métricas verificables. LiveWebDoc.",
+      "avoid": ["No mezcles estas métricas con fuentes ajenas sin recalcular el linaje."]
+    }
+  },
+  "schema": {
+    "collections": {
+      "metricas": {
+        "key": "id",
+        "fields": { "id": "number", "nombre": "string", "valor": "number", "unidad": "string" }
+      }
+    }
+  },
+  "data": {
+    "metricas": [
+      { "id": 1, "nombre": "Ingresos", "valor": 15360, "unidad": "USD" },
+      { "id": 2, "nombre": "Unidades", "valor": 119, "unidad": "uds" },
+      { "id": 3, "nombre": "Ticket medio", "valor": 129.08, "unidad": "USD" },
+      { "id": 4, "nombre": "Reclamaciones", "valor": 7, "unidad": "casos" },
+      { "id": 5, "nombre": "Satisfacción", "valor": 4.6, "unidad": "/5" }
+    ]
+  },
+  "provenance": {
+    "metricas": {
+      "source": "panel-2026.csv",
+      "query": "SELECT nombre, valor, unidad FROM metricas WHERE ejercicio = 2026",
+      "retrievedAt": "2026-12-01T09:30:00Z",
+      "transform": "Validación cruzada con el sistema de origen; redondeo a 2 decimales."
+    }
+  },
+  "views": [
+    {
+      "name": "metricas",
+      "target": "#tabla-metricas",
+      "render": "table",
+      "description": "Métricas con su unidad",
+      "definition": { "from": "metricas", "select": ["nombre", "valor", "unidad"], "orderBy": ["nombre"] }
+    },
+    {
+      "name": "kpi_max",
+      "target": "#kpi-max",
+      "render": "kpi",
+      "label": "Ingresos (máx. métrica)",
+      "definition": { "from": "metricas", "select": [{ "max": { "fn": "max", "field": "valor" } }] }
+    }
+  ],
+  "body": "<h1>Métricas verificables</h1>\n<p>Este documento muestra la procedencia de la vista <code>metricas</code> y las políticas de uso declaradas por el autor.</p>\n<div id=\"kpi-max\"></div>\n<div id=\"tabla-metricas\"></div>\n<h2>Procedencia de la vista</h2>\n<pre id=\"linaje\" class=\"lwd-provenance\"></pre>\n<h2>Políticas de uso</h2>\n<pre id=\"policy\" class=\"lwd-provenance\"></pre>\n<h2>Contrato para agentes</h2>\n<pre id=\"agent\" class=\"lwd-provenance\"></pre>\n<script>\ndocument.addEventListener('lwd:ready', function () {\n  document.getElementById('linaje').textContent = JSON.stringify(document.lwd.viewProvenance('metricas'), null, 2);\n  var c = document.lwd.agentContract();\n  document.getElementById('policy').textContent = JSON.stringify(c.policies, null, 2);\n  document.getElementById('agent').textContent = JSON.stringify(c, null, 2);\n});\n</script>"
+}

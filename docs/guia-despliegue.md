@@ -1,0 +1,112 @@
+# Guía de despliegue
+
+Cómo servir un `.lwd` para que el navegador lo **renderice** (no lo descarge),
+con las cabeceras correctas y un presupuesto de rendimiento honesto.
+
+## 1. Lo esencial: el MIME
+
+El formato es `.lwd`, pero el contenido es **HTML autocontenido**. El navegador
+no conoce la extensión: si el servidor lo manda como `application/octet-stream`
+(o no manda `Content-Type`), el navegador lo **descarga** en vez de renderizarlo.
+
+Regla: **`.lwd` se sirve como `text/html; charset=utf-8`.**
+
+Servidor de referencia (CSP, compresión y MIME):
+
+```bash
+node tools/serve.js examples 8080
+```
+
+Sirve `examples/` en `http://127.0.0.1:8080/` con:
+
+| Cabecera | Valor |
+|---|---|
+| `Content-Type` | `text/html; charset=utf-8` para `.lwd` y `.html` |
+| `Content-Security-Policy` | `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` |
+| `X-Content-Type-Options` | `nosniff` |
+| `X-Frame-Options` | `SAMEORIGIN` |
+| `Content-Encoding` | `br` o `gzip` si encoge |
+
+> `python -m http.server` **no** sirve: manda `application/octet-stream` para
+> `.lwd` y el navegador lo descarga.
+
+## 2. Opciones de despliegue
+
+### a) Carpeta estática / CDN
+
+Sube el `.lwd` junto a las cabeceras de arriba. Funciona en GitHub Pages, S3 +
+CloudFront, Nginx, Caddy, Netlify, etc. **No hay build ni backend.**
+
+- `.lwd` y `.html` son el mismo archivo; publica el que quieras.
+- Activa compresión HTTP (`br` preferible): el caso real pasa de 3,36 MB a
+  **2,46 MB en brotli**.
+- `Cache-Control`: el documento es inmutable si su contenido no cambia; usa
+  `ETag`/`Last-Modified` (el runtime no los exige, pero el proxy sí los agradece).
+
+### b) `file://` (doble clic)
+
+Cada build emite una copia `.html` idéntica. Ábrela con doble clic: funciona
+sin servidor. **Limitación conocida:** en `file://` no se aplican las cabeceras
+de seguridad del servidor (CSP, `nosniff`), porque no hay servidor. No lo uses
+como vía principal para documentos sensibles.
+
+### c) Incrustado en una página existente
+
+El runtime es inline; el documento trae lo que necesita. Para incrustarlo en un
+`<iframe>` o cargarlo con `fetch`, respeta la CSP del anfitrión: el documento
+necesita `script-src 'unsafe-inline'` (el runtime inline) y `style-src
+'unsafe-inline'`.
+
+### d) npm
+
+```bash
+npm install livewebdoc
+node tools/serve.js node_modules/livewebdoc/examples 8080
+```
+
+## 3. Seguridad
+
+- **Un `.lwd` es código**: ejecuta el runtime inline y el HTML de `body`. Trátalo
+  como un `.html`: no lo abras desde fuentes no confiables.
+- **No se inyecta HTML desde los datos**: el render usa `createElement` +
+  `textContent`. Un valor `<script>` se muestra como texto.
+- **La CSP del servidor** es la que protege en producción; no la omitas.
+- **La procedencia es autodeclarada**: describe el origen, no es garantía
+  criptográfica. La huella del contrato (`document.lwd.contractFingerprint()`)
+  detecta manipulaciones *después* de recibirlo.
+- Modelo de amenaza completo: [`threat-model.md`](threat-model.md).
+
+## 4. Rendimiento (medido, no prometido de más)
+
+| Concepto | Peso / tiempo |
+|---|---|
+| Runtime inline minificado | **57,4 KB** (codec 13,3 · core 26,9 · runtime 7,9 · transporte 4,5 · stream 2,4 · persist 2,3) |
+| Documento pequeño típico | 63–66 KB |
+| Caso real (118.004 filas) | **3,36 MB** · gzip 2,47 MB · brotli 2,46 MB |
+| Apertura del caso real, Chromium (HTTP) | 12,2 s |
+| Apertura del caso real, Firefox (`file://`) | 10,8 s |
+| 1.000.000 de filas (códec + runtime) | 3,1 s, 20 KB de documento |
+
+**Presupuesto razonable:** menos de **100 KB** de runtime + datos razonables. El
+runtime no crece con los datos (viaja una vez por documento); los datos sí.
+
+El cuello de una apertura grande es la **descarga**, no el motor: la
+decodificación columnar tarda ~0,1 s para 118.004 filas y el parseo del HTML
+< 0,5 s.
+
+> **Diagnóstico antes de culpar al formato:** comprueba `free -m`. En el
+> sandbox de desarrollo, `/tmp` es RAM y unos cuantos procesos pueden agotarla;
+> con la RAM agotada la apertura de un `.lwd` grande supera los 60 s y parece
+> un fallo del formato cuando es del entorno. Detalle en
+> [`caso-sismos.md`](caso-sismos.md#6-coste-de-apertura-medido-con-matiz-de-entorno).
+
+## 5. Checklist de publicación
+
+- [ ] `.lwd` servido como `text/html; charset=utf-8`.
+- [ ] CSP estricta y `nosniff` + `X-Frame-Options` presentes.
+- [ ] Compresión `br`/`gzip` activada.
+- [ ] Copia `.html` generada (para `file://`).
+- [ ] `<meta name="livewebdoc" content="0.2">` presente.
+- [ ] Procedencia con DOI/licencia y limitaciones declaradas.
+- [ ] Contrato de agente conforme (`npm run agent:check -- --strict`).
+- [ ] `npm run validate` en verde.

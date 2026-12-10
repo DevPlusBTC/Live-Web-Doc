@@ -1,0 +1,95 @@
+# CHANGELOG — LiveWebDoc
+
+Formato inspirado en [Keep a Changelog](https://keepachangelog.com/). Versionado
+semántico: la **versión de documento** (`meta.version`) evoluciona con la spec;
+la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompatible.
+
+## [0.2] — 2026-12-07
+
+### Añadido
+- **Caso de uso real** (`examples/sismos.lwd`, `tools/gen-sismos.js`): el
+  catálogo sísmico del CSN 1982–2020 (118.004 eventos, DOI
+  `10.5281/zenodo.13146436`, CC-BY-4.0) más una colección viva de la portada.
+  `tests/caso-sismos.test.js` (10 pruebas) **recuenta el CSV de forma
+  independiente** y verifica los números, la unicidad, el bloqueo por
+  `readOnly`, la vista encadenada y la procedencia declarada. La procedencia
+  declara sus limitaciones (las réplicas son un piso, no un censo) y la
+  medición de peso es honesta: columnar+gzip **3.286 KB** frente a 19,3 MB de
+  JSON crudo, con la limitación de que en subconjuntos pequeños **empata**.
+  Informe con evidencia en `docs/caso-sismos.md`.
+- **Segunda implementación independiente** (`python/lwdpy`, Python solo
+  estándar): códec columnar v2, consultas, vistas, gobernanza y exportación.
+  `tools/cross-check.js` diferencia JS ↔ Python: **1096 operaciones, 0
+  diferencias**; fijas sintéticas en `tests/fixtures/` (RLE, JSON, nulos).
+- Semántica de consulta: operadores `like`, `notIn`, `isNull`, `isNotNull`,
+  `ieq` y `$nor`; `distinct` tras la proyección; agregados `countDistinct` y
+  `median`; vistas encadenadas (`fromView`) con linaje de varios saltos.
+- Contrato de agente declarativo (`<lwd-agent>`), JSON-LD y metadatos en
+  `<head>` para indexación; `tools/agent-check.js` y `tools/build-sitemap.js`.
+- Red: CRDT local-first, streaming de fuentes vivas y transporte entre máquinas
+  (bus, HTTP-polling, carpeta compartida).
+- Auditoría adversarial (`tools/audit*.js`) y validación integral
+  (`tools/validate.js`).
+- **CI** (`.github/workflows/ci.yml`): en cada push/PR corre la suite Node, la
+  suite Python, la diferenciación JS↔Python, la auditoría, los contratos, el
+  build idempotente, la validación integral y el e2e en Chromium, Firefox y
+  WebKit.
+- **Carta de Working Group** (`docs/wg-charter.md`): alcance acotado al
+  subconjunto obligatorio (`spec-v0.md` §2.1), con entregables, calendario,
+  criterios de éxito, coordinación, gobernanza, licencias y riesgos. Cierra el
+  criterio 4 de la carta de Community Group.
+- **`web-platform-tests`** (`wpt/`): suite de conformidad con la convención de
+  nombres y el API de `testharness.js`, ejecutable con `npm run wpt` (y
+  `wpt:all` en los tres navegadores). 13 archivos, **99 pruebas, 0 fallos** en
+  Chromium 159, Firefox 159 y WebKit 2.48. Los vectores del códec son fijas
+  doradas congeladas: cualquier implementación puede decodificarlas sin
+  depender del codificador de referencia.
+
+### Corregido
+- Vistas circuladas: ahora lanzan `Vista circular` en vez de agotar la pila.
+- `setData` con un no-array ya no vacía la colección en silencio.
+- `limit: 0` / `offset: 0` se respetan.
+- `fromCSV` entiende saltos de línea dentro de campos entrecomillados.
+- `busHub` garantiza convergencia si dos nodos arrancan a la vez.
+
+- **El runner de `web-platform-tests` contaba los fallos con `!x.estado`**.
+  Como `estado` vale `"ok"`/`"error"`, `!"error"` es `false`: el conteo **siempre**
+  daba 0 y la suite reportó «99/0 ×3» durante todo el desarrollo con **44 fallos
+  reales**. Corregido a `x.estado !== "ok"`; la suite pasó de 44 a 0 fallos tras
+  arreglar las expectativas y los dos bugs de `src/` siguientes. `contarFallos()`
+  queda extraído y cubierto por `tests/wpt-runner.test.js`, y `tools/validate.js`
+  inyecta un fallo deliberado para comprobar que el runner **lo detecta** (si el
+  conteo vuelve a ser ciego, la validación falla).
+- `unpack` **lanzaba síncronamente** con `gzip:false` (la validación de cabecera
+  estaba fuera de la promesa) y rechazaba con `gzip:true`: una API que a veces
+  lanza y a veces rechaza. Ahora siempre devuelve promesa y rechaza.
+- `batch` no era transaccional para `onCollectionChange`: cada operación
+  intermedia notificaba y el rollback avisaba por cada paso deshecho. Ahora el
+  lote notifica **una sola vez** al commit o al rollback, con las colecciones
+  tocadas.
+
+### Seguridad
+- `like` no evalúa el patrón como expresión regular (escapa los metacaracteres).
+- El inflador verifica CRC32 e ISIZE y limita la salida a 256 MB.
+
+### Compatibilidad
+- **e2e completo 39/39 en Chromium, Firefox 159 y WebKit 2.48 (Safari 27.2).**
+- `tools/webkit-check.js` prepara y verifica WebKit sin `sudo` (`npm run webkit:check`);
+  receta documentada en `docs/audit.md`.
+
+### Cambiado
+- **Versión de documento 0.1 → 0.2.** Un runtime 0.2 lee documentos 0.1 y
+  rechaza (con error claro) los de versión mayor. El subconjunto obligatorio
+  queda congelado (spec §2.1).
+
+## [0.1] — 2026-12-05
+
+- Núcleo: colecciones, vistas reactivas, consultas, agregación, linaje,
+  gobernanza ejecutable y empaquetado `.lwd` autocontenido.
+- Forma columnar comprimida v2 (`LWD2C`) por defecto.
+- Persistencia en IndexedDB con degradación a memoria; intercambio CSV/JSON.
+
+### Historial de compatibilidad
+- El códec v1 (`LWD1C`) fue **sustituido** por v2 (`LWD2C`) sin decoder dual:
+  v2+gzip (31,7 KB) supera a v1+gzip (52,2 KB) y a Arrow IPC+gzip (45,5 KB) en
+  la demo de referencia.

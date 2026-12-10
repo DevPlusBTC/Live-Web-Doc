@@ -1,0 +1,168 @@
+#!/usr/bin/env node
+/*!
+ * Servidor estático para los demos de LiveWebDoc.
+ * A diferencia de `python -m http.server`, declara `.lwd` como text/html,
+ * de modo que el navegador lo renderiza (y ejecuta el runtime) en lugar de descargarlo.
+ *
+ * Uso: node tools/serve.js [directorio] [puerto]
+ */
+"use strict";
+
+const http = require("http");
+const https = require("https");
+const fs = require("fs");
+const path = require("path");
+const zlib = require("zlib");
+
+const root = path.resolve(process.argv[2] || path.join(__dirname, "..", "examples"));
+const port = Number(process.argv[3] || process.env.PORT || 8080);
+// Un .lwd ejecuta el runtime inline, así que la CSP necesita 'unsafe-inline'
+// para scripts. Con runtime externo puede endurecerse a `script-src 'self'`.
+// `--sin-csp` la desactiva (sólo para depuración local).
+const SIN_CSP = process.argv.includes("--sin-csp");
+const CSP = [
+  "default-src 'none'",
+  "script-src 'unsafe-inline'",
+  "style-src 'unsafe-inline'",
+  "img-src 'self' data:",
+  "connect-src 'self'",
+  "font-src 'none'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'none'"
+].join("; ");
+
+function cabecerasSeguridad() {
+  if (SIN_CSP) return {};
+  return {
+    "Content-Security-Policy": CSP,
+    "X-Frame-Options": "SAMEORIGIN",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer"
+  };
+}
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".lwd": "text/html; charset=utf-8",
+  ".xml": "application/xml; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".ico": "image/x-icon"
+};
+
+/** Mejor codificación aceptada por el cliente (brotli > gzip). */
+function acceptEncoding(req) {
+  const ae = String(req.headers["accept-encoding"] || "");
+  if (/\bbr\b/.test(ae) && typeof zlib.brotliCompressSync === "function") return "br";
+  if (/\bgzip\b/.test(ae)) return "gzip";
+  return null;
+}
+
+/** Comprime sólo si el resultado es más pequeño (ahorra en los ya comprimidos). */
+function comprimirSiConviene(data, codigo) {
+  let out = null;
+  try {
+    out = codigo === "br" ? zlib.brotliCompressSync(data) : zlib.gzipSync(data, { level: 9 });
+  } catch (e) { return null; }
+  return out && out.length < data.length ? out : null;
+}
+
+/* Proxy de una fuente viva sin CORS.
+ *
+ * La portada del CSN (https://www.sismologia.cl/) no envía `Access-Control-
+ * Allow-Origin`, así que un navegador no puede leerla directamente desde otro
+ * origen. El documento `sismos` usa una **URL relativa** (`/proxy/csn`) y este
+ * servidor la resuelve en su nombre. Sólo se proxya esa ruta: una lista blanca,
+ * no un proxy abierto. */
+const PROXY = {
+  "/proxy/csn": {
+    url: process.env.LWD_PROXY_CSN || "https://www.sismologia.cl/",
+    maximo: 2 * 1024 * 1024,
+    timeout: 20000,
+    // La portada cambia cada pocos minutos: no se cachea en el navegador.
+    cache: "no-store"
+  }
+};
+
+function servirProxy(nombre, req, res) {
+  const conf = PROXY[nombre];
+  const origen = conf.url.split("://")[0] === "https" ? https : http;
+  const upstream = origen.get(conf.url, { headers: { "User-Agent": "LiveWebDoc/0.2 (proxy de demos)" } }, (ar) => {
+    const tipo = String(ar.headers["content-type"] || "text/html; charset=utf-8").split(";")[0];
+    const cuerpo = [];
+    let total = 0;
+    ar.on("data", (c) => {
+      total += c.length;
+      if (total > conf.maximo) { req.destroy(); return; }
+      cuerpo.push(c);
+    });
+    ar.on("end", () => {
+      const buf = Buffer.concat(cuerpo);
+      res.writeHead(ar.statusCode || 502, Object.assign({
+        "Content-Type": tipo + "; charset=utf-8",
+        "Content-Length": buf.length,
+        "Cache-Control": conf.cache
+      }, cabecerasSeguridad()));
+      res.end(buf);
+    });
+  });
+  upstream.setTimeout(conf.timeout, () => upstream.destroy(new Error("timeout")));
+  upstream.on("error", (e) => {
+    res.writeHead(502, Object.assign({ "Content-Type": "text/plain; charset=utf-8" }, cabecerasSeguridad()));
+    res.end("proxy: " + (e && e.message ? e.message : e));
+  });
+}
+
+const server = http.createServer((req, res) => {
+  let urlPath;
+  try {
+    urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
+  } catch (e) {
+    res.writeHead(400, cabecerasSeguridad());
+    return res.end("Bad request");
+  }
+  if (PROXY[urlPath]) return servirProxy(urlPath, req, res);
+  if (urlPath === "/") urlPath = "/index.html";
+
+  const file = path.join(root, path.normalize(urlPath));
+  if (!file.startsWith(root + path.sep) && file !== root) {
+    res.writeHead(403, cabecerasSeguridad());
+    return res.end("Forbidden");
+  }
+
+  fs.readFile(file, (err, data) => {
+    if (err) {
+      res.writeHead(404, Object.assign({ "Content-Type": "text/plain; charset=utf-8" }, cabecerasSeguridad()));
+      return res.end("404 — no encontrado");
+    }
+    const ext = path.extname(file).toLowerCase();
+    const base = Object.assign({
+      "Content-Type": MIME[ext] || "application/octet-stream",
+      "Cache-Control": "no-store"
+    }, cabecerasSeguridad());
+    // Compresión de transporte: un .lwd de 58,3 KB baja a ~18,0 KB (gzip) y ~15,9 KB (brotli).
+    const codigo = acceptEncoding(req);
+    const comprimido = codigo ? comprimirSiConviene(data, codigo) : null;
+    if (comprimido) {
+      res.writeHead(200, Object.assign({}, base, {
+        "Content-Encoding": codigo,
+        "Vary": "Accept-Encoding",
+        "Content-Length": comprimido.length
+      }));
+      return res.end(comprimido);
+    }
+    res.writeHead(200, Object.assign({}, base, { "Content-Length": data.length }));
+    res.end(data);
+  });
+});
+
+server.listen(port, "0.0.0.0", () => {
+  console.log(`LiveWebDoc server: http://0.0.0.0:${port}/ sirviendo ${root}`);
+});

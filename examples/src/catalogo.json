@@ -1,0 +1,153 @@
+{
+  "meta": {
+    "name": "catalogo-productos",
+    "title": "Catálogo de productos — LiveWebDoc",
+    "description": "Catálogo consultable con filtros en el navegador, sin backend.",
+    "author": "Equipo de Datos",
+    "license": "CC-BY-4.0",
+    "policies": {
+      "retention": "2y",
+      "redistribution": "CC-BY-4.0",
+      "anonymize": false,
+      "expires": null
+    },
+    "interaction": {
+      "queryable": true,
+      "cite": "Equipo de Datos (2026). Catálogo de productos. LiveWebDoc.",
+      "avoid": [
+        "No uses los precios para inferir márgenes ni condiciones comerciales."
+      ]
+    }
+  },
+  "schema": {
+    "collections": {
+      "productos": {
+        "key": "id",
+        "fields": {
+          "id": "number",
+          "nombre": "string",
+          "categoria": "string",
+          "precio": "number",
+          "stock": "number"
+        }
+      }
+    }
+  },
+  "data": {
+    "productos": [
+      {
+        "id": 1,
+        "nombre": "Alpha",
+        "categoria": "Software",
+        "precio": 120,
+        "stock": 50
+      },
+      {
+        "id": 2,
+        "nombre": "Beta",
+        "categoria": "Software",
+        "precio": 150,
+        "stock": 30
+      },
+      {
+        "id": 3,
+        "nombre": "Gamma",
+        "categoria": "Software",
+        "precio": 180,
+        "stock": 20
+      },
+      {
+        "id": 4,
+        "nombre": "Teclado",
+        "categoria": "Hardware",
+        "precio": 45,
+        "stock": 120
+      },
+      {
+        "id": 5,
+        "nombre": "Pantalla",
+        "categoria": "Hardware",
+        "precio": 210,
+        "stock": 40
+      },
+      {
+        "id": 6,
+        "nombre": "Ratón",
+        "categoria": "Hardware",
+        "precio": 25,
+        "stock": 200
+      },
+      {
+        "id": 7,
+        "nombre": "Soporte",
+        "categoria": "Servicios",
+        "precio": 60,
+        "stock": 999
+      },
+      {
+        "id": 8,
+        "nombre": "Formación",
+        "categoria": "Servicios",
+        "precio": 300,
+        "stock": 999
+      },
+      {
+        "id": 9,
+        "nombre": "Analítica",
+        "categoria": "Software",
+        "precio": 240,
+        "stock": 10
+      },
+      {
+        "id": 10,
+        "nombre": "Copia de seguridad",
+        "categoria": "Servicios",
+        "precio": 80,
+        "stock": 999
+      }
+    ]
+  },
+  "provenance": {
+    "productos": {
+      "source": "productos.csv",
+      "query": "SELECT id, nombre, categoria, precio, stock FROM productos",
+      "retrievedAt": "2026-11-20T10:00:00Z",
+      "transform": "Normalización de categorías."
+    }
+  },
+  "views": [
+    {
+      "name": "por_categoria",
+      "target": "#tabla-categoria",
+      "render": "table",
+      "description": "Número de productos y precio medio por categoría",
+      "definition": {
+        "from": "productos",
+        "select": [
+          "categoria",
+          {
+            "productos": {
+              "fn": "count"
+            }
+          },
+          {
+            "precio_medio": {
+              "fn": "avg",
+              "field": "precio"
+            }
+          }
+        ],
+        "groupBy": [
+          "categoria"
+        ],
+        "orderBy": [
+          {
+            "field": "productos",
+            "dir": "desc"
+          }
+        ]
+      }
+    }
+  ],
+  "body": "<h1>Catálogo de productos</h1>\n<p>Filtra por categoría. La tabla se genera con <code>document.lwd.query()</code> y la vista de agregación es reactiva.</p>\n<label for=\"cat\">Categoría</label>\n<select id=\"cat\">\n  <option value=\"\">Todas</option>\n  <option value=\"Software\">Software</option>\n  <option value=\"Hardware\">Hardware</option>\n  <option value=\"Servicios\">Servicios</option>\n</select>\n<div id=\"tabla\"></div>\n<h2>Resumen por categoría</h2>\n<div id=\"tabla-categoria\"></div>\n<script>\ndocument.addEventListener(\"lwd:ready\", function () {\n  var sel = document.getElementById(\"cat\");\n  var out = document.getElementById(\"tabla\");\n  function tabla(el, filas, cols) {\n    el.textContent = \"\";\n    var t = document.createElement(\"table\"); t.className = \"lwd-table\";\n    var th = document.createElement(\"thead\"), trh = document.createElement(\"tr\");\n    cols.forEach(function (c) { var th2 = document.createElement(\"th\"); th2.textContent = c; trh.appendChild(th2); });\n    th.appendChild(trh); t.appendChild(th);\n    var tb = document.createElement(\"tbody\");\n    filas.forEach(function (f) {\n      var tr = document.createElement(\"tr\");\n      cols.forEach(function (c) { var td = document.createElement(\"td\"); td.textContent = String(f[c] == null ? \"\" : f[c]); tr.appendChild(td); });\n      tb.appendChild(tr);\n    });\n    t.appendChild(tb); el.appendChild(t);\n  }\n  function render() {\n    var v = sel.value;\n    var rows = document.lwd.query(\"productos\", v ? { where: { categoria: v } } : {});\n    tabla(out, rows, [\"nombre\", \"categoria\", \"precio\", \"stock\"]);\n  }\n  sel.addEventListener(\"change\", render);\n  render();\n});\n</script>"
+}

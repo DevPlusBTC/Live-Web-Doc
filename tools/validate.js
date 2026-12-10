@@ -1,0 +1,312 @@
+#!/usr/bin/env node
+"use strict";
+/*
+ * Validación integral de la entrega (no es parte de `npm test`).
+ *   node tools/validate.js
+ *
+ * Comprueba: suites, contratos, herramientas de auditoría, coherencia entre la
+ * spec y el código, enlaces internos, ficheros referenciados y el preview.
+ */
+const fs = require("fs");
+const path = require("path");
+const cp = require("child_process");
+
+const RAIZ = path.join(__dirname, "..");
+let fallos = 0, comprobaciones = 0;
+
+function ok(nombre, cond, detalle) {
+  comprobaciones += 1;
+  if (!cond) {
+    fallos += 1;
+    console.log("FALLO  " + nombre + (detalle ? "\n        " + detalle : ""));
+  } else {
+    console.log("ok     " + nombre);
+  }
+}
+function leer(p) { return fs.readFileSync(path.join(RAIZ, p), "utf8"); }
+function existe(p) { return fs.existsSync(path.join(RAIZ, p)); }
+function ejecutar(cmd) {
+  try {
+    const out = cp.execSync(cmd, { cwd: RAIZ, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 600000 });
+    return { code: 0, out };
+  } catch (e) {
+    return { code: e.status == null ? 1 : e.status, out: String(e.stdout || "") + String(e.stderr || "") };
+  }
+}
+
+/* ---------------- 1. suites ---------------- */
+
+console.log("\n— suites —");
+let r = ejecutar("npm test");
+const m = r.out.match(/# tests (\d+)[\s\S]*?# pass (\d+)[\s\S]*?# fail (\d+)/);
+ok("npm test pasa", r.code === 0 && m && m[3] === "0", m ? `tests ${m[1]}, pass ${m[2]}, fail ${m[3]}` : r.out.slice(-200));
+
+r = ejecutar("node tests/browser.test.js");
+ok("e2e chromium pasa", /0 failed/.test(r.out), r.out.trim().split("\n").slice(-2).join(" "));
+
+r = ejecutar("npm run agent:check -- --strict");
+ok("agent-check --strict: 10/10", /10\/10 documentos conformes/.test(r.out), r.out.trim().split("\n").slice(-1)[0]);
+
+for (const s of ["audit", "audit-runtime", "audit-codec", "audit-net"]) {
+  const x = ejecutar(`node tools/${s}.js`);
+  const linea = x.out.trim().split("\n").slice(-2).find((l) => /casos/.test(l)) || "";
+  ok(`auditoría ${s}`, x.code === 0 && /0 fallos/.test(linea), linea);
+}
+
+/* ---------------- 2. estructura ---------------- */
+
+console.log("\n— estructura —");
+const requeridos = [
+  "package.json", "README.md", "spec-v0.md", "vision.md", "LICENSE",
+  "src/core.js", "src/codec.js", "src/persist.js", "src/stream.js", "src/transport.js", "src/lwd.js",
+  "tools/build-lwd.js", "tools/agent-check.js", "tools/build-sitemap.js", "tools/gen-agente.js",
+  "tools/gen-consultas.js", "tools/firefox-check.js", "tools/serve.js",
+  "tools/audit.js", "tools/audit-runtime.js", "tools/audit-codec.js", "tools/audit-net.js", "tools/validate.js",
+  "docs/agent-contract.md", "docs/agent-skill.md", "docs/audit.md",
+  "docs/proposal.md", "docs/wicg-charter.md", "docs/threat-model.md",
+  "CHANGELOG.md", "tests/security.test.js",
+  "examples/index.html", "examples/sitemap.xml", "examples/robots.txt",
+  "examples/informe.lwd", "examples/catalogo.lwd", "examples/procedencia.lwd", "examples/gobernanza.lwd",
+  "examples/persistido.lwd", "examples/red.lwd", "examples/agente.lwd", "examples/consultas.lwd", "examples/escala.lwd"
+];
+const faltan = requeridos.filter((p) => !existe(p));
+ok("ficheros requeridos presentes", faltan.length === 0, "faltan: " + faltan.join(", "));
+
+// Los scripts de package.json deben existir.
+const pkg = JSON.parse(leer("package.json"));
+const rotos = [];
+Object.entries(pkg.scripts).forEach(([nombre, cmd]) => {
+  const m2 = cmd.match(/node (tools\/[A-Za-z0-9._-]+\.js)/);
+  if (m2 && !existe(m2[1])) rotos.push(nombre + " → " + m2[1]);
+});
+ok("los scripts de package.json apuntan a ficheros reales", rotos.length === 0, rotos.join(", "));
+
+/* ---------------- 3. coherencia spec ↔ código ---------------- */
+
+console.log("\n— coherencia spec ↔ código —");
+const spec = leer("spec-v0.md");
+const core = leer("src/core.js");
+const operadores = ["==", "!=", ">", ">=", "<", "<=", "in", "notIn", "contains", "startsWith", "endsWith", "between", "like", "isNull", "isNotNull", "ieq"];
+const opsDoc = operadores.filter((o) => spec.includes(o));
+const opsCod = operadores.filter((o) => core.includes('"' + o + '"') || core.includes("'" + o + "'"));
+ok("todos los operadores están en la spec", opsDoc.length === operadores.length, "faltan: " + operadores.filter((o) => !spec.includes(o)).join(", "));
+ok("todos los operadores están en el código", opsCod.length === operadores.length, "faltan: " + operadores.filter((o) => !core.includes('"' + o + '"')).join(", "));
+const agregados = ["sum", "count", "avg", "min", "max", "first", "last", "countDistinct", "median"];
+ok("agregados documentados", agregados.every((a) => spec.includes(a)), "faltan: " + agregados.filter((a) => !spec.includes(a)).join(", "));
+ok("agregados implementados", agregados.every((a) => core.includes('"' + a + '"')), "faltan: " + agregados.filter((a) => !core.includes('"' + a + '"')).join(", "));
+
+// La API documentada existe en el runtime.
+const lwd = leer("src/lwd.js");
+const api = ["query", "view", "insert", "update", "remove", "export", "viewProvenance", "agentContract",
+  "contractHash", "contractFingerprint", "renderAll", "validate", "connect", "save", "load"];
+const apiFaltan = api.filter((k) => !lwd.includes(k));
+ok("la API del runtime existe", apiFaltan.length === 0, "faltan: " + apiFaltan.join(", "));
+
+// P0: versionado y subconjunto congelado
+ok("la spec declara la versión 0.2", /Especificación LiveWebDoc v0\.2/.test(spec));
+ok("la spec congela el subconjunto obligatorio", /Subconjunto obligatorio/.test(spec));
+ok("el CHANGELOG documenta la 0.2", /## \[0\.2\]/.test(leer("CHANGELOG.md")));
+ok("el modelo de amenaza está enlazado desde la spec", /threat-model\.md/.test(spec));
+
+// P0: los .lwd generados declaran la versión 0.2
+const metaV = (() => {
+  const html = leer("examples/informe.lwd");
+  const m2 = html.match(/name="livewebdoc" content="([^"]+)"/);
+  return m2 ? m2[1] : "";
+})();
+ok("los .lwd declaran la versión 0.2", metaV === "0.2", "meta=" + metaV);
+
+/* ---------------- 4. enlaces y referencias ---------------- */
+
+console.log("\n— enlaces y referencias —");
+const docs = ["README.md", "spec-v0.md", "vision.md", "docs/agent-contract.md", "docs/agent-skill.md", "docs/audit.md"];
+const rotos2 = [];
+docs.forEach((d) => {
+  const txt = leer(d);
+  const re = /\[[^\]]*\]\(([^)\s]+)\)/g;
+  let mm;
+  while ((mm = re.exec(txt))) {
+    const dest = mm[1].split("#")[0];
+    if (!dest || /^(https?:|mailto:)/.test(dest)) continue;
+    if (!existe(dest)) rotos2.push(d + " → " + dest);
+  }
+});
+ok("enlaces internos de los docs resuelven", rotos2.length === 0, rotos2.join(", "));
+
+// Los scripts y ficheros que el README menciona con backticks existen.
+const menciones = ["tools/audit.js", "tools/agent-check.js", "tools/build-sitemap.js", "tools/firefox-check.js",
+  "docs/agent-skill.md", "docs/audit.md", "examples/consultas.lwd", "tests/browser.test.js", "tests/a11y.test.js"];
+const noExisten = menciones.filter((p) => !existe(p));
+ok("ficheros mencionados en el README existen", noExisten.length === 0, noExisten.join(", "));
+
+// Sin TODO/FIXME pendientes.
+const pendientes = [];
+["src", "tools", "tests", "docs"].forEach((dir) => {
+  const walk = (d) => fs.readdirSync(path.join(RAIZ, d)).forEach((f) => {
+    const p = path.join(d, f);
+    if (fs.statSync(path.join(RAIZ, p)).isDirectory()) return walk(p);
+    if (!/\.(js|md)$/.test(f)) return;
+    if (p === "tools/validate.js") return; // el propio barrido menciona las palabras
+    const t = leer(p);
+    if (/\b(TODO|FIXME|XXX)\b/.test(t)) pendientes.push(p);
+  });
+  if (existe(dir)) walk(dir);
+});
+ok("sin TODO/FIXME pendientes", pendientes.length === 0, pendientes.join(", "));
+
+/* ---------------- 5. demos y contratos ---------------- */
+
+console.log("\n— demos y contratos —");
+const demos = fs.readdirSync(path.join(RAIZ, "examples")).filter((f) => f.endsWith(".lwd"));
+ok("hay 10 demos .lwd", demos.length === 10, "demos=" + demos.length);
+const index = leer("examples/index.html");
+ok("el índice enlaza las 10 demos", demos.every((d) => index.includes(d.replace(".lwd", ".html"))));
+const sitemap = leer("examples/sitemap.xml");
+ok("el sitemap incluye las 10 demos", demos.every((d) => sitemap.includes(d)), "falta: " + demos.filter((d) => !sitemap.includes(d)).join(", "));
+
+/* ---------------- 6. preview ---------------- */
+
+console.log("\n— preview —");
+const base = process.env.PREVIEW || "http://127.0.0.1:8080/";
+let http = "no disponible";
+try {
+  const res = cp.execSync(`curl -s -o /dev/null -w "%{http_code}" --max-time 5 ${base.replace(/\/$/, "")}/consultas.lwd`, { encoding: "utf8" });
+  http = res.trim();
+} catch (e) { http = "error"; }
+ok("preview responde 200 en consultas.lwd", http === "200", "código=" + http);
+
+/* ---------------- 7. compatibilidad declarada ---------------- */
+
+console.log("\n— compatibilidad declarada —");
+// Toda limitación declarada debe tener evidencia de verificación: la receta de
+// arranque de cada motor en el sandbox y el script que la ejecuta.
+const receta = leer("docs/audit.md");
+ok("la receta de Firefox está documentada", /Receta para Firefox/.test(receta));
+ok("la receta de WebKit está documentada", /Receta para WebKit\/Safari/.test(receta));
+ok("tools/webkit-check.js existe y prepara el entorno",
+  fs.existsSync(path.join(RAIZ, "tools", "webkit-check.js")));
+ok("package.json expone webkit:check",
+  (leer("package.json").match(/"webkit:check"/) || []).length > 0);
+ok("el README declara los tres motores",
+  /Chromium 159, Firefox 159 y WebKit 2\.48/.test(leer("README.md")));
+ok("el spec declara los tres motores",
+  /Chromium 159, Firefox 159 y WebKit 2\.48/.test(leer("spec-v0.md")));
+
+/* ---------------- 8. segunda implementación ---------------- */
+
+console.log("\n— segunda implementación (Python) —");
+for (const f of ["python/lwdpy/codec.py", "python/lwdpy/engine.py",
+  "python/lwdpy/parser.py", "python/lwdpy/cli.py", "python/README.md"]) {
+  ok("existe " + f, fs.existsSync(path.join(RAIZ, f)));
+}
+const cc = leer("tools/cross-check.js");
+ok("el harness de diferenciación existe y usa python/lwdpy",
+  cc.includes("lwdpy") && cc.includes("--batch"));
+const fixDir = path.join(RAIZ, "tests", "fixtures");
+const fixtures = fs.existsSync(fixDir) ? fs.readdirSync(fixDir).filter((f) => f.endsWith(".lwd")) : [];
+ok("hay fijas sintéticas para el códec", fixtures.length >= 2, "fijas=" + fixtures.length);
+ok("package.json expone cross:check y python:test",
+  /"cross:check"/.test(leer("package.json")) && /"python:test"/.test(leer("package.json")));
+
+/* ---------------- 9. integración continua ---------------- */
+
+console.log("\n— integración continua —");
+const ci = leer(".github/workflows/ci.yml");
+ok("la CI existe", fs.existsSync(path.join(RAIZ, ".github", "workflows", "ci.yml")));
+ok("la CI corre la suite Node y la Python",
+  /npm test/.test(ci) && /python:test/.test(ci));
+ok("la CI corre la diferenciación, la auditoría y la validación",
+  /cross:check/.test(ci) && /npm run audit/.test(ci) && /npm run validate/.test(ci));
+ok("la CI ejercita los tres navegadores",
+  /chromium/.test(ci) && /firefox/.test(ci) && /webkit/.test(ci));
+ok("la CI verifica el build idempotente", /cmp \/tmp\/informe\.lwd/.test(ci));
+
+/* ---------------- 10. web-platform-tests ---------------- */
+
+console.log("\n— web-platform-tests —");
+const wptTests = fs.existsSync(path.join(RAIZ, "wpt", "tests"))
+  ? fs.readdirSync(path.join(RAIZ, "wpt", "tests")).filter((f) => f.endsWith(".window.js")) : [];
+ok("la suite WPT existe y tiene archivos", wptTests.length >= 10, "archivos=" + wptTests.length);
+ok("el runner local existe y usa Playwright",
+  fs.existsSync(path.join(RAIZ, "tools", "run-wpt.js")) &&
+  /playwright-core/.test(leer("tools/run-wpt.js")));
+ok("el harness local de WPT existe",
+  fs.existsSync(path.join(RAIZ, "wpt", "local-harness", "testharness.js")) &&
+  fs.existsSync(path.join(RAIZ, "wpt", "local-harness", "testharnessreport.js")));
+ok("la suite cubre el códec con vectores dorados",
+  /vector dorado/.test(leer("wpt/tests/codec.window.js")) &&
+  /ESPERADO/.test(leer("wpt/tests/codec.window.js")));
+ok("la suite cubre la gobernanza, el linaje y la red",
+  /readOnly/.test(leer("wpt/tests/governance.window.js")) &&
+  /viewProvenance/.test(leer("wpt/tests/views.window.js")) &&
+  /mergeState/.test(leer("wpt/tests/crdt.window.js")));
+ok("la suite verifica que los datos no viajan como texto en el HTML",
+  /hardcodeados/.test(leer("wpt/tests/document.window.js")));
+ok("la CI ejecuta la suite WPT en los tres navegadores",
+  /npm run wpt/.test(ci) && /run-wpt\.js --\$\{\{ matrix\.browser \}\}/.test(ci));
+ok("package.json expone wpt, wpt:firefox y wpt:webkit",
+  /"wpt":/.test(leer("package.json")) && /"wpt:all":/.test(leer("package.json")));
+ok("wpt/README.md documenta la suite", fs.existsSync(path.join(RAIZ, "wpt", "README.md")));
+/* Guardián del guardián: el runner debe **detectar** un fallo deliberado.
+ * Es la regresión que destapó el conteo ciego (`!x.estado`). Se ejecuta contra
+ * la suite real en Chromium y cuente lo que cuente, el fallo inyectado debe
+ * aparecer; si el conteo vuelve a ser 0, esta comprobación falla. */
+(function () {
+  const viejo = path.join(RAIZ, "wpt", "tests", "_guardian.window.js");
+  fs.writeFileSync(viejo,
+    '"use strict";\n' +
+    'test(function () { assert_equals(1, 2, "fallo deliberado del guardián"); }, "guardian: fallo deliberado");\n');
+  let out = "";
+  try {
+    out = ejecutar("node tools/run-wpt.js --test=_guardian").out;
+  } finally {
+    fs.unlinkSync(viejo);
+  }
+  const m = out.match(/(\d+) pruebas \u00b7 (\d+) fallos/);
+  ok("el runner WPT detecta un fallo deliberado",
+    !!m && Number(m[2]) >= 1,
+    m ? ("detectó " + m[2] + " fallo(s)") : "no se pudo leer el resumen del runner");
+})();
+
+/* ---------------- 11. carta de Working Group ---------------- */
+
+console.log("\n— carta de Working Group —");
+const wg = leer("docs/wg-charter.md");
+ok("la carta de Working Group existe",
+  fs.existsSync(path.join(RAIZ, "docs", "wg-charter.md")));
+ok("la carta se acota al subconjunto obligatorio de la spec",
+  wg.includes("acotado al subconjunto obligatorio") &&
+  wg.includes("spec-v0.md") && wg.includes("§2.1"));
+ok("la carta define entregables y calendario",
+  /## 4\. Entregables/.test(wg) && /## 5\. Calendario/.test(wg));
+ok("la carta define criterios de éxito y coordinación",
+  /## 6\. Criterios de éxito/.test(wg) && /## 7\. Coordinación/.test(wg));
+ok("la carta define gobernanza, licencias y riesgos",
+  /## 8\. Participación y gobernanza/.test(wg) && /## 9\. Licencias/.test(wg) &&
+  /## 13\. Riesgos/.test(wg));
+ok("la carta declara que no exige APIs nuevas",
+  /ninguna API nueva|nuevas APIs de navegador/.test(wg));
+ok("la carta de Community Group marca el criterio 4 como cubierto",
+  /Carta de Working Group con alcance acotado al subconjunto obligatorio\. ✅/.test(
+    leer("docs/wicg-charter.md")));
+ok("la spec y la propuesta enlazan la carta",
+  leer("spec-v0.md").includes("docs/wg-charter.md") &&
+  leer("docs/proposal.md").includes("docs/wg-charter.md"));
+
+/* ---------------- 12. coherencia del versionado ---------------- */
+
+console.log("\n— coherencia del versionado —");
+ok("la spec ya no declara el meta con versión 0.1",
+  !/content="0\.1"/.test(spec));
+ok("la spec mantiene el meta con versión 0.2",
+  /content="0\.2"/.test(spec));
+ok("la spec distingue bloques obligatorios de opcionales",
+  /bloques obligatorios `<lwd-schema>`/.test(spec));
+ok("la spec no asigna el agente a dos niveles de una vez",
+  !/módulo de agente \(§9\)/.test(spec) &&
+  /Recomendado:\*\* `<lwd-provenance>`/.test(spec));
+
+/* ---------------- resumen ---------------- */
+
+console.log("\n" + comprobaciones + " comprobaciones, " + fallos + " fallos");
+process.exit(fallos ? 1 : 0);

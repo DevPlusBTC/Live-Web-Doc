@@ -1,0 +1,17 @@
+# Dependencias
+node_modules/
+.npm/
+
+# Caché del caso real (no es parte del paquete; se regenera con gen:sismos)
+datasets/
+
+# Entornos de desarrollo locales (dependencias extraídas de los navegadores)
+.ffdeps/
+.wkdeps/
+
+# Salidas de empaquetado
+*.tgz
+
+# Sistema
+.DS_Store
+*.log

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LiveWebDoc · demos</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; padding: 2rem; max-width: 60rem; }
+  h1 { margin: 0 0 .25rem; }
+  .sub { color: #666; margin: 0 0 1.5rem; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { padding: .9rem 0; border-bottom: 1px solid rgba(127,127,127,.25); }
+  li:last-child { border-bottom: 0; }
+  a { font-weight: 600; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .file { color: #888; font-size: .85rem; }
+  .desc { color: #555; margin: .25rem 0 0; font-size: .92rem; }
+  code { background: rgba(127,127,127,.15); padding: .1em .35em; border-radius: .25em; }
+</style>
+</head>
+<body>
+<h1>LiveWebDoc · demos</h1>
+<p class="sub">Documentos vivos. Datos en red. Cada demo es un <code>.lwd</code> autocontenido (runtime inline, binario columnar+gzip) y su copia <code>.html</code> para apertura local.</p>
+<ul>
+  <li><a href="informe.html">informe.html</a> <span class="file">(.lwd)</span><p class="desc">Informe con KPIs, agregaciones por región y producto, y un botón que inserta datos en vivo.</p></li>
+  <li><a href="catalogo.html">catalogo.html</a> <span class="file">(.lwd)</span><p class="desc">Catálogo con filtro por categoría reactivo.</p></li>
+  <li><a href="procedencia.html">procedencia.html</a> <span class="file">(.lwd)</span><p class="desc">Documento centrado en linaje, procedencia y contrato de agente.</p></li>
+  <li><a href="gobernanza.html">gobernanza.html</a> <span class="file">(.lwd)</span><p class="desc">Políticas ejecutables: <code>required</code>, <code>unique</code>, <code>readOnly</code>, <code>maxRows</code> y <code>noExport</code>.</p></li>
+  <li><a href="persistido.html">persistido.html</a> <span class="file">(.lwd)</span><p class="desc">Persistencia en IndexedDB (guardar/restaurar en este navegador) y exportación CSV.</p></li>
+  <li><a href="red.html">red.html</a> <span class="file">(.lwd)</span><p class="desc">Fusión CRDT con una réplica, streaming de una fuente viva y sincronización entre pestañas, sin servidor.</p></li>
+  <li><a href="agente.html">agente.html</a> <span class="file">(.lwd)</span><p class="desc">Contrato de agente declarativo, consultador y verificación de integridad (skill de Ola 4).</p></li>
+  <li><a href="consultas.html">consultas.html</a> <span class="file">(.lwd)</span><p class="desc">Operadores <code>like</code>, <code>notIn</code>, <code>isNull</code>, <code>ieq</code> y <code>$nor</code>; <code>distinct</code>, <code>countDistinct</code>, <code>median</code> y vistas encadenadas con linaje.</p></li>
+  <li><a href="escala.html">escala.html</a> <span class="file">(.lwd)</span><p class="desc">5000 filas en columnar+gzip (prueba de escala).</p></li>
+  <li><a href="sismos.html">sismos.html</a> <span class="file">(.lwd)</span><p class="desc"><strong>Caso de uso real:</strong> catálogo sísmico del CSN (Universidad de Chile), 118.004 eventos 1982–2020, con procedencia verificable (DOI) y una colección viva que se actualiza desde la portada del CSN.</p></li>
+</ul>
+</body>
+</html>

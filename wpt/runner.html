@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>WPT · LiveWebDoc</title>
+</head>
+<body>
+<script>
+/* Contexto de ejecución de la suite: carga el harness, el runtime, el códec,
+ * los workers de streaming y el módulo de prueba pedido por ?test=. */
+(function () {
+  var params = new URLSearchParams(location.search);
+  var archivo = params.get("test") || "";
+  function carga(ruta) {
+    return import(ruta).catch(function (e) { console.error("fallo al cargar " + ruta, e); throw e; });
+  }
+  // `src/*.js` son UMD, no módulos: un import estático los evalúa en un ámbito
+  // de módulo donde `window` no se asigna. Se evalúan con `new Function` para
+  // que la fábrica UMD vea el `window` real.
+  function evaluar(ruta) {
+    return fetch(ruta).then(function (r) { return r.text(); }).then(function (fuente) {
+      try {
+        window.__WPT_FUENTE__ = fuente;
+        // eslint-disable-next-line no-new-func
+        new Function(fuente).call(window);
+      } finally {
+        delete window.__WPT_FUENTE__;
+      }
+    });
+  }
+  // El harness se evalúa antes que las pruebas; sus asserts se definen en window.
+  // `window.__WPT_PENDIENTE__` se resuelve cuando la cola del harness termina,
+  // de modo que el runner sabe cuándo dejar de esperar.
+  window.__WPT_PENDIENTE__ = carga("/wpt/local-harness/testharness.js")
+    .then(function () { return evaluar("/src/core.js"); })
+    .then(function () { return evaluar("/src/codec.js"); })
+    .then(function () { return evaluar("/src/stream.js"); })
+    .then(function () { return evaluar("/src/transport.js"); })
+    .then(function () { return carga("/wpt/local-harness/testharnessreport.js"); })
+    // `?v=` invalida la caché de módulos: sin esto, una segunda pasada por el
+    // mismo archivo no re-evalúa el módulo y las pruebas no se encolan.
+    .then(function () { return carga("/wpt/tests/" + archivo + "?v=" + Date.now()); })
+    .then(function () { return window.__WPT_RUN__(); })
+    .catch(function (e) {
+      window.__WPT_ERRORES__.push(String((e && e.stack) || e));
+      return window.__WPT_RUN__();
+    })
+    .then(function (r) { window.__WPT_LISTO__ = r; return r; });
+})();
+</script>
+</body>
+</html>

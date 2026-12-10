@@ -1,0 +1,251 @@
+"""Decodificador del códec columnar v2 (``LWD2C``) de LiveWebDoc.
+
+Segunda implementación del formato (spec-v0.md §11), escrita solo con la
+biblioteca estándar de Python. Decodifica la forma binaria columnar comprimida
+con gzip y embebida en base64 dentro de ``<lwd-data format="columnar"
+encoding="gzip">`` y también la alternativa legible ``format="json"``.
+
+Verificada por diferenciación contra la implementación de referencia en
+JavaScript (``tools/cross-check.js``): los dos motores producen resultados
+idénticos sobre las mismas consultas.
+"""
+
+from __future__ import annotations
+
+import base64
+import gzip
+import json
+import struct
+from typing import Any
+
+MAGIC = "LWD2C"
+VERSION = 2
+
+T_NULL, T_BOOL, T_INT32, T_FLOAT64, T_STRING, T_JSON = range(6)
+E_PLAIN, E_DICT, E_DELTA, E_RLE = range(4)
+
+
+class CodecError(Exception):
+    """El payload no es un documento columnar v2 válido."""
+
+
+class _Reader:
+    """Lector binario little-endian con comprobación de límites."""
+
+    __slots__ = ("buf", "pos", "n")
+
+    def __init__(self, buf: bytes) -> None:
+        self.buf = buf
+        self.pos = 0
+        self.n = len(buf)
+
+    def _need(self, k: int) -> None:
+        if self.pos + k > self.n:
+            raise CodecError("LWDCodec: buffer truncado")
+
+    def u8(self) -> int:
+        self._need(1)
+        v = self.buf[self.pos]
+        self.pos += 1
+        return v
+
+    def u16(self) -> int:
+        self._need(2)
+        v = self.buf[self.pos] | (self.buf[self.pos + 1] << 8)
+        self.pos += 2
+        return v
+
+    def u32(self) -> int:
+        self._need(4)
+        v = int.from_bytes(self.buf[self.pos:self.pos + 4], "little")
+        self.pos += 4
+        return v
+
+    def i32(self) -> int:
+        self._need(4)
+        v = int.from_bytes(self.buf[self.pos:self.pos + 4], "little", signed=True)
+        self.pos += 4
+        return v
+
+    def f64(self) -> float:
+        self._need(8)
+        v = struct.unpack("<d", self.buf[self.pos:self.pos + 8])[0]
+        self.pos += 8
+        return v
+
+    def bytes(self, k: int) -> bytes:
+        self._need(k)
+        b = self.buf[self.pos:self.pos + k]
+        self.pos += k
+        return b
+
+    def ascii(self, k: int) -> str:
+        b = self.bytes(k)
+        try:
+            return b.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise CodecError("LWDCodec: UTF-8 inválido") from exc
+
+    def varint(self) -> int:
+        result = 0
+        shift = 0
+        while True:
+            b = self.u8()
+            result |= (b & 0x7F) << shift
+            if not (b & 0x80):
+                break
+            shift += 7
+            if shift > 63:
+                raise CodecError("LWDCodec: varint demasiado largo")
+        return result & 0xFFFFFFFF
+
+    def svarint(self) -> int:
+        # zigzag: 0→0, 1→-1, 2→1, 3→-2, …
+        x = self.varint()
+        return (x >> 1) ^ -(x & 1)
+
+
+def _bits_count(n: int) -> int:
+    return (n + 7) // 8
+
+
+def _is_null_bit(bitmap: bytes, i: int) -> bool:
+    return ((bitmap[i >> 3] >> (i & 7)) & 1) == 1
+
+
+def _decode_dict(r: _Reader, values: list[Any], bitmap: bytes, n_rows: int) -> None:
+    n_dict = r.u32()
+    dict_entries: list[str] = []
+    for _ in range(n_dict):
+        dl = r.u16()
+        dict_entries.append(r.ascii(dl))
+    for i in range(n_rows):
+        if _is_null_bit(bitmap, i):
+            values[i] = None
+            continue
+        idx = r.varint()
+        if idx >= n_dict:
+            raise CodecError("LWDCodec: índice de diccionario fuera de rango")
+        values[i] = dict_entries[idx]
+
+
+def _decode_delta(r: _Reader, values: list[Any], bitmap: bytes, n_rows: int) -> None:
+    prev = 0
+    for i in range(n_rows):
+        if _is_null_bit(bitmap, i):
+            values[i] = None
+            continue
+        prev += r.svarint()
+        values[i] = prev
+
+
+def _decode_rle(r: _Reader, values: list[Any], bitmap: bytes, n_rows: int) -> None:
+    n_runs = r.u32()
+    pending = 0
+    run_val = False
+    for i in range(n_rows):
+        if _is_null_bit(bitmap, i):
+            values[i] = None
+            continue
+        if pending == 0:
+            if n_runs == 0:
+                raise CodecError("LWDCodec: rle truncado")
+            run_val = r.u8() == 1
+            pending = r.varint()
+            n_runs -= 1
+        values[i] = run_val
+        pending -= 1
+
+
+def _decode_plain(r: _Reader, typ: int, values: list[Any], bitmap: bytes, n_rows: int) -> None:
+    if typ == T_BOOL:
+        for i in range(n_rows):
+            values[i] = None if _is_null_bit(bitmap, i) else (r.u8() == 1)
+    elif typ == T_INT32:
+        for i in range(n_rows):
+            values[i] = None if _is_null_bit(bitmap, i) else r.i32()
+    elif typ == T_FLOAT64:
+        for i in range(n_rows):
+            values[i] = None if _is_null_bit(bitmap, i) else r.f64()
+    elif typ == T_JSON:
+        for i in range(n_rows):
+            if _is_null_bit(bitmap, i):
+                values[i] = None
+                continue
+            jlen = r.u32()
+            js = r.ascii(jlen)
+            try:
+                values[i] = json.loads(js)
+            except json.JSONDecodeError:
+                values[i] = js
+    else:  # T_STRING
+        for i in range(n_rows):
+            if _is_null_bit(bitmap, i):
+                values[i] = None
+                continue
+            slen = r.u32()
+            values[i] = r.ascii(slen)
+
+
+def decode_columnar(buf: bytes) -> dict[str, list[dict[str, Any]]]:
+    """Decodifica el binario columnar v2 a ``{colección: [filas]}``."""
+    r = _Reader(buf)
+    if r.ascii(5) != MAGIC:
+        raise CodecError("LWDCodec: cabecera desconocida")
+    version = r.u8()
+    if version != VERSION:
+        raise CodecError(f"LWDCodec: versión no soportada {version}")
+
+    n_cols = r.u32()
+    out: dict[str, list[dict[str, Any]]] = {}
+    for _ in range(n_cols):
+        name = r.ascii(r.u16())
+        n_rows = r.u32()
+        n_fields = r.u16()
+        columns: list[tuple[str, list[Any]]] = []
+        for _ in range(n_fields):
+            field = r.ascii(r.u16())
+            typ = r.u8()
+            values: list[Any] = [None] * n_rows
+            if typ != T_NULL:
+                enc = r.u8()
+                bitmap = r.bytes(_bits_count(n_rows))
+                if enc == E_DICT:
+                    if typ != T_STRING:
+                        raise CodecError(f"LWDCodec: dictionary sobre tipo {typ}")
+                    _decode_dict(r, values, bitmap, n_rows)
+                elif enc == E_DELTA:
+                    if typ != T_INT32:
+                        raise CodecError(f"LWDCodec: delta sobre tipo {typ}")
+                    _decode_delta(r, values, bitmap, n_rows)
+                elif enc == E_RLE:
+                    if typ != T_BOOL:
+                        raise CodecError(f"LWDCodec: rle sobre tipo {typ}")
+                    _decode_rle(r, values, bitmap, n_rows)
+                elif enc == E_PLAIN:
+                    _decode_plain(r, typ, values, bitmap, n_rows)
+                else:
+                    raise CodecError(f"LWDCodec: codificación no soportada {enc}")
+            columns.append((field, values))
+        out[name] = [{f: vals[i] for f, vals in columns} for i in range(n_rows)]
+    return out
+
+
+def decode_payload(text: str, encoding: str | None = "gzip") -> dict[str, list[dict[str, Any]]]:
+    """Decodifica el contenido de ``<lwd-data>`` (base64 [+ gzip])."""
+    clean = "".join(text.split())
+    raw = base64.b64decode(clean, validate=False)
+    if encoding == "gzip":
+        try:
+            raw = gzip.decompress(raw)
+        except OSError as exc:
+            raise CodecError("LWDCodec: gzip inválido") from exc
+    return decode_columnar(raw)
+
+
+def decode_json_payload(text: str) -> dict[str, list[dict[str, Any]]]:
+    """Decodifica la alternativa legible ``format="json"`` (solo depuración)."""
+    obj = json.loads(text)
+    if not isinstance(obj, dict):
+        raise CodecError("LWDCodec: el payload JSON no es un objeto")
+    return obj

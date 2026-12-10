@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lwdpy"
+version = "0.2.0"
+description = "Segunda implementación (Python, solo estándar) del formato LiveWebDoc"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+keywords = ["livewebdoc", "lwd", "data-document", "columnar", "spec"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming :: Python :: 3",
+  "Topic :: Text Processing :: Markup :: HTML",
+]
+
+[project.scripts]
+lwdpy = "lwdpy.cli:main"
+
+[tool.setuptools]
+packages = ["lwdpy"]
