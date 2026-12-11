@@ -31,7 +31,7 @@ Estado al cierre del P0 de producción y del caso de uso real.
 | Validación integral | **72 comprobaciones, 0 fallos** |
 | Contratos de agente | **10/10** documentos conformes |
 | Build de demos | byte-idéntico (dos pasadas) |
-| `npm pack --dry-run` | 121 ficheros · 9,8 MB desempaquetado · 5,77 MB tarball |
+| `npm pack --dry-run` | 130 ficheros · 10,9 MB desempaquetado · 6,46 MB tarball |
 
 La auditoría adversarial se ejecuta con `npm run audit` (189 casos, 0 fallos).
 
