@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*!
- * LiveWebDoc — empaquetador de documentos .lwd (v0.1).
+ * LiveWebDoc — empaquetador de documentos .lwd (v0.2).
  *
  * Uso:
  *   node tools/build-lwd.js <input.json> -o <output.lwd>

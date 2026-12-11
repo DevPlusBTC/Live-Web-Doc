@@ -23,13 +23,13 @@ test("agent-check: un documento conforme pasa", () => {
 });
 
 test("agent-check: detecta la ausencia de <lwd-agent>", () => {
-  const file = construir(require("node:os").tmpdir(), `<!doctype html><html><head><meta name="livewebdoc" content="0.1"></head><body><script type="application/ld+json">{"@type":"Dataset","name":"x","dataset":[]}</script></body></html>`);
+  const file = construir(require("node:os").tmpdir(), `<!doctype html><html><head><meta name="livewebdoc" content="0.2"></head><body><script type="application/ld+json">{"@type":"Dataset","name":"x","dataset":[]}</script></body></html>`);
   const { errores } = chequeos(file);
   assert.ok(errores.some((e) => /lwd-agent/.test(e)));
 });
 
 test("agent-check: detecta un JSON-LD que vuelca valores", () => {
-  const html = `<!doctype html><html><head><meta name="livewebdoc" content="0.1">
+  const html = `<!doctype html><html><head><meta name="livewebdoc" content="0.2">
 <script type="application/ld+json">${JSON.stringify({ "@type": "Dataset", name: "d", dataset: [{ name: "v", count: 1, nota: "secreto" }] })}</script>
 </head><body>
 <lwd-schema>{"collections":{"v":{"key":"id","fields":{"id":"integer"}}}}</lwd-schema>
@@ -42,7 +42,7 @@ test("agent-check: detecta un JSON-LD que vuelca valores", () => {
 });
 
 test("agent-check: detecta sumideros en el HTML visible", () => {
-  const html = `<!doctype html><html><head><meta name="livewebdoc" content="0.1">
+  const html = `<!doctype html><html><head><meta name="livewebdoc" content="0.2">
 <script type="application/ld+json">${JSON.stringify({ "@type": "Dataset", name: "d", dataset: [{ name: "v", count: 1 }] })}</script>
 </head><body><div id="x"></div><script>document.getElementById("x").innerHTML="hola";</script>
 <lwd-schema>{"collections":{"v":{"key":"id","fields":{"id":"integer"}}}}</lwd-schema><lwd-data>{}</lwd-data>
@@ -52,7 +52,7 @@ test("agent-check: detecta sumideros en el HTML visible", () => {
 });
 
 test("agent-check: detecta claves prohibidas dentro de cada colección", () => {
-  const html = `<!doctype html><html><head><meta name="livewebdoc" content="0.1">
+  const html = `<!doctype html><html><head><meta name="livewebdoc" content="0.2">
 <script type="application/ld+json">${JSON.stringify({ "@type": "Dataset", name: "d", dataset: [{ name: "v", count: 1, rows: [1] }] })}</script>
 </head><body>
 <lwd-schema>{"collections":{"v":{"key":"id","fields":{"id":"integer"}}}}</lwd-schema>
@@ -63,7 +63,7 @@ test("agent-check: detecta claves prohibidas dentro de cada colección", () => {
 });
 
 test("agent-check: el texto visible no es un sumidero", () => {
-  const html = `<!doctype html><html><head><meta name="livewebdoc" content="0.1">
+  const html = `<!doctype html><html><head><meta name="livewebdoc" content="0.2">
 <script type="application/ld+json">${JSON.stringify({ "@type": "Dataset", name: "d", dataset: [{ name: "v", count: 1 }] })}</script>
 </head><body><p>innerHTML como texto</p>
 <lwd-schema>{"collections":{"v":{"key":"id","fields":{"id":"integer"}}}}</lwd-schema>
@@ -74,7 +74,7 @@ test("agent-check: el texto visible no es un sumidero", () => {
 });
 
 test("agent-check: detecta atributos de manejador en el HTML visible", () => {
-  const html = `<!doctype html><html><head><meta name="livewebdoc" content="0.1">
+  const html = `<!doctype html><html><head><meta name="livewebdoc" content="0.2">
 <script type="application/ld+json">${JSON.stringify({ "@type": "Dataset", name: "d", dataset: [{ name: "v", count: 1 }] })}</script>
 </head><body><img src="x" onerror="alert(1)">
 <lwd-schema>{"collections":{"v":{"key":"id","fields":{"id":"integer"}}}}</lwd-schema>

@@ -1,7 +1,7 @@
 # Especificación LiveWebDoc v0.2
 
 > **Estado:** v0.2 — **subconjunto obligatorio congelado**; propuesta para WICG
-> (ver `docs/proposal.md`). La v0.1 queda como versión de lectura compatible.
+> (ver `docs/proposal.md`). Es la primera versión pública del formato.
 > **Alcance:** modelo de datos, vistas reactivas, linaje, contrato de agente y
 > **políticas ejecutables**, con semántica de consulta (operadores, agregados,
 > `distinct`) y vistas encadenadas.
@@ -414,7 +414,9 @@ Ahorro frente a JSON+gzip: **49,6 %**; frente a JSON crudo: **94,3 %**. Decodifi
 
 Un documento puede **guardar su estado** en el navegador y restaurarlo después, sin servidor. El estado se serializa con el códec (`LWD2S|…`: cabecera JSON + datos columnares+gzip en base64) y se almacena en **IndexedDB** (`livewebdoc/documents`). Si IndexedDB no está disponible, degrada a memoria (no sobrevive a la recarga, pero la API no falla).
 
-> El estado persistido por la v0.1 (`LWD1S`) **no migra**: al ser pre-estándar no hay estados de usuarios que preservar. La cabecera versionada (`LWD2S`) deja el camino para migrar en el futuro, cuando exista contenido real.
+> El estado persistido lleva cabecera versionada (`LWD2S`): si el formato de
+> estado cambia de forma incompatible, la cabecera deja el camino para migrar
+> en el futuro.
 
 | Método | Efecto |
 |---|---|
@@ -562,7 +564,7 @@ navegador: compone primitivas existentes.
 - **Compatibilidad:** el runtime no usa API exclusiva de Chromium. El **e2e completo pasa en Chromium 159, Firefox 159 y WebKit 2.48 (39/39 en los tres)**; WebKit 2.48 es el motor de Safari 27.2, así que Safari queda cubierto.
 - **Descompresión:** inflador DEFLATE/GZIP propio con CRC32, ISIZE y límite de salida (256 MB), porque `DecompressionStream` de Firefox 159 es ~430× más lento.
 - **Accesibilidad:** contraste del texto atenuado ≥ 4,5:1 en modo claro y oscuro; `lang`, `<title>`, `viewport` y `color-scheme` en todo documento (`tests/a11y.test.js`).
-- **Cobertura (verificada):** `npm test` **184 tests, 0 fallos** (en CI se omiten tres: la recuenta del CSV, el determinismo de la fecha de recuperación y un caso de `BroadcastChannel`); e2e **39/39 en Chromium 159, Firefox 159 y WebKit 2.48 (Safari 27.2)**; `tools/agent-check.js --strict` **10/10** documentos; build de las demos byte-idéntico y sitemap idempotente; auditoría adversarial (`npm run audit`) **189 casos, 0 fallos**; validación integral (`npm run validate`) **68 comprobaciones, 0 fallos**; suite de conformidad estilo `web-platform-tests` (`wpt/`, `npm run wpt`) **99 pruebas, 0 fallos** en Chromium 159, Firefox 159 y WebKit 2.48.
+- **Cobertura (verificada):** `npm test` **183 tests, 0 fallos** (en CI se omiten tres: la recuenta del CSV, el determinismo de la fecha de recuperación y un caso de `BroadcastChannel`); e2e **39/39 en Chromium 159, Firefox 159 y WebKit 2.48 (Safari 27.2)**; `tools/agent-check.js --strict` **10/10** documentos; build de las demos byte-idéntico y sitemap idempotente; auditoría adversarial (`npm run audit`) **189 casos, 0 fallos**; validación integral (`npm run validate`) **70 comprobaciones, 0 fallos**; suite de conformidad estilo `web-platform-tests` (`wpt/`, `npm run wpt`) **99 pruebas, 0 fallos** en Chromium 159, Firefox 159 y WebKit 2.48.
 - **Casos borde corregidos por la auditoría:** vistas circuladas (ahora lanzan `Vista circular`, antes agotaban la pila); `setData` con un no-array (antes vaciaba la colección en silencio); `limit: 0` / `offset: 0` (antes se ignoraban por falsedad); `fromCSV` con saltos de línea en campos entrecomillados; y `busHub`, que con el veto `aplicandoRemoto` no garantizaba la convergencia si dos nodos arrancaban a la vez. Cada corrección tiene su test de regresión.
 - **El códec siempre rechaza:** `unpack` devuelve promesa en **todos** los caminos. Antes, con `gzip:false`, la validación de cabecera se hacía fuera de la promesa y **lanzaba síncronamente**, de modo que la misma llamada a veces rechazaba y a veces lanzaba. Test de regresión en `tests/codec.test.js`.
 - **El runner de `web-platform-tests` no puede volver a ser ciego:** el fallo del conteo (`!x.estado`, que siempre daba 0) quedó cerrado con `contarFallos()` extraído, `tests/wpt-runner.test.js` y una comprobación de `tools/validate.js` que inyecta un fallo deliberado y exige que el runner lo detecte.

@@ -92,7 +92,7 @@ columnar **no siempre gana**; paga el esquema y el alineamiento. No se promete
 ## 3. Versiones
 
 - **Versión de documento:** `meta.version` (hoy `0.2`). El runtime rechaza
-  versiones mayores y lee compatiblemente `0.1`.
+  versiones mayores y lee compatiblemente las de la misma o menor versión.
 - **Versión de códec:** el byte de versión de `LWD2C`; cambia sólo si el
   binario es incompatible.
 

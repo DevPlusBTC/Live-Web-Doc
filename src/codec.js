@@ -775,7 +775,7 @@
     options = options || {};
     var head = {
       format: state.format || "livewebdoc",
-      version: state.version || "0.1",
+      version: state.version || "0.2",
       meta: state.meta || {},
       schema: state.schema || { collections: {} },
       provenance: state.provenance || {},

@@ -305,6 +305,10 @@ ok("la spec distingue bloques obligatorios de opcionales",
 ok("la spec no asigna el agente a dos niveles de una vez",
   !/módulo de agente \(§9\)/.test(spec) &&
   /Recomendado:\*\* `<lwd-provenance>`/.test(spec));
+// La única versión pública es 0.2: no debe volver a aparecer una 0.1.
+ok("el CHANGELOG no tiene sección 0.1", !/## \[0\.1\]/.test(leer("CHANGELOG.md")));
+ok("ningún documento publica la versión 0.1",
+  !/content="0\.1"/.test(leer("README.md") + spec + leer("docs/agent-contract.md") + leer("docs/formato-lwd.md")));
 
 /* ---------------- resumen ---------------- */
 

@@ -129,7 +129,7 @@ const SCHEMA = { collections: { v: { key: "id", fields: { id: "integer", s: "str
 
   await caso("estado empaquetado: roundtrip con CRDT", async () => {
     const estado = {
-      format: "livewebdoc", version: "0.1", meta: { name: "e" }, schema: SCHEMA,
+      format: "livewebdoc", version: "0.2", meta: { name: "e" }, schema: SCHEMA,
       provenance: {}, views: [], crdt: { v: { key: "id", rows: { "1": { fields: { id: { l: 1, w: 1, n: "A" } }, del: null } } } },
       nodeId: "A", data: DATOS
     };

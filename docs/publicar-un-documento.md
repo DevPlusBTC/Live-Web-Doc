@@ -126,7 +126,7 @@ El `.lwd` es HTML con:
 ## 4. Verificar antes de publicar
 
 ```bash
-node tools/validate.js                 # 68 comprobaciones integrales
+node tools/validate.js                 # 70 comprobaciones integrales
 node tools/agent-check.js examples --strict
 node tools/build-sitemap.js examples https://tus-dominio.example
 ```

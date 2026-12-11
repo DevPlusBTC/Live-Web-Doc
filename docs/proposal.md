@@ -192,11 +192,11 @@ reduce el riesgo y el coste de la propuesta.
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | 184 tests, 0 fallos |
+| `npm test` | 183 tests, 0 fallos |
 | e2e por motor | **39/39 en Chromium 159, Firefox 159 y WebKit 2.48 (Safari 27.2)** |
 | `agent-check --strict` | 10/10 documentos conformes |
 | Auditoría adversarial | 189 casos, 0 fallos |
-| Validación integral | 68 comprobaciones, 0 fallos |
+| Validación integral | 70 comprobaciones, 0 fallos |
 | Escala (1M filas) | 3,1 s en Chromium, 20 KB de documento |
 | Segunda implementación (Python) | **1096 operaciones diferenciadas, 0 diferencias** |
 | web-platform-tests (`wpt/`) | **99 pruebas, 0 fallos** en Chromium 159, Firefox 159 y WebKit 2.48 |

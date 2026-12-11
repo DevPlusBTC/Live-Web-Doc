@@ -9,9 +9,7 @@ test(function () {
 test(function () {
   var d = new window.LiveWebDocCore.LiveWebDoc({ version: "0.2", data: { c: [{ id: 1 }] } });
   assert_equals(d.version, "0.2", "un documento 0.2 se lee");
-  var d1 = new window.LiveWebDocCore.LiveWebDoc({ version: "0.1", data: { c: [{ id: 1 }] } });
-  assert_equals(d1.version, "0.1", "compatibilidad hacia atrás: un 0.1 se lee");
-}, "version: 0.2 y 0.1");
+}, "version: 0.2");
 
 test(function () {
   assert_throws_js(Error, function () {

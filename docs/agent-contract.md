@@ -14,7 +14,7 @@ El **contrato de agente** es un subrecurso declarativo del documento `.lwd` que 
 ```json
 {
   "format": "livewebdoc",
-  "version": "0.1",
+  "version": "0.2",
   "name": "informe-ventas",
   "description": "Informe trimestral de ventas",
   "author": "Equipo de Datos",

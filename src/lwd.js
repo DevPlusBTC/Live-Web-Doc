@@ -1,5 +1,5 @@
 /*!
- * LiveWebDoc v0.1 — runtime del navegador.
+ * LiveWebDoc v0.2 — runtime del navegador.
  * Script autónomo: requiere que window.LiveWebDocCore esté cargado antes (src/core.js).
  *
  * Procesa los elementos <lwd-schema>, <lwd-data>, <lwd-provenance>, <lwd-agent> y

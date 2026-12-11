@@ -59,8 +59,8 @@ node tools/build-lwd.js examples/src/informe.json -o examples/informe.lwd
 
 # 3) Verificar la entrega
 npm install
-npm test                            # 184 tests
-npm run validate                    # 68 comprobaciones
+npm test                            # 183 tests
+npm run validate                    # 70 comprobaciones
 ```
 
 Ejemplos incluidos: `informe`, `catalogo`, `procedencia`, `gobernanza`, `red`
@@ -120,13 +120,13 @@ Toda limitación declarada está comprobada; nada queda como enunciado.
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | **184 tests, 0 fallos** (1 omitido en local; 3 en CI sin la caché del caso real) |
+| `npm test` | **183 tests, 0 fallos** (1 omitido en local; 3 en CI sin la caché del caso real) |
 | e2e en navegador (Chromium 159, Firefox 159 y WebKit 2.48) | **39/39 en los tres** |
 | `web-platform-tests` (`wpt/`) | **99 pruebas, 0 fallos** en los tres motores |
 | Diferenciación JS ↔ Python | **1096 operaciones, 0 diferencias** |
 | Suite propia de Python | 22 casos, OK |
 | Auditoría adversarial (`npm run audit`) | **189 casos, 0 fallos** |
-| Validación integral (`npm run validate`) | **68 comprobaciones, 0 fallos** |
+| Validación integral (`npm run validate`) | **70 comprobaciones, 0 fallos** |
 | Contratos de agente (`agent-check --strict`) | **10/10** documentos conformes |
 | Build de demos | byte-idéntico (dos pasadas) |
 | `npm pack --dry-run` | 121 ficheros · 9,8 MB desempaquetado · 5,77 MB tarball |

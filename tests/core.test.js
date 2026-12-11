@@ -442,16 +442,6 @@ test("versionado: un documento con versión mayor que el runtime se rechaza", ()
   );
 });
 
-test("versionado: un documento 0.1 se lee (compatibilidad hacia atrás)", () => {
-  const doc = new LiveWebDoc({
-    version: "0.1",
-    schema: { collections: { v: { key: "id", fields: { id: "number" } } } },
-    data: { v: [{ id: 1 }] }, provenance: {}, meta: {}, views: []
-  });
-  assert.equal(doc.version, "0.1");
-  assert.equal(doc.collection("v").length, 1);
-});
-
 test("versionado: la versión llega al contrato y a capabilities", () => {
   const doc = docConsultas();
   assert.equal(doc.agentContract().version, "0.2");

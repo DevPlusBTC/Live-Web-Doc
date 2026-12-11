@@ -1,5 +1,5 @@
 /*!
- * LiveWebDoc v0.1 — núcleo semántico (modelo documental reactivo + linaje + contrato de agente).
+ * LiveWebDoc v0.2 — núcleo semántico (modelo documental reactivo + linaje + contrato de agente).
  * Este archivo es un script autónomo (UMD): funciona en el navegador (window.LiveWebDocCore)
  * y en Node (module.exports), sin dependencias.
  *

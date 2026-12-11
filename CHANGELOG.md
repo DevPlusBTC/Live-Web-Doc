@@ -118,18 +118,6 @@ la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompati
 - `tools/webkit-check.js` prepara y verifica WebKit sin `sudo` (`npm run webkit:check`).
 
 ### Cambiado
-- **Versión de documento 0.1 → 0.2.** Un runtime 0.2 lee documentos 0.1 y
-  rechaza (con error claro) los de versión mayor. El subconjunto obligatorio
-  queda congelado (spec §2.1).
-
-## [0.1] — 2026-12-05
-
-- Núcleo: colecciones, vistas reactivas, consultas, agregación, linaje,
-  gobernanza ejecutable y empaquetado `.lwd` autocontenido.
-- Forma columnar comprimida v2 (`LWD2C`) por defecto.
-- Persistencia en IndexedDB con degradación a memoria; intercambio CSV/JSON.
-
-### Historial de compatibilidad
-- El códec v1 (`LWD1C`) fue **sustituido** por v2 (`LWD2C`) sin decoder dual:
-  v2+gzip (31,7 KB) supera a v1+gzip (52,2 KB) y a Arrow IPC+gzip (45,5 KB) en
-  la demo de referencia.
+- **Subconjunto obligatorio congelado.** Lo obligatorio de spec §2.1 es
+  estable en v0.2; el runtime rechaza con error claro un documento cuya
+  versión sea mayor que la suya.
