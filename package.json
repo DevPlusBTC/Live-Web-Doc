@@ -43,6 +43,7 @@
     "playwright": "^1.65.2"
   },
   "files": [
+    "assets",
     "src",
     "tools",
     "examples",

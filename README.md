@@ -1,4 +1,24 @@
-# LiveWebDoc (LWD)
+<p align="center">
+  <img src="assets/livewebdoc-wordmark.svg" alt="LiveWebDoc — Documentos vivos. Datos en red." width="540">
+</p>
+
+<p align="center">
+  <a href="https://github.com/DevPlusBTC/Live-Web-Doc/actions"><img src="https://github.com/DevPlusBTC/Live-Web-Doc/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="spec-v0.md"><img src="https://img.shields.io/badge/versi%C3%B3n-0.2.0-2563EB" alt="versión 0.2.0"></a>
+  <a href="spec-v0.md"><img src="https://img.shields.io/badge/spec-v0.2-0B1220" alt="spec v0.2"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT%20%2F%20CC--BY-34A853" alt="Licencia MIT / CC-BY"></a>
+  <a href="https://github.com/DevPlusBTC/Live-Web-Doc/actions"><img src="https://img.shields.io/badge/tests-185%20passing-0F9D58" alt="185 tests"></a>
+</p>
+
+<p align="center">
+  <a href="examples/informe.html">
+    <img src="assets/demo-informe.gif" alt="Demo: pulsa «Simular venta» y los KPIs y las tablas se actualizan sin recargar" width="720">
+  </a>
+</p>
+
+<p align="center">
+  <img src="assets/livewebdoc-architecture.svg" alt="Anatomía de un documento LiveWebDoc: bloques, runtime inline y módulos opcionales" width="100%">
+</p>
 
 > **Documentos vivos. Datos en red.**
 >
@@ -10,6 +30,16 @@
 
 Estado: **v0.2 congelada** · P0 de producción cerrado · dos implementaciones
 independientes verificadas · CI en verde en Chromium, Firefox y WebKit.
+
+## Contenido
+
+- [Resumen ejecutivo](#resumen-ejecutivo)
+- [Qué se entrega en v0.2](#qu-se-entrega-en-v02)
+- [Inicio rápido](#inicio-rpido)
+- [Cómo funciona](#cmo-funciona) · [Evidencia y verificación](#evidencia-y-verificacin)
+- [Limitaciones verificadas](#limitaciones-verificadas) · [Seguridad](#seguridad)
+- [Caso de uso real](#caso-de-uso-real) · [Estándar y hoja de ruta](#estndar-y-hoja-de-ruta)
+- [Documentación](#documentacin) · [Estructura](#estructura) · [Licencias y contribuir](#licencias-y-contribuir)
 
 ---
 
@@ -71,6 +101,14 @@ y `sismos` (caso real, 118.004 filas).
 > reconocen y la abren como texto. Usa la copia `.html` que genera el
 > empaquetador (o renombra a `.html`). Servido por HTTP con
 > `Content-Type: text/html` el `.lwd` se renderiza igual.
+
+## Demos
+
+| | |
+|---|---|
+| <img src="assets/informe-hero.png" alt="Informe reactivo" width="440"><br>**Informe reactivo** | <img src="assets/sismos-hero.png" alt="Caso real: sismicidad de Chile" width="440"><br>**Caso real** (118.004 filas) |
+| <img src="assets/gobernanza.png" alt="Gobernanza ejecutable" width="440"><br>**Gobernanza ejecutable** | <img src="assets/red.png" alt="Red: CRDT y streaming" width="440"><br>**Red** (CRDT · streaming) |
+| <img src="assets/agente.png" alt="Contrato de agente e indexación" width="440"><br>**Agentes e IA** · [consultas](examples/consultas.html) · [escala](examples/escala.html) | |
 
 ## Cómo funciona
 
