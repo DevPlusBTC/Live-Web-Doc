@@ -59,8 +59,8 @@ node tools/build-lwd.js examples/src/informe.json -o examples/informe.lwd
 
 # 3) Verificar la entrega
 npm install
-npm test                            # 183 tests
-npm run validate                    # 70 comprobaciones
+npm test                            # 185 tests
+npm run validate                    # 72 comprobaciones
 ```
 
 Ejemplos incluidos: `informe`, `catalogo`, `procedencia`, `gobernanza`, `red`
@@ -120,13 +120,13 @@ Toda limitación declarada está comprobada; nada queda como enunciado.
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | **183 tests, 0 fallos** (1 omitido en local; 3 en CI sin la caché del caso real) |
+| `npm test` | **185 tests, 0 fallos** (1 omitido en local; 3 en CI sin la caché del caso real) |
 | e2e en navegador (Chromium 159, Firefox 159 y WebKit 2.48) | **39/39 en los tres** |
 | `web-platform-tests` (`wpt/`) | **99 pruebas, 0 fallos** en los tres motores |
 | Diferenciación JS ↔ Python | **1096 operaciones, 0 diferencias** |
 | Suite propia de Python | 22 casos, OK |
 | Auditoría adversarial (`npm run audit`) | **189 casos, 0 fallos** |
-| Validación integral (`npm run validate`) | **70 comprobaciones, 0 fallos** |
+| Validación integral (`npm run validate`) | **72 comprobaciones, 0 fallos** |
 | Contratos de agente (`agent-check --strict`) | **10/10** documentos conformes |
 | Build de demos | byte-idéntico (dos pasadas) |
 | `npm pack --dry-run` | 121 ficheros · 9,8 MB desempaquetado · 5,77 MB tarball |
@@ -184,6 +184,7 @@ idempotente y validación) y un job de e2e en matriz de tres navegadores.
 - **Accesibilidad (WCAG AA):** contraste del texto atenuado ≥ 4,5:1 en modo
   claro y oscuro; `lang`, `<title>`, `viewport` y `color-scheme` en todo
   documento.
+- **Versiones con soporte y cómo reportar una vulnerabilidad:** [`SECURITY.md`](SECURITY.md).
 
 ## Caso de uso real
 
@@ -240,4 +241,5 @@ livewebdoc/
 - **Código:** MIT (`LICENSE`). **Documentos:** CC-BY 4.0.
   Detalle en [`docs/licencias.md`](docs/licencias.md).
 - Las decisiones de diseño y la semántica están en `spec-v0.md`. Abre un issue
-  o una discusión antes de cambios grandes en el núcleo.
+  o una discusión antes de cambios grandes en el núcleo; el proceso y las
+  reglas del código están en [`CONTRIBUTING.md`](CONTRIBUTING.md).

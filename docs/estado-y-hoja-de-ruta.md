@@ -22,13 +22,13 @@ Estado al cierre del P0 de producción y del caso de uso real.
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | **183 tests, 0 fallos** (3 omitidos en CI sin caché) |
+| `npm test` | **185 tests, 0 fallos** (3 omitidos en CI sin caché) |
 | e2e Chromium 159 / Firefox 159 / WebKit 2.48 | **39/39 en los tres** |
 | `web-platform-tests` (`wpt/`) | **99 pruebas, 0 fallos** en los tres motores |
 | Diferenciación JS ↔ Python | **1096 operaciones, 0 diferencias** |
 | Suite Python | 22 casos, OK |
 | Auditoría adversarial | **189 casos, 0 fallos** |
-| Validación integral | **70 comprobaciones, 0 fallos** |
+| Validación integral | **72 comprobaciones, 0 fallos** |
 | Contratos de agente | **10/10** documentos conformes |
 | Build de demos | byte-idéntico (dos pasadas) |
 | `npm pack --dry-run` | 121 ficheros · 9,8 MB desempaquetado · 5,77 MB tarball |

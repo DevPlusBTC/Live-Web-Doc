@@ -206,11 +206,11 @@ en primitivas que ya existen en la plataforma web.
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | 183 tests, 0 fallos |
+| `npm test` | 185 tests, 0 fallos |
 | e2e por motor | 39/39 en Chromium 159, Firefox 159 y WebKit 2.48 |
 | `tools/agent-check.js --strict` | 10/10 documentos conformes |
 | Auditoría adversarial | 189 casos, 0 fallos |
-| Validación integral | 70 comprobaciones, 0 fallos |
+| Validación integral | 72 comprobaciones, 0 fallos |
 | Escala (1M filas) | 3,1 s en Chromium, documento de 20 KB |
 | Segunda implementación (Python) | 1096 operaciones diferenciadas, 0 diferencias |
 | `wpt/` | 99 pruebas, 0 fallos en los tres motores |

@@ -62,6 +62,7 @@ const requeridos = [
   "tools/build-lwd.js", "tools/agent-check.js", "tools/build-sitemap.js", "tools/gen-agente.js",
   "tools/gen-consultas.js", "tools/firefox-check.js", "tools/serve.js",
   "tools/audit.js", "tools/audit-runtime.js", "tools/audit-codec.js", "tools/audit-net.js", "tools/validate.js",
+  "tools/size-budget.js", "tools/serve.js", "SECURITY.md", "CONTRIBUTING.md",
   "docs/agent-contract.md", "docs/agent-skill.md",
   "docs/proposal.md", "docs/wicg-charter.md",
   "CHANGELOG.md", "tests/security.test.js",
@@ -309,6 +310,14 @@ ok("la spec no asigna el agente a dos niveles de una vez",
 ok("el CHANGELOG no tiene sección 0.1", !/## \[0\.1\]/.test(leer("CHANGELOG.md")));
 ok("ningún documento publica la versión 0.1",
   !/content="0\.1"/.test(leer("README.md") + spec + leer("docs/agent-contract.md") + leer("docs/formato-lwd.md")));
+
+/* ---------------- 13. presupuesto de tamaño ---------------- */
+
+console.log("\n— presupuesto de tamaño —");
+r = ejecutar("node tools/size-budget.js");
+ok("el runtime inline cabe en el presupuesto", r.code === 0,
+  r.out.trim().split("\n").slice(-1)[0]);
+ok("la CI ejecuta el presupuesto de tamaño", /size-budget/.test(ci));
 
 /* ---------------- resumen ---------------- */
 

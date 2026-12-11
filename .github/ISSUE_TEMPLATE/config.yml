@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Discutir una decisión de diseño
+    url: https://github.com/DevPlusBTC/Live-Web-Doc/discussions
+    about: Las decisiones de semántica se debaten antes de implementarlas.
+  - name: Reportar una vulnerabilidad
+    url: https://github.com/DevPlusBTC/Live-Web-Doc/security/advisories/new
+    about: No abras un issue público para fallos de seguridad.

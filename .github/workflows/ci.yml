@@ -72,6 +72,9 @@ jobs:
           npm run build:examples
           cmp /tmp/informe.lwd examples/informe.lwd
 
+      - name: Presupuesto de tamaño del runtime
+        run: node tools/size-budget.js
+
       - name: Validación integral (con el preview)
         run: |
           node tools/serve.js examples 8080 &

@@ -13,6 +13,7 @@ const https = require("https");
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
+const crypto = require("crypto");
 
 const root = path.resolve(process.argv[2] || path.join(__dirname, "..", "examples"));
 const port = Number(process.argv[3] || process.env.PORT || 8080);
@@ -63,6 +64,18 @@ function acceptEncoding(req) {
   if (/\bbr\b/.test(ae) && typeof zlib.brotliCompressSync === "function") return "br";
   if (/\bgzip\b/.test(ae)) return "gzip";
   return null;
+}
+
+/** ETag fuerte por contenido; el sufijo distingue la representación comprimida. */
+function etagDe(buf, sufijo) {
+  const h = crypto.createHash("sha1").update(buf).digest("hex").slice(0, 24);
+  return "\"" + h + (sufijo ? "-" + sufijo : "") + "\"";
+}
+
+/** ¿El `If-None-Match` del cliente ya es el ETag que vamos a enviar? */
+function coincideEtag(header, etag) {
+  if (!header) return false;
+  return String(header).split(",").map((s) => s.trim().replace(/^W\//, "")).indexOf(etag) !== -1;
 }
 
 /** Comprime sólo si el resultado es más pequeño (ahorra en los ya comprimidos). */
@@ -149,17 +162,27 @@ const server = http.createServer((req, res) => {
       return res.end("404 — no encontrado");
     }
     const ext = path.extname(file).toLowerCase();
-    const base = Object.assign({
-      "Content-Type": MIME[ext] || "application/octet-stream",
-      "Cache-Control": "no-store"
-    }, cabecerasSeguridad());
+    const mtime = fs.statSync(file).mtime.toUTCString();
     // Compresión de transporte: un .lwd de 64,6 KB baja a ~20,5 KB (gzip) y ~18,0 KB (brotli).
     const codigo = acceptEncoding(req);
     const comprimido = codigo ? comprimirSiConviene(data, codigo) : null;
+    const etag = etagDe(comprimido || data, comprimido ? codigo : null);
+    // `no-cache` + ETag/Last-Modified: el navegador puede guardar y revalidar
+    // (304) en vez de volver a bajar el documento.
+    const base = Object.assign({
+      "Content-Type": MIME[ext] || "application/octet-stream",
+      "Cache-Control": "no-cache, must-revalidate",
+      "Last-Modified": mtime,
+      "ETag": etag,
+      "Vary": "Accept-Encoding"
+    }, cabecerasSeguridad());
+    if (coincideEtag(req.headers["if-none-match"], etag)) {
+      res.writeHead(304, base);
+      return res.end();
+    }
     if (comprimido) {
       res.writeHead(200, Object.assign({}, base, {
         "Content-Encoding": codigo,
-        "Vary": "Accept-Encoding",
         "Content-Length": comprimido.length
       }));
       return res.end(comprimido);
