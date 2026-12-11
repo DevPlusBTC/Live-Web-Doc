@@ -57,13 +57,17 @@ La auditoría adversarial se ejecuta con `npm run audit` (189 casos, 0 fallos).
 - **Presupuesto de tamaño** en CI (que la CI falle si el runtime crece).
 - **a11y** ampliada (hoy contraste y metadatos).
 
-## 4. Decisión importante ya tomada
+## 4. Decisiones importantes ya tomadas
 
 **No requiere API nueva del navegador.** El formato compone primitivas
 existentes (custom elements, IndexedDB, `BroadcastChannel`,
 `CompressionStream`, `crypto.subtle`, `fetch`) en un formato de documento
 verificable. Eso es lo que le da opciones de estandarización sin depender de
 una implementación nativa.
+
+**Versionado genérico.** Se mantiene la regla de spec §2.2: un runtime lee
+documentos de versión ≤ la suya y rechaza los mayores. **La única versión
+pública es 0.2** (no hay migración desde ninguna versión anterior).
 
 ## 5. Riesgos
 
