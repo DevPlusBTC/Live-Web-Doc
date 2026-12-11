@@ -38,8 +38,8 @@ node tools/run-wpt.js --test=codec # un solo archivo
 El runner sirve la raíz del repositorio sobre HTTP (los módulos, `fetch` y
 `crypto.subtle` lo exigen), carga `wpt/local-harness/testharness.js` en cada
 contexto, importa el `*.window.js` pedido y recoge `__WPT_RESULTS__`.
-Antepone las rutas de bibliotecas propias del sandbox cuando Firefox o WebKit
-las necesitan.
+Antepone las rutas de bibliotecas locales cuando Firefox o WebKit las
+necesitan.
 
 Resultado verificado (2026-12-08): **99 pruebas, 0 fallos** en Chromium 159,
 Firefox 159 y WebKit 2.48.

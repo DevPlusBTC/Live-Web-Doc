@@ -74,7 +74,7 @@ node tools/serve.js node_modules/livewebdoc/examples 8080
 - **La procedencia es autodeclarada**: describe el origen, no es garantía
   criptográfica. La huella del contrato (`document.lwd.contractFingerprint()`)
   detecta manipulaciones *después* de recibirlo.
-- Modelo de amenaza completo: [`threat-model.md`](threat-model.md).
+- La spec resume el modelo de amenaza en §17 ([`../spec-v0.md`](../spec-v0.md)).
 
 ## 4. Rendimiento (medido, no prometido de más)
 
@@ -94,10 +94,9 @@ El cuello de una apertura grande es la **descarga**, no el motor: la
 decodificación columnar tarda ~0,1 s para 118.004 filas y el parseo del HTML
 < 0,5 s.
 
-> **Diagnóstico antes de culpar al formato:** comprueba `free -m`. En el
-> sandbox de desarrollo, `/tmp` es RAM y unos cuantos procesos pueden agotarla;
-> con la RAM agotada la apertura de un `.lwd` grande supera los 60 s y parece
-> un fallo del formato cuando es del entorno. Detalle en
+> **Diagnóstico antes de culpar al formato:** en un equipo con poca RAM libre
+> la apertura de un `.lwd` grande se degrada y parece un fallo del formato
+> cuando es del entorno. Detalle en
 > [`caso-sismos.md`](caso-sismos.md#6-coste-de-apertura-medido-con-matiz-de-entorno).
 
 ## 5. Checklist de publicación

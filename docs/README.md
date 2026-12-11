@@ -1,8 +1,7 @@
 # Documentación de LiveWebDoc
 
 Índice de la documentación **para personas que usan, publican o implementan**
-LiveWebDoc. Lo interno (auditoría, notas de implementación) está separado al
-final.
+LiveWebDoc. Todo lo que hay en este directorio forma parte de la entrega.
 
 ## Por dónde empezar
 
@@ -38,13 +37,9 @@ final.
 **Que escriben agentes que lo consumen**:
 [`agent-contract.md`](agent-contract.md), [`agent-skill.md`](agent-skill.md).
 
-## Documentación interna (no forma parte de la entrega)
+## Notas
 
-Estos documentos describen el proceso y no están pensados para un lector
-externo; se mantienen en el repositorio por trazabilidad:
-
-- [`audit.md`](audit.md) — informe de la auditoría adversarial y recetas de
-  arranque de Firefox/WebKit en el sandbox.
-- [`threat-model.md`](threat-model.md) — modelo de amenaza.
-
-El resto de documentos de este directorio son parte de la entrega.
+- La **especificación formal** es [`../spec-v0.md`](../spec-v0.md); el
+  argumento de estandarización está en [`proposal.md`](proposal.md).
+- Las **mediciones y la evidencia** de cada limitación declaran el test o la
+  herramienta que la comprueba; no hay afirmaciones sin verificación.

@@ -85,7 +85,7 @@ async function main() {
   check("dependencias extraídas", fs.existsSync(path.join(DEPS_LIB, "libgstreamer-1.0.so.0")),
     `falta ${DEPS_LIB}/libgstreamer-1.0.so.0`);
   check("libyuv.so.0", fs.existsSync(path.join(DEPS_LIB64, "libyuv.so.0")),
-    "compilar libyuv (ver docs/audit.md)");
+    "compilar libyuv (no empaquetado en Debian trixie)");
   check("MiniBrowser presente", fs.existsSync(path.join(WK, "minibrowser-wpe/bin/MiniBrowser")),
     "npx playwright install webkit");
 

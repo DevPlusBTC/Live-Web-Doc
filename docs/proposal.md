@@ -196,11 +196,11 @@ reduce el riesgo y el coste de la propuesta.
 | e2e por motor | **39/39 en Chromium 159, Firefox 159 y WebKit 2.48 (Safari 27.2)** |
 | `agent-check --strict` | 10/10 documentos conformes |
 | Auditoría adversarial | 189 casos, 0 fallos |
-| Validación integral | 67 comprobaciones, 0 fallos |
+| Validación integral | 68 comprobaciones, 0 fallos |
 | Escala (1M filas) | 3,1 s en Chromium, 20 KB de documento |
 | Segunda implementación (Python) | **1096 operaciones diferenciadas, 0 diferencias** |
 | web-platform-tests (`wpt/`) | **99 pruebas, 0 fallos** en Chromium 159, Firefox 159 y WebKit 2.48 |
-| Modelo de amenaza | `docs/threat-model.md` (12 amenazas, A1–A12) |
+| Modelo de amenaza | `spec-v0.md` §17 (resumen y medidas) |
 
 La implementación es JS puro, sin dependencias en tiempo de ejecución y con
 runtime inline minificado de ~55 KB.

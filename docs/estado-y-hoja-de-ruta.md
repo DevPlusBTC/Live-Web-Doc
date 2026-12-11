@@ -28,20 +28,19 @@ Estado al cierre del P0 de producción y del caso de uso real.
 | Diferenciación JS ↔ Python | **1096 operaciones, 0 diferencias** |
 | Suite Python | 22 casos, OK |
 | Auditoría adversarial | **189 casos, 0 fallos** |
-| Validación integral | **67 comprobaciones, 0 fallos** |
+| Validación integral | **68 comprobaciones, 0 fallos** |
 | Contratos de agente | **10/10** documentos conformes |
 | Build de demos | byte-idéntico (dos pasadas) |
 | `npm pack --dry-run` | 121 ficheros · 9,8 MB desempaquetado · 5,77 MB tarball |
 
-Los detalles de la auditoría están en [`audit.md`](audit.md).
+La auditoría adversarial se ejecuta con `npm run audit` (189 casos, 0 fallos).
 
 ## 3. Pendiente (honestamente)
 
 **Externo (requiere a terceros):**
 
-- Revisión de seguridad por un tercero. El modelo de amenaza está escrito
-  ([`threat-model.md`](threat-model.md)), pero una revisión ajena es
-  irreemplazable.
+- Revisión de seguridad por un tercero. La spec §17 resume el modelo de
+  amenaza, pero una revisión ajena es irremplazable.
 
 **Pendiente de producto/adopción:**
 

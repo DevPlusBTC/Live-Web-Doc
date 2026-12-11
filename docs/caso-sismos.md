@@ -93,11 +93,11 @@ Directriz de proyecto: **ninguna limitación se declara sin verificación**.
 | L3 | La colección viva es **efímera**: `maxRows: 200` y `crdt`; los datos de ayer desaparecen al actualizar | `policyFor("vivos")` → `crdt: true, maxRows: 200` (test) |
 | L4 | El catálogo completo viaja **embebido** (3,3 MB): no es streaming del catálogo, es «un solo archivo autocontenido» | `examples/sismos.lwd` = 3.364,4 KB; `dataFormat: "columnar"` (test) |
 | L5 | El columnar **no siempre gana** al JSON (subconjuntos pequeños) | test «medición honesta de peso» |
-| L6 | El documento **no es a prueba de manipulación**: es HTML+texto; `readOnly` se aplica en el runtime, no criptográficamente | `docs/threat-model.md`; la única garantía es la huella del contrato (`contractFingerprint`) |
-| L7 | `file://` **no aplica la CSP** del servidor | `docs/threat-model.md`; el documento se sirve con CSP estricta vía `tools/serve.js` |
+| L6 | El documento **no es a prueba de manipulación**: es HTML+texto; `readOnly` se aplica en el runtime, no criptográficamente | spec §17; la única garantía es la huella del contrato (`contractFingerprint`) |
+| L7 | `file://` **no aplica la CSP** del servidor | spec §17; el documento se sirve con CSP estricta vía `tools/serve.js` |
 | L8 | La fuente viva depende de un **proxy relativo** (`/proxy/csn`) porque `sismologia.cl` no envía CORS | `tools/serve.js` (`PROXY`), e2e con proxy 200 y 0 errores JS |
 | L9 | Dos **zonas horarias** distintas conviven en el mismo documento | `catalogo.timezone = "UTC"`, `vivos.timezone = "local (Chile)"` (test) |
-| L10 | Apertura de 118.004 filas: **~10 s** en Firefox con RAM suficiente; con la RAM del sandbox agotada, >60 s | Medido; el e2e de apertura local reintenta (véase §6) |
+| L10 | Apertura de 118.004 filas: **~10 s** en Firefox con RAM suficiente; con poca RAM libre, >60 s | Medido; el e2e de apertura local reintenta (véase §6) |
 
 ## 6. Coste de apertura (medido, con matiz de entorno)
 
@@ -117,16 +117,14 @@ Medición de las fases del runtime en Firefox, sobre `fetch` del documento:
 El **parseo del HTML no es el cuello**: el bloque `<lwd-data>` aislado parsea en
 306–492 ms. Tampoco el códec (~0,6 s). El coste dominante es la **descarga**.
 
-> **Matiz de entorno (importante).** En este sandbox `/tmp` es tmpfs (RAM) y
-> las dependencias de los navegadores llegaron a ocupar cientos de MB; con
-> 56–300 MB libres, Firefox «colgaba» la apertura a 90 s y Chromium con un
-> documento de 131 KB. Al mover las dependencias a disco y liberar RAM,
-> `file://…/sismos.html` pasa a **~10 s**. Es un fallo del **entorno**, no del
-> formato: por eso el e2e de apertura local (`tests/browser.test.js`) reintenta
-> antes de dar el caso por fallido, y por eso conviene no diagnosticar el
-> formato sin antes mirar `free -m`.
+> **Matiz de entorno (importante).** Con muy poca RAM libre, Firefox puede
+> tardar hasta 90 s en abrir el caso real y Chromium puede degradarse con
+> documentos mucho menores. Es un fallo del **entorno**, no del formato: por eso
+> el e2e de apertura local (`tests/browser.test.js`) reintenta antes de dar el
+> caso por fallido, y por eso conviene no diagnosticar el formato sin antes
+> mirar la memoria disponible.
 
-Tiempos de referencia en este host (RAM suficiente):
+Tiempos de referencia en el host de verificación (RAM suficiente):
 
 | Vía | Chromium | Firefox |
 |---|---|---|

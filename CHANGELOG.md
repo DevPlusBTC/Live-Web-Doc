@@ -4,6 +4,25 @@ Formato inspirado en [Keep a Changelog](https://keepachangelog.com/). Versionado
 semántico: la **versión de documento** (`meta.version`) evoluciona con la spec;
 la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompatible.
 
+## [No publicado]
+
+### Cambiado
+- **README reescrito como documento ejecutivo**: resumen ejecutivo, qué se
+  entrega en v0.2, inicio rápido, evidencia en una sola tabla y limitaciones
+  verificadas. Se eliminaron las secciones duplicadas (había dos «Seguridad»),
+  la tabla de pesos histórica por oleada y las notas de entorno interno.
+- **Documentación interna fuera de la entrega**: `docs/audit.md` (informe de
+  auditoría y recetas de entorno) y `docs/threat-model.md` (modelo de amenaza)
+  dejan de publicarse; la spec §17 conserva el resumen de seguridad. Referencias
+  actualizadas en `README.md`, `spec-v0.md`, `docs/` y `tools/validate.js`.
+
+### Corregido
+- La spec declaraba los pesos de compresión obsoletos (58,3 KB → 18,0/15,9 KB);
+  los reales son 64,6 KB → **20,5 KB (gzip)** y **18,0 KB (brotli)**.
+- La spec decía que en CI se omitían dos tests; son **tres** (recuenta del CSV,
+  determinismo de la fecha de recuperación y un caso de `BroadcastChannel`).
+- El README decía «9 contratos»; `agent-check --strict` conforma **10/10**.
+
 ## [0.2] — 2026-12-07
 
 ### Añadido
@@ -96,8 +115,7 @@ la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompati
 
 ### Compatibilidad
 - **e2e completo 39/39 en Chromium, Firefox 159 y WebKit 2.48 (Safari 27.2).**
-- `tools/webkit-check.js` prepara y verifica WebKit sin `sudo` (`npm run webkit:check`);
-  receta documentada en `docs/audit.md`.
+- `tools/webkit-check.js` prepara y verifica WebKit sin `sudo` (`npm run webkit:check`).
 
 ### Cambiado
 - **Versión de documento 0.1 → 0.2.** Un runtime 0.2 lee documentos 0.1 y

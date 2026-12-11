@@ -62,8 +62,8 @@ const requeridos = [
   "tools/build-lwd.js", "tools/agent-check.js", "tools/build-sitemap.js", "tools/gen-agente.js",
   "tools/gen-consultas.js", "tools/firefox-check.js", "tools/serve.js",
   "tools/audit.js", "tools/audit-runtime.js", "tools/audit-codec.js", "tools/audit-net.js", "tools/validate.js",
-  "docs/agent-contract.md", "docs/agent-skill.md", "docs/audit.md",
-  "docs/proposal.md", "docs/wicg-charter.md", "docs/threat-model.md",
+  "docs/agent-contract.md", "docs/agent-skill.md",
+  "docs/proposal.md", "docs/wicg-charter.md",
   "CHANGELOG.md", "tests/security.test.js",
   "examples/index.html", "examples/sitemap.xml", "examples/robots.txt",
   "examples/informe.lwd", "examples/catalogo.lwd", "examples/procedencia.lwd", "examples/gobernanza.lwd",
@@ -106,7 +106,8 @@ ok("la API del runtime existe", apiFaltan.length === 0, "faltan: " + apiFaltan.j
 ok("la spec declara la versión 0.2", /Especificación LiveWebDoc v0\.2/.test(spec));
 ok("la spec congela el subconjunto obligatorio", /Subconjunto obligatorio/.test(spec));
 ok("el CHANGELOG documenta la 0.2", /## \[0\.2\]/.test(leer("CHANGELOG.md")));
-ok("el modelo de amenaza está enlazado desde la spec", /threat-model\.md/.test(spec));
+ok("la spec tiene una sección de seguridad y privacidad", /^## 17\. Seguridad y privacidad/m.test(spec));
+ok("la spec no referencia documentación interna", !/audit\.md|threat-model\.md/.test(spec));
 
 // P0: los .lwd generados declaran la versión 0.2
 const metaV = (() => {
@@ -119,7 +120,7 @@ ok("los .lwd declaran la versión 0.2", metaV === "0.2", "meta=" + metaV);
 /* ---------------- 4. enlaces y referencias ---------------- */
 
 console.log("\n— enlaces y referencias —");
-const docs = ["README.md", "spec-v0.md", "vision.md", "docs/agent-contract.md", "docs/agent-skill.md", "docs/audit.md"];
+const docs = ["README.md", "spec-v0.md", "vision.md", "docs/agent-contract.md", "docs/agent-skill.md"];
 const rotos2 = [];
 docs.forEach((d) => {
   const txt = leer(d);
@@ -135,7 +136,7 @@ ok("enlaces internos de los docs resuelven", rotos2.length === 0, rotos2.join(",
 
 // Los scripts y ficheros que el README menciona con backticks existen.
 const menciones = ["tools/audit.js", "tools/agent-check.js", "tools/build-sitemap.js", "tools/firefox-check.js",
-  "docs/agent-skill.md", "docs/audit.md", "examples/consultas.lwd", "tests/browser.test.js", "tests/a11y.test.js"];
+  "docs/agent-skill.md", "examples/consultas.lwd", "tests/browser.test.js", "tests/a11y.test.js"];
 const noExisten = menciones.filter((p) => !existe(p));
 ok("ficheros mencionados en el README existen", noExisten.length === 0, noExisten.join(", "));
 
@@ -178,11 +179,10 @@ ok("preview responde 200 en consultas.lwd", http === "200", "código=" + http);
 /* ---------------- 7. compatibilidad declarada ---------------- */
 
 console.log("\n— compatibilidad declarada —");
-// Toda limitación declarada debe tener evidencia de verificación: la receta de
-// arranque de cada motor en el sandbox y el script que la ejecuta.
-const receta = leer("docs/audit.md");
-ok("la receta de Firefox está documentada", /Receta para Firefox/.test(receta));
-ok("la receta de WebKit está documentada", /Receta para WebKit\/Safari/.test(receta));
+// Toda limitación declarada debe tener evidencia de verificación: la spec
+// declara los motores probados y los scripts de comprobación existen.
+ok("la spec declara la sección de compatibilidad verificada", /^## 16\.1 Escala, compatibilidad y accesibilidad verificadas/m.test(spec));
+ok("tools/firefox-check.js existe", fs.existsSync(path.join(RAIZ, "tools", "firefox-check.js")));
 ok("tools/webkit-check.js existe y prepara el entorno",
   fs.existsSync(path.join(RAIZ, "tools", "webkit-check.js")));
 ok("package.json expone webkit:check",
