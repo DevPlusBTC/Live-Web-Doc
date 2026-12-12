@@ -76,6 +76,7 @@ conformidad estilo `web-platform-tests` y un caso de uso real con 118.004 filas.
 | **Red** | CRDT local-first, `stream` con suscripción, `sync` entre pestañas y transporte entre máquinas (bus, HTTP, carpeta) |
 | **Agentes** | `<lwd-agent>`, JSON-LD de schema.org, sitemap/robots y skill de referencia |
 | **Persistencia** | IndexedDB local (degrada a memoria) e intercambio CSV/JSON |
+| **Accesibilidad** | render accesible por defecto (spec §5.1): `caption` y `scope` en tablas, regiones vivas, foco visible, enlace de salto y `prefers-reduced-motion` |
 | **Herramientas** | empaquetador, validador, verificador de contratos, servidor estático y CLI de Python |
 
 ## Inicio rápido

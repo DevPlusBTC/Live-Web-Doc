@@ -104,6 +104,13 @@ document.lwd.viewProvenance("mayores_por_zona");
 
 Una vista circular lanza `Vista circular` (antes agotaba la pila).
 
+El render es accesible por defecto (spec §5.1): las tablas llevan `<caption>` y
+`<th scope="col">`, el KPI es una región viva (`aria-live="polite"`), el bloque
+`json` es enfocable y el contenedor de destino se anuncia como región con
+`label`/`description`/`name`. Lo que cambia de forma reactiva debe ser una
+región viva declarada por el autor (`role="status"`, `role="alert"`,
+`role="log"`).
+
 ## 6. Contrato, procedencia y huella
 
 | Método | Devuelve |
