@@ -429,7 +429,7 @@ Demo de 5000 filas × 7 columnas (`examples/src/escala.json`), Node 20:
 
 Ahorro frente a JSON+gzip: **49,6 %**; frente a JSON crudo: **94,3 %**. Decodificación completa (base64 + gunzip + decodificar): **6 ms**. El documento `.lwd` completo de la demo pasa de `936,5 KB` (JSON legible) a `119,0 KB` (**87,3 %** de ahorro).
 
-> **Coste asumido:** el runtime va inline en el `.lwd` (autocontenido) y v2 lo ha engordado en ~7,7 KB. En documentos con muchos datos la ganancia es muy superior; en documentos diminutos el formato de datos es irrelevante frente al runtime. El runtime inline se **minifica en build-time** con `terser` (≈57,4 KB por documento en las demos; sin `terser` el build sigue funcionando sin minificar y lo avisa). La siguiente palanca de peso es **compartir el runtime por origen** (un `.js` externo cacheable), que rompería la autocontención de un solo archivo y queda fuera del alcance de v0.2.
+> **Coste asumido:** el runtime va inline en el `.lwd` (autocontenido) y v2 lo ha engordado en ~7,7 KB. En documentos con muchos datos la ganancia es muy superior; en documentos diminutos el formato de datos es irrelevante frente al runtime. El runtime inline se **minifica en build-time** con `terser` (≈57,8 KB por documento en las demos; sin `terser` el build sigue funcionando sin minificar y lo avisa). La siguiente palanca de peso es **compartir el runtime por origen** (un `.js` externo cacheable), que rompería la autocontención de un solo archivo y queda fuera del alcance de v0.2.
 
 ## 12. Persistencia e intercambio
 
@@ -456,7 +456,7 @@ El identificador por defecto es `meta.name`. No se exige COOP/COEP ni Workers. L
 - **`toCSV(name)` / `fromCSV(name, text)` / `exportCSV()`**: CSV con la cabecera del esquema y coerción de tipos. Es el formato de intercambio tabular.
 - **Binario columnar** (`format="columnar"`): formato interno de empaquetado.
 
-> **Decisión sobre Apache Arrow IPC:** no se implementa. Medido en la misma demo de 5000 filas, `columnar v2 + gzip` queda en **31,7 KB** frente a los **45,5 KB** de Arrow IPC+gzip, y el runtime propio pesa **122,0 KB** sin minificar (57,4 KB minificado) frente a los **8,3 MB** de `apache-arrow`. El formato IPC de Arrow se basa en FlatBuffers, lo que añadiría una superficie de parseo grande sin ganar en tamaño. El formato de intercambio externo es **CSV/JSON**; el binario columnar v2 es el formato de empaquetado interno.
+> **Decisión sobre Apache Arrow IPC:** no se implementa. Medido en la misma demo de 5000 filas, `columnar v2 + gzip` queda en **31,7 KB** frente a los **45,5 KB** de Arrow IPC+gzip, y el runtime propio pesa **122,0 KB** sin minificar (57,8 KB minificado) frente a los **8,3 MB** de `apache-arrow`. El formato IPC de Arrow se basa en FlatBuffers, lo que añadiría una superficie de parseo grande sin ganar en tamaño. El formato de intercambio externo es **CSV/JSON**; el binario columnar v2 es el formato de empaquetado interno.
 
 ## 13. Ejemplos
 
@@ -522,7 +522,7 @@ cliente; no hay broker, ni cuenta, ni sesión.
 - `export()` y `snapshot()` incluyen `crdt` y `nodeId`; el runtime reconstruye
   las estampas y adelanta el reloj al cargar.
 
-El runtime inline crece con la red y el transporte: **57,4 KB** minificados
+El runtime inline crece con la red y el transporte: **57,8 KB** minificados
 (`codec` 9,6 + `persist` 2,3 + `core` 24,6 + `stream` 2,4 + `transport` 4,6 + `lwd` 7,8). Es el
 precio de la autonomía: la alternativa es un servidor al que pagar y escalar.
 
@@ -577,8 +577,8 @@ navegador: compone primitivas existentes.
 - Sin IndexedDB, la persistencia degrada a memoria (no sobrevive a la recarga).
 - `crypto.subtle` solo existe en contexto seguro; si falta, la huella usa FNV-1a.
 - **Build:** el empaquetador minifica el runtime inline con `terser`, que es **dependencia de desarrollo** (`devDependencies`). Sin ella, el build sigue funcionando con el runtime sin minificar y lo avisa por consola. El `.lwd` generado no depende de nada.
-- **Peso del runtime:** el 89 % de un documento pequeño es runtime inline (57,4 KB minificados con la red y el transporte), que es la factura del autocontenido. Es la **firma de compromiso** de "un solo archivo": la alternativa (runtime externo cacheado) reduce el documento a ~5 KB pero pierde la apertura con doble clic.
-- **Transporte:** al servirse por HTTP, gzip deja un `.lwd` de 64,6 KB en 20,5 KB (−68 %) y brotli en 18,0 KB (−72 %). `tools/serve.js` los sirve comprimidos. No aplica a `file://`.
+- **Peso del runtime:** el 89 % de un documento pequeño es runtime inline (57,8 KB minificados con la red y el transporte), que es la factura del autocontenido. Es la **firma de compromiso** de "un solo archivo": la alternativa (runtime externo cacheado) reduce el documento a ~5 KB pero pierde la apertura con doble clic.
+- **Transporte:** al servirse por HTTP, gzip deja un `.lwd` de 66,1 KB en 21,1 KB (−68 %) y brotli en 18,5 KB (−72 %). `tools/serve.js` los sirve comprimidos. No aplica a `file://`.
 
 ## 16.1 Escala, compatibilidad y accesibilidad verificadas
 

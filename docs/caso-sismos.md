@@ -74,7 +74,7 @@ medir en cada corrida):
 | JSON crudo de `catalogo` | ~19,3 MB |
 | JSON + gzip | ~4.200 KB |
 | **columnar v2 + gzip (`LWD2C`)** | **~3.286 KB** (~6 % del JSON crudo) |
-| Documento `examples/sismos.lwd` | 3.364,4 KB (gzip 2.471,2 · brotli 2.457,0) |
+| Documento `examples/sismos.lwd` | 3.365,9 KB (gzip 2.471,6 · brotli 2.457,5) |
 
 **Limitación declarada y verificada:** en subconjuntos pequeños el columnar
 **no gana**. Con los 1.695 eventos de magnitud ≥ 5, columnar+gzip y JSON+gzip
@@ -91,7 +91,7 @@ Directriz de proyecto: **ninguna limitación se declara sin verificación**.
 | L1 | Las **réplicas** posteriores a un gran terremoto no están completas: la fuente es un **piso, no un censo** | Declarada en `provenance.catalogo.limitacion`; el test la exige (`/piso/`). Es una propiedad de la fuente, no del formato |
 | L2 | La colección viva **no trae coordenadas** (la portada del CSN no las publica); hay que seguir el enlace de cada informe | Declarada en `provenance.vivos.limitacion`; `vivos` tiene 6 campos, sin `lat`/`lon` |
 | L3 | La colección viva es **efímera**: `maxRows: 200` y `crdt`; los datos de ayer desaparecen al actualizar | `policyFor("vivos")` → `crdt: true, maxRows: 200` (test) |
-| L4 | El catálogo completo viaja **embebido** (3,3 MB): no es streaming del catálogo, es «un solo archivo autocontenido» | `examples/sismos.lwd` = 3.364,4 KB; `dataFormat: "columnar"` (test) |
+| L4 | El catálogo completo viaja **embebido** (3,3 MB): no es streaming del catálogo, es «un solo archivo autocontenido» | `examples/sismos.lwd` = 3.365,9 KB; `dataFormat: "columnar"` (test) |
 | L5 | El columnar **no siempre gana** al JSON (subconjuntos pequeños) | test «medición honesta de peso» |
 | L6 | El documento **no es a prueba de manipulación**: es HTML+texto; `readOnly` se aplica en el runtime, no criptográficamente | spec §17; la única garantía es la huella del contrato (`contractFingerprint`) |
 | L7 | `file://` **no aplica la CSP** del servidor | spec §17; el documento se sirve con CSP estricta vía `tools/serve.js` |

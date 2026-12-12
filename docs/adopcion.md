@@ -78,8 +78,8 @@ dónde estaba cada cosa».
 
 ## 6. Coste de entrada
 
-- Runtime inline: **57,4 KB** minificado (una vez por documento).
-- Un documento pequeño: 63–66 KB.
+- Runtime inline: **57,8 KB** minificado (una vez por documento).
+- Un documento pequeño: 64–68 KB.
 - Sin dependencias, sin build obligatorio (el build sólo empaqueta).
 - Aprender la API: `document.lwd.query/collection/view/insert` y el `where` con
   operadores. Referencia en [`api.md`](api.md).

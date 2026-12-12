@@ -80,8 +80,8 @@ node tools/serve.js node_modules/livewebdoc/examples 8080
 
 | Concepto | Peso / tiempo |
 |---|---|
-| Runtime inline minificado | **57,4 KB** (codec 13,3 · core 26,9 · runtime 7,9 · transporte 4,5 · stream 2,4 · persist 2,3) |
-| Documento pequeño típico | 63–66 KB |
+| Runtime inline minificado | **57,8 KB** (codec 13,4 · core 26,9 · runtime 8,4 · transporte 4,5 · stream 2,4 · persist 2,3) |
+| Documento pequeño típico | 64–68 KB |
 | Caso real (118.004 filas) | **3,36 MB** · gzip 2,47 MB · brotli 2,46 MB |
 | Apertura del caso real, Chromium (HTTP) | 12,2 s |
 | Apertura del caso real, Firefox (`file://`) | 10,8 s |

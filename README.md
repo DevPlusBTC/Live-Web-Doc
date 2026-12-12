@@ -147,10 +147,10 @@ Medido con 5.000 filas × 7 columnas (Node 20):
 ### Peso
 
 El runtime viaja inline (autocontenido) y el build lo minifica con `terser`
-(sólo dependencia de desarrollo): **57,4 KB** (codec 13,3 · core 26,9 ·
-runtime 7,9 · transporte 4,5 · stream 2,4 · persist 2,3). Un documento pequeño
-queda en 63–66 KB; el caso real (118.004 filas) en **3.364,4 KB** (gzip
-2.471,1 · brotli 2.457,0).
+(sólo dependencia de desarrollo): **57,8 KB** (codec 13,4 · core 26,9 ·
+runtime 8,4 · transporte 4,5 · stream 2,4 · persist 2,3). Un documento pequeño
+queda en 64–68 KB; el caso real (118.004 filas) en **3.365,9 KB** (gzip
+2.471,6 · brotli 2.457,5).
 
 ## Evidencia y verificación
 
