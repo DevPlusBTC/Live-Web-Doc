@@ -8,6 +8,27 @@ const path = require("node:path");
 const ej = path.join(__dirname, "..", "examples");
 const css = fs.readFileSync(path.join(ej, "informe.lwd"), "utf8").match(/<style>([\s\S]*?)<\/style>/)[1];
 
+// jsdom (opcional) para comprobar la semántica que emite el runtime.
+let JSDOM;
+try { JSDOM = require("jsdom").JSDOM; } catch (e) { JSDOM = null; }
+
+async function cargar(nombre) {
+  const os = require("node:os");
+  const { build } = require("../tools/build-lwd.js");
+  const entrada = path.join(ej, "src", nombre + ".json");
+  const salida = path.join(os.tmpdir(), "lwd-a11y-" + nombre + ".lwd");
+  await build(entrada, salida, true, { json: true });
+  const dom = await JSDOM.fromFile(salida, {
+    runScripts: "dangerously", resources: "usable", pretendToBeVisual: true
+  });
+  await new Promise((res) => {
+    if (dom.window.document.lwd) return res();
+    dom.window.document.addEventListener("lwd:ready", () => res(), { once: true });
+    setTimeout(res, 2000);
+  });
+  return dom.window.document;
+}
+
 function luminancia(rgb) {
   const c = rgb.map((v) => {
     const x = v / 255;
@@ -54,6 +75,90 @@ test("a11y: el documento declara lang, título, viewport y soporta modo oscuro",
     assert.match(html, /name="viewport"/, f + " sin viewport");
     assert.match(html, /color-scheme:\s*light dark/, f + " sin color-scheme");
   }
+});
+
+test("a11y: las demos tienen salto al contenido y landmark principal", () => {
+  for (const f of fs.readdirSync(ej).filter((x) => x.endsWith(".html"))) {
+    const html = fs.readFileSync(path.join(ej, f), "utf8");
+    assert.match(html, /class="lwd-skip" href="#contenido"/, f + " sin enlace de salto");
+    assert.match(html, /<main id="contenido" tabindex="-1">/, f + " sin <main> principal");
+    // El salto debe ir antes que el landmark al que apunta.
+    assert.ok(html.indexOf("lwd-skip") < html.indexOf("<main"), f + " salto mal situado");
+  }
+});
+
+test("a11y: las demos declaran foco visible y respetan reducir movimiento", () => {
+  for (const f of fs.readdirSync(ej).filter((x) => x.endsWith(".html"))) {
+    const html = fs.readFileSync(path.join(ej, f), "utf8");
+    assert.match(html, /:focus-visible\s*\{[^}]*outline/, f + " sin foco visible");
+    assert.match(html, /@media \(prefers-reduced-motion: reduce\)/, f + " sin prefers-reduced-motion");
+    // El índice de demos no renderiza vistas: no necesita la utilidad oculta.
+    if (f !== "index.html") assert.match(html, /\.lwd-visually-hidden\s*\{/, f + " sin utilidad visualmente oculta");
+  }
+});
+
+test("a11y: las regiones vivas de estado y error están marcadas", () => {
+  const casos = {
+    "informe.html": /id="hint" role="status"|role="status" id="hint"/,
+    "consultas.html": /role="status" id="resultado"/,
+    "agente.html": /role="status" id="respuesta"/,
+    "gobernanza.html": /role="alert" id="policy-warnings"/,
+    "persistido.html": /role="status" id="st"/,
+    "red.html": /role="status" id="estado"/,
+    "sismos.html": /role="status" id="vivos-estado"/
+  };
+  for (const [f, re] of Object.entries(casos)) {
+    const html = fs.readFileSync(path.join(ej, f), "utf8");
+    assert.ok(re.test(html), f + " sin región viva");
+  }
+});
+
+test("a11y: la tabla renderizada se nombra y usa ámbito de columna", { skip: !JSDOM }, async () => {
+  const d = await cargar("informe");
+  const tabla = d.querySelector("#tabla-region table");
+  assert.ok(tabla, "la vista por región no generó tabla");
+  assert.ok(tabla.querySelector("caption.lwd-visually-hidden"), "sin caption accesible");
+  assert.ok(tabla.querySelectorAll("th[scope='col']").length >= 2, "columnas sin scope");
+  assert.equal(d.querySelector("#tabla-region").getAttribute("role"), "region");
+  assert.equal(d.querySelector("#tabla-region").getAttribute("aria-label"), "Ingresos agregados por región");
+});
+
+test("a11y: el KPI se nombra como región y su valor es una región viva", { skip: !JSDOM }, async () => {
+  const d = await cargar("informe");
+  const caja = d.querySelector("#kpi-ingresos");
+  assert.equal(caja.getAttribute("role"), "region");
+  assert.equal(caja.getAttribute("aria-label"), "Ingresos totales");
+  const valor = caja.querySelector(".lwd-kpi-value");
+  assert.equal(valor.getAttribute("aria-live"), "polite");
+  assert.equal(valor.getAttribute("aria-atomic"), "true");
+});
+
+test("a11y: el bloque JSON renderizado es enfocable", { skip: !JSDOM }, async () => {
+  const os = require("node:os");
+  const { build } = require("../tools/build-lwd.js");
+  const tmp = path.join(os.tmpdir(), "lwd-a11y-json.json");
+  fs.writeFileSync(tmp, JSON.stringify({
+    meta: { name: "a11y-json", title: "a11y json", lang: "es" },
+    schema: { collections: { v: { key: "id", fields: { id: "number", n: "string" } } } },
+    data: { v: [{ id: 1, n: "a" }] },
+    provenance: {},
+    views: [{ name: "crudo", target: "#crudo", render: "json", definition: { from: "v", select: ["id", "n"] } }],
+    body: "<h1>a11y</h1><div id=\"crudo\"></div>"
+  }), "utf8");
+  const salida = path.join(os.tmpdir(), "lwd-a11y-json.lwd");
+  await build(tmp, salida, true, { json: true });
+  const dom = await JSDOM.fromFile(salida, {
+    runScripts: "dangerously", resources: "usable", pretendToBeVisual: true
+  });
+  await new Promise((res) => {
+    if (dom.window.document.lwd) return res();
+    dom.window.document.addEventListener("lwd:ready", () => res(), { once: true });
+    setTimeout(res, 2000);
+  });
+  const pre = dom.window.document.querySelector("#crudo pre");
+  assert.ok(pre, "la vista json no generó <pre>");
+  assert.equal(pre.getAttribute("tabindex"), "0", "bloque no enfocable");
+  assert.equal(pre.getAttribute("aria-label"), "crudo", "sin nombre accesible");
 });
 
 test("a11y: la vista declarativa genera columnas y filas legibles", () => {

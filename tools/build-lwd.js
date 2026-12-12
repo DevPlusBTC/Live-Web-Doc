@@ -95,6 +95,13 @@ const CSS = `
   .lwd-json { background: rgba(127,127,127,.1); padding: .8rem; overflow: auto; border-radius: .4rem; }
   .lwd-provenance { font-size: .8rem; opacity: .75; }
   button, select, input { font: inherit; }
+  /* Accesibilidad: texto solo para lectores de pantalla, salto al contenido,
+   * indicador de foco visible y respeto por «reducir movimiento». */
+  .lwd-visually-hidden { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .lwd-skip { position: absolute; left: -9999px; top: .5rem; z-index: 10; }
+  .lwd-skip:focus { position: static; display: inline-block; padding: .4rem .8rem; margin-bottom: .5rem; }
+  a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
 `;
 
 function parseArgs(argv) {
@@ -260,6 +267,12 @@ async function build(inputPath, outputPath, inline, options) {
   const data = dataBlock(input, options);
   const provenance = jsonBlock("lwd-provenance", input.provenance || {});
   const agentBlock = jsonBlock("lwd-agent", agent);
+  const bloques = schema + data + provenance + agentBlock + views;
+  // Si el autor abrió un <main>, los bloques del documento quedan dentro del
+  // contenido principal: las vistas pasan a formar parte del landmark principal.
+  const cuerpo = /<\/main>/i.test(body)
+    ? body.replace(/<\/main>/i, bloques + "\n</main>")
+    : body + bloques;
 
   let scripts;
   let runtimeNota = "externo";
@@ -282,8 +295,7 @@ async function build(inputPath, outputPath, inline, options) {
 <style>${CSS}</style>
 </head>
 <body>
-${body}
-${schema}${data}${provenance}${agentBlock}${views}
+${cuerpo}
 ${scripts}
 </body>
 </html>

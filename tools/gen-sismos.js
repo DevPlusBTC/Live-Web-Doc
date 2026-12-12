@@ -369,7 +369,7 @@ function vistas() {
 }
 
 function cuerpo() {
-  return [
+  const html = [
     "<h1>Sismicidad de Chile 1982–2020</h1>",
     "<p><strong>Caso de uso real.</strong> Este documento es el catálogo sísmico reubicado del " +
     "<a href=\"https://www.sismologia.cl/\" rel=\"noreferrer\">Centro Sismológico Nacional</a> " +
@@ -406,7 +406,7 @@ function cuerpo() {
     "el navegador no puede leerla directamente. En <code>file://</code> no hay servidor que haga de proxy y " +
     "la actualización lo avisa en lugar de fallar en silencio.</p>",
     "<p><button id=\"vivos\">Actualizar en vivo</button> <button id=\"vivos-auto\">Actualización automática (60 s)</button> " +
-    "<span id=\"vivos-estado\">sin iniciar</span></p>",
+    "<span role=\"status\" id=\"vivos-estado\">sin iniciar</span></p>",
     "<div id=\"tabla-vivos\"></div>",
 
     "<h2>Procedencia y gobernanza</h2>",
@@ -414,8 +414,10 @@ function cuerpo() {
     "<div id=\"gobernanza\"></div>",
     "<h2>Contrato para agentes</h2>",
     "<div id=\"agente\"></div>",
-    "<p id=\"huella\"></p>"
-  ].join("\n") + "\n" + SCRIPT;
+    "<p role=\"status\" id=\"huella\"></p>"
+  ].join("\n");
+  return '<a class="lwd-skip" href="#contenido">Saltar al contenido</a>\n' +
+    '<main id="contenido" tabindex="-1">\n' + html + '\n</main>\n' + SCRIPT;
 }
 
 const SCRIPT = `<script>

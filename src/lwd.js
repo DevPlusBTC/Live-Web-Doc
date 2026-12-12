@@ -51,18 +51,32 @@
 
   /* ---------------- Render de vistas ---------------- */
 
+  /* Accesibilidad: la vista se nombra y se anuncia como región (landmark) y
+   * el contenido usa semántica nativa — caption, scope, live region — en vez
+   * de atributos decorativos. No se sobrescribe un `role` que el autor fijó. */
+  function anunciar(container, def) {
+    if (!container) return;
+    var nombre = def.label || def.description || def.name;
+    if (nombre == null) return;
+    if (!container.getAttribute("role")) container.setAttribute("role", "region");
+    if (!container.getAttribute("aria-label")) container.setAttribute("aria-label", String(nombre));
+  }
+
   function renderInto(container, def, result) {
     if (!container) return;
     clear(container);
+    anunciar(container, def);
     var kind = def.render || "table";
     var rows = result.rows || [];
     var columns = result.columns || (rows[0] ? Object.keys(rows[0]) : []);
+    var nombre = def.label || def.description || def.name || "";
 
     if (kind === "table") {
       var table = el("table", { class: "lwd-table" });
+      if (nombre) table.appendChild(el("caption", { class: "lwd-visually-hidden" }, String(nombre)));
       var thead = el("thead");
       var htr = el("tr");
-      columns.forEach(function (c) { htr.appendChild(el("th", null, String(c))); });
+      columns.forEach(function (c) { htr.appendChild(el("th", { scope: "col" }, String(c))); });
       thead.appendChild(htr);
       table.appendChild(thead);
       var tbody = el("tbody");
@@ -80,7 +94,7 @@
     }
 
     if (kind === "list") {
-      var ul = el("ul", { class: "lwd-list" });
+      var ul = el("ul", nombre ? { class: "lwd-list", "aria-label": String(nombre) } : { class: "lwd-list" });
       rows.forEach(function (row) {
         var li = el("li");
         columns.forEach(function (c, i) {
@@ -95,17 +109,22 @@
 
     if (kind === "kpi") {
       var first = rows[0] || {};
-      var box = el("div", { class: "lwd-kpi" });
-      var label = el("div", { class: "lwd-kpi-label" }, def.label || def.name || "");
-      var value = el("div", { class: "lwd-kpi-value" }, columns.length ? String(first[columns[columns.length - 1]]) : "—");
+      var caja = { class: "lwd-kpi" };
+      if (nombre) { caja.role = "group"; caja["aria-label"] = String(nombre); }
+      var box = el("div", caja);
+      var label = el("div", { class: "lwd-kpi-label" }, nombre);
+      // El valor cambia de forma reactiva: se anuncia como región viva.
+      var value = el("div", { class: "lwd-kpi-value", "aria-live": "polite", "aria-atomic": "true" },
+        columns.length ? String(first[columns[columns.length - 1]]) : "—");
       box.appendChild(label);
       box.appendChild(value);
       container.appendChild(box);
       return;
     }
 
-    // texto plano (JSON)
-    container.appendChild(el("pre", { class: "lwd-json" }, JSON.stringify(result.rows, null, 2)));
+    // texto plano (JSON): bloque desplazable y enfocable por teclado.
+    container.appendChild(el("pre", { class: "lwd-json", tabindex: "0", "aria-label": nombre || "Datos en JSON" },
+      JSON.stringify(result.rows, null, 2)));
   }
 
   /* ---------------- Inicialización ---------------- */

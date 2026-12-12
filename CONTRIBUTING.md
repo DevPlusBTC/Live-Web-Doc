@@ -9,7 +9,7 @@ implementarlas.
 
 ```bash
 npm install
-npm test          # 185 tests (node:test + jsdom)
+npm test          # 191 tests (node:test + jsdom)
 npm run validate  # 72 comprobaciones: suites, contratos, enlaces, preview
 ```
 

@@ -206,8 +206,8 @@ en primitivas que ya existen en la plataforma web.
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | 185 tests, 0 fallos |
-| e2e por motor | 39/39 en Chromium 159, Firefox 159 y WebKit 2.48 |
+| `npm test` | 191 tests, 0 fallos |
+| e2e por motor | 43/43 en Chromium 159, Firefox 159 y WebKit 2.48 |
 | `tools/agent-check.js --strict` | 10/10 documentos conformes |
 | Auditoría adversarial | 189 casos, 0 fallos |
 | Validación integral | 72 comprobaciones, 0 fallos |

@@ -45126,5 +45126,5 @@
       }
     }
   ],
-  "body": "<h1>Escala: 5000 filas</h1>\n<p>Este documento guarda <strong id=\"n\"></strong> filas en forma <strong>columnar comprimida</strong> dentro de <code>&lt;lwd-data format=\"columnar\" encoding=\"gzip\"&gt;</code>.</p>\n<div id=\"kpi-total\"></div>\n<h2>Por región</h2><div id=\"tabla-region\"></div>\n<h2>Muestra (primeras 20)</h2><div id=\"tabla-muestra\"></div>\n<script>\ndocument.addEventListener(\"lwd:ready\", function () {\n  document.getElementById(\"n\").textContent = document.lwd.collection(\"ventas\").length;\n});\n</script>"
+  "body": "<a class=\"lwd-skip\" href=\"#contenido\">Saltar al contenido</a>\n<main id=\"contenido\" tabindex=\"-1\">\n<h1>Escala: 5000 filas</h1>\n<p>Este documento guarda <strong id=\"n\"></strong> filas en forma <strong>columnar comprimida</strong> dentro de <code>&lt;lwd-data format=\"columnar\" encoding=\"gzip\"&gt;</code>.</p>\n<div id=\"kpi-total\"></div>\n<h2>Por región</h2><div id=\"tabla-region\"></div>\n<h2>Muestra (primeras 20)</h2><div id=\"tabla-muestra\"></div>\n</main>\n<script>\ndocument.addEventListener(\"lwd:ready\", function () {\n  document.getElementById(\"n\").textContent = document.lwd.collection(\"ventas\").length;\n});\n</script>"
 }

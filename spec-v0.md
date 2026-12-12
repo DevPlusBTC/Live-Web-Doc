@@ -208,6 +208,29 @@ Ejemplo:
 </lwd-view>
 ```
 
+### 5.1 Accesibilidad del render
+
+El runtime es accesible por defecto; el autor no tiene que añadir atributos
+para lo básico:
+
+| `render` | Semántica emitida |
+|---|---|
+| `table` | `<caption>` oculto con el nombre de la vista y `<th scope="col">` por columna |
+| `list` | `<ul>` con `aria-label` |
+| `kpi` | contenedor `role="group"` con `aria-label`; el valor es una región viva (`aria-live="polite"`, `aria-atomic="true"`) |
+| `json` | `<pre tabindex="0" aria-label="…">`, enfocable y desplazable por teclado |
+
+El contenedor de destino (`target`) se anuncia como región (`role="region"`) con
+`aria-label` tomado de `label`, `description` o `name`, salvo que el autor ya
+haya fijado un `role`. El empaquetador incluye `.lwd-visually-hidden`,
+`:focus-visible` y `@media (prefers-reduced-motion: reduce)`; las demos usan un
+enlace de salto al `<main>` principal.
+
+Regla general: lo que cambia de forma reactiva (un KPI, un aviso, un registro)
+debe ser una **región viva**; el autor la declara con `role="status"`
+(novedades), `role="alert"` (errores) o `role="log"` (historial). El contraste
+del texto atenuado es ≥ 4,5:1 en modo claro y oscuro.
+
 ## 6. Reactividad (semántica del núcleo)
 
 - **On flight:** los datos viven en memoria; no hay disco ni red.
@@ -561,10 +584,10 @@ navegador: compone primitivas existentes.
 
 - **Escala:** 1.000.000 de filas × 3 columnas en Chromium cargan en **3,1 s** (20 KB de documento; el JSON equivalente pesa 88,2 MB). `pack` 2,9 s y `unpack` 538 ms en Node. El límite es el DOM: las vistas usan `offset`/`limit`.
 - **Caso de uso real:** `examples/sismos.lwd` publica el catálogo sísmico del CSN (118.004 eventos, DOI `10.5281/zenodo.13146436`, CC-BY-4.0) con procedencia, gobernanza y limitaciones declaradas. `tests/caso-sismos.test.js` recuenta el CSV de forma independiente y verifica los números, la unicidad, el bloqueo por `readOnly`, la vista encadenada y la procedencia. Peso: columnar+gzip 3.286 KB frente a 19,3 MB de JSON crudo; en subconjuntos pequeños el columnar **empata** con JSON+gzip (limitación declarada y medida). Informe con evidencia en `docs/caso-sismos.md`.
-- **Compatibilidad:** el runtime no usa API exclusiva de Chromium. El **e2e completo pasa en Chromium 159, Firefox 159 y WebKit 2.48 (39/39 en los tres)**; WebKit 2.48 es el motor de Safari 27.2, así que Safari queda cubierto.
+- **Compatibilidad:** el runtime no usa API exclusiva de Chromium. El **e2e completo pasa en Chromium 159, Firefox 159 y WebKit 2.48 (43/43 en los tres)**; WebKit 2.48 es el motor de Safari 27.2, así que Safari queda cubierto.
 - **Descompresión:** inflador DEFLATE/GZIP propio con CRC32, ISIZE y límite de salida (256 MB), porque `DecompressionStream` de Firefox 159 es ~430× más lento.
-- **Accesibilidad:** contraste del texto atenuado ≥ 4,5:1 en modo claro y oscuro; `lang`, `<title>`, `viewport` y `color-scheme` en todo documento (`tests/a11y.test.js`).
-- **Cobertura (verificada):** `npm test` **185 tests, 0 fallos** (en CI se omiten tres: la recuenta del CSV, el determinismo de la fecha de recuperación y un caso de `BroadcastChannel`); e2e **39/39 en Chromium 159, Firefox 159 y WebKit 2.48 (Safari 27.2)**; `tools/agent-check.js --strict` **10/10** documentos; build de las demos byte-idéntico y sitemap idempotente; auditoría adversarial (`npm run audit`) **189 casos, 0 fallos**; validación integral (`npm run validate`) **72 comprobaciones, 0 fallos**; suite de conformidad estilo `web-platform-tests` (`wpt/`, `npm run wpt`) **99 pruebas, 0 fallos** en Chromium 159, Firefox 159 y WebKit 2.48.
+- **Accesibilidad:** semántica nativa en el render (§5.1: `caption`, `scope`, regiones vivas, foco visible, enlace de salto, `prefers-reduced-motion`), contraste del texto atenuado ≥ 4,5:1 en modo claro y oscuro, y `lang`, `<title>`, `viewport` y `color-scheme` en todo documento. Se verifica con `tests/a11y.test.js` (9 casos) y con e2e de teclado y regiones vivas (`tests/browser.test.js`).
+- **Cobertura (verificada):** `npm test` **191 tests, 0 fallos** (en CI se omiten tres: la recuenta del CSV, el determinismo de la fecha de recuperación y un caso de `BroadcastChannel`); e2e **43/43 en Chromium 159, Firefox 159 y WebKit 2.48 (Safari 27.2)**; `tools/agent-check.js --strict` **10/10** documentos; build de las demos byte-idéntico y sitemap idempotente; auditoría adversarial (`npm run audit`) **189 casos, 0 fallos**; validación integral (`npm run validate`) **72 comprobaciones, 0 fallos**; suite de conformidad estilo `web-platform-tests` (`wpt/`, `npm run wpt`) **99 pruebas, 0 fallos** en Chromium 159, Firefox 159 y WebKit 2.48.
 - **Casos borde corregidos por la auditoría:** vistas circuladas (ahora lanzan `Vista circular`, antes agotaban la pila); `setData` con un no-array (antes vaciaba la colección en silencio); `limit: 0` / `offset: 0` (antes se ignoraban por falsedad); `fromCSV` con saltos de línea en campos entrecomillados; y `busHub`, que con el veto `aplicandoRemoto` no garantizaba la convergencia si dos nodos arrancaban a la vez. Cada corrección tiene su test de regresión.
 - **El códec siempre rechaza:** `unpack` devuelve promesa en **todos** los caminos. Antes, con `gzip:false`, la validación de cabecera se hacía fuera de la promesa y **lanzaba síncronamente**, de modo que la misma llamada a veces rechazaba y a veces lanzaba. Test de regresión en `tests/codec.test.js`.
 - **El runner de `web-platform-tests` no puede volver a ser ciego:** el fallo del conteo (`!x.estado`, que siempre daba 0) quedó cerrado con `contarFallos()` extraído, `tests/wpt-runner.test.js` y una comprobación de `tools/validate.js` que inyecta un fallo deliberado y exige que el runner lo detecte.

@@ -22,14 +22,15 @@ Estado al cierre del P0 de producción y del caso de uso real.
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | **185 tests, 0 fallos** (3 omitidos en CI sin caché) |
-| e2e Chromium 159 / Firefox 159 / WebKit 2.48 | **39/39 en los tres** |
+| `npm test` | **191 tests, 0 fallos** (3 omitidos en CI sin caché) |
+| e2e Chromium 159 / Firefox 159 / WebKit 2.48 | **43/43 en los tres** |
 | `web-platform-tests` (`wpt/`) | **99 pruebas, 0 fallos** en los tres motores |
 | Diferenciación JS ↔ Python | **1096 operaciones, 0 diferencias** |
 | Suite Python | 22 casos, OK |
 | Auditoría adversarial | **189 casos, 0 fallos** |
 | Validación integral | **72 comprobaciones, 0 fallos** |
 | Contratos de agente | **10/10** documentos conformes |
+| Accesibilidad (`tests/a11y.test.js` + e2e) | **9 casos** + 4 e2e de teclado, semántica y regiones vivas |
 | Build de demos | byte-idéntico (dos pasadas) |
 | `npm pack --dry-run` | 130 ficheros · 10,9 MB desempaquetado · 6,46 MB tarball |
 
@@ -55,7 +56,11 @@ La auditoría adversarial se ejecuta con `npm run audit` (189 casos, 0 fallos).
 - `ETag`/cache y **releases** etiquetados.
 - Matriz **móvil** (Safari iOS, Chrome Android).
 - **Presupuesto de tamaño** en CI (que la CI falle si el runtime crece).
-- **a11y** ampliada (hoy contraste y metadatos).
+- **Matriz móvil** (Safari iOS, Chrome Android).
+- **a11y**: ampliada y cerrada (spec §5.1; `caption`, `scope`, regiones vivas,
+  foco visible, enlace de salto, `prefers-reduced-motion`; 9 casos + e2e de
+  teclado). Pendiente solo la validación con lector de pantalla real, que
+  requiere un tercero.
 
 ## 4. Decisiones importantes ya tomadas
 

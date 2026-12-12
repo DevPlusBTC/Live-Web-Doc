@@ -7,7 +7,7 @@
   <a href="spec-v0.md"><img src="https://img.shields.io/badge/versi%C3%B3n-0.2.0-2563EB" alt="versión 0.2.0"></a>
   <a href="spec-v0.md"><img src="https://img.shields.io/badge/spec-v0.2-0B1220" alt="spec v0.2"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT%20%2F%20CC--BY-34A853" alt="Licencia MIT / CC-BY"></a>
-  <a href="https://github.com/DevPlusBTC/Live-Web-Doc/actions"><img src="https://img.shields.io/badge/tests-185%20passing-0F9D58" alt="185 tests"></a>
+  <a href="https://github.com/DevPlusBTC/Live-Web-Doc/actions"><img src="https://img.shields.io/badge/tests-191%20passing-0F9D58" alt="191 tests"></a>
 </p>
 
 <p align="center">
@@ -89,7 +89,7 @@ node tools/build-lwd.js examples/src/informe.json -o examples/informe.lwd
 
 # 3) Verificar la entrega
 npm install
-npm test                            # 185 tests
+npm test                            # 191 tests
 npm run validate                    # 72 comprobaciones
 ```
 
@@ -158,14 +158,15 @@ Toda limitación declarada está comprobada; nada queda como enunciado.
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | **185 tests, 0 fallos** (1 omitido en local; 3 en CI sin la caché del caso real) |
-| e2e en navegador (Chromium 159, Firefox 159 y WebKit 2.48) | **39/39 en los tres** |
+| `npm test` | **191 tests, 0 fallos** (1 omitido en local; 3 en CI sin la caché del caso real) |
+| e2e en navegador (Chromium 159, Firefox 159 y WebKit 2.48) | **43/43 en los tres** |
 | `web-platform-tests` (`wpt/`) | **99 pruebas, 0 fallos** en los tres motores |
 | Diferenciación JS ↔ Python | **1096 operaciones, 0 diferencias** |
 | Suite propia de Python | 22 casos, OK |
 | Auditoría adversarial (`npm run audit`) | **189 casos, 0 fallos** |
 | Validación integral (`npm run validate`) | **72 comprobaciones, 0 fallos** |
 | Contratos de agente (`agent-check --strict`) | **10/10** documentos conformes |
+| Accesibilidad (`tests/a11y.test.js` + e2e) | **9 casos** + 4 e2e de teclado, semántica y regiones vivas |
 | Build de demos | byte-idéntico (dos pasadas) |
 | `npm pack --dry-run` | 130 ficheros · 10,9 MB desempaquetado · 6,46 MB tarball |
 
@@ -219,9 +220,12 @@ idempotente y validación) y un job de e2e en matriz de tres navegadores.
   `defineProperty`, así que `__proto__` en los datos no altera el prototipo.
 - **La gobernanza se aplica en todas las escrituras** (`insert`, `update`,
   `remove`, `setData`, `fromCSV`) y al restaurar estado.
-- **Accesibilidad (WCAG AA):** contraste del texto atenuado ≥ 4,5:1 en modo
-  claro y oscuro; `lang`, `<title>`, `viewport` y `color-scheme` en todo
-  documento.
+- **Accesibilidad (WCAG AA):** el render es accesible por defecto — `caption`
+  y `<th scope="col">` en las tablas, el KPI como región viva
+  (`aria-live="polite"`), el foco visible, el enlace de salto al `<main>` y
+  `prefers-reduced-motion` (spec §5.1). Contraste del texto atenuado ≥ 4,5:1 en
+  modo claro y oscuro; `lang`, `<title>`, `viewport` y `color-scheme` en todo
+  documento. Verificado con 9 casos y e2e de teclado.
 - **Versiones con soporte y cómo reportar una vulnerabilidad:** [`SECURITY.md`](SECURITY.md).
 
 ## Caso de uso real

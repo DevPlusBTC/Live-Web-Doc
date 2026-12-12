@@ -131,7 +131,7 @@ Tiempos de referencia en el host de verificación (RAM suficiente):
 | `http://…/sismos.html` | 12,2 s | 51,6 s |
 | `file://…/sismos.html` | — | 10,8 s (dcl 3,7 s) |
 
-WebKit 2.48 carga `file://…/sismos.html` correctamente (e2e 39/39), pero en este
+WebKit 2.48 carga `file://…/sismos.html` correctamente (e2e 43/43), pero en este
 host su arranque es tan lento que no se tiene un número de apertura fiable; no
 se publica una cifra que no se haya medido.
 

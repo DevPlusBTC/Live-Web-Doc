@@ -116,6 +116,69 @@ async function runSuite(browserName, type, urlBase) {
     assert(antes !== despues, `KPI no cambió (${antes} -> ${despues})`);
   });
 
+  // ---------- accesibilidad: semántica, teclado y regiones vivas ----------
+  await check("a11y: la tabla se nombra y usa ámbito de columna", async () => {
+    const r = await page.evaluate(() => {
+      const t = document.querySelector("#tabla-region table");
+      return {
+        caption: !!t.querySelector("caption"),
+        scope: t.querySelectorAll("th[scope='col']").length,
+        role: document.querySelector("#tabla-region").getAttribute("role"),
+        nombre: document.querySelector("#tabla-region").getAttribute("aria-label")
+      };
+    });
+    assert(r.caption, "sin caption accesible");
+    assert(r.scope >= 2, "columnas sin scope=" + r.scope);
+    assert(r.role === "region", "role=" + r.role);
+    assert(/región/i.test(String(r.nombre)), "nombre=" + r.nombre);
+  });
+
+  await check("a11y: el KPI es una región viva", async () => {
+    const r = await page.evaluate(() => {
+      const v = document.querySelector("#kpi-ingresos .lwd-kpi-value");
+      return {
+        live: v.getAttribute("aria-live"),
+        atomic: v.getAttribute("aria-atomic"),
+        role: document.querySelector("#kpi-ingresos").getAttribute("role")
+      };
+    });
+    assert(r.live === "polite", "aria-live=" + r.live);
+    assert(r.atomic === "true", "aria-atomic=" + r.atomic);
+    assert(r.role === "region", "role=" + r.role);
+  });
+
+  await check("a11y: se opera con teclado y el estado se anuncia", async () => {
+    await page.focus("#add");
+    const antes = await page.evaluate(() => document.querySelector(".lwd-kpi-value").innerText);
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(250);
+    const despues = await page.evaluate(() => document.querySelector(".lwd-kpi-value").innerText);
+    const hint = await page.evaluate(() => {
+      const h = document.getElementById("hint");
+      return { texto: h.textContent, live: h.getAttribute("role") };
+    });
+    assert(antes !== despues, `el KPI no cambió con teclado (${antes} -> ${despues})`);
+    assert(hint.texto && hint.texto.length > 5, "sin aviso: " + hint.texto);
+    assert(hint.live === "status", "hint sin role=status");
+  });
+
+  await check("a11y: salto al contenido y landmark principal", async () => {
+    const r = await page.evaluate(() => {
+      const main = document.querySelector("main");
+      const skip = document.querySelector("a.lwd-skip");
+      return {
+        main: !!main,
+        destino: skip && skip.getAttribute("href"),
+        tabindex: main && main.getAttribute("tabindex"),
+        primero: document.body.firstElementChild === skip
+      };
+    });
+    assert(r.main, "sin <main>");
+    assert(r.destino === "#contenido", "destino=" + r.destino);
+    assert(r.tabindex === "-1", "main sin tabindex");
+    assert(r.primero, "el enlace de salto no es el primer elemento");
+  });
+
   await check("capacidades: el runtime informa del entorno", async () => {
     const c = await page.evaluate(() => document.lwd.capabilities());
     assert(typeof c.compression === "boolean", "sin compression");

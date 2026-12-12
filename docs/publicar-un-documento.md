@@ -123,12 +123,25 @@ El `.lwd` es HTML con:
   id="tabla-region">`) que referencian los `target` de las vistas. No escribas
   `<lwd-view>` a mano: el empaquetador los inserta.
 
+### Accesibilidad del `body`
+
+El runtime ya emite semántica accesible para las vistas (spec §5.1). En tu
+`body` solo tienes que:
+
+- poner un **enlace de salto** como primer elemento y un
+  `<main id="contenido" tabindex="-1">` que lo reciba;
+- marcar como **región viva** lo que cambia: `role="status"` (novedades),
+  `role="alert"` (errores) o `role="log"` (historial);
+- no desactivar el foco ni eliminar `outline` sin un indicador visible que lo
+  sustituya (`:focus-visible` ya viene en el CSS del empaquetador).
+
 ## 4. Verificar antes de publicar
 
 ```bash
 node tools/validate.js                 # 72 comprobaciones integrales
 node tools/agent-check.js examples --strict
 node tools/build-sitemap.js examples https://tus-dominio.example
+node --test tests/a11y.test.js         # 9 casos de accesibilidad
 ```
 
 El contrato de agente genera además el JSON-LD en `<head>` y la huella del

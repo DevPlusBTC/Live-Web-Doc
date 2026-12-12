@@ -17,9 +17,15 @@
   .file { color: #888; font-size: .85rem; }
   .desc { color: #555; margin: .25rem 0 0; font-size: .92rem; }
   code { background: rgba(127,127,127,.15); padding: .1em .35em; border-radius: .25em; }
+  .lwd-skip { position: absolute; left: -9999px; top: .5rem; z-index: 10; }
+  .lwd-skip:focus { position: static; display: inline-block; padding: .4rem .8rem; margin-bottom: .5rem; }
+  a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
 </style>
 </head>
 <body>
+<a class="lwd-skip" href="#contenido">Saltar al contenido</a>
+<main id="contenido" tabindex="-1">
 <h1>LiveWebDoc · demos</h1>
 <p class="sub">Documentos vivos. Datos en red. Cada demo es un <code>.lwd</code> autocontenido (runtime inline, binario columnar+gzip) y su copia <code>.html</code> para apertura local.</p>
 <ul>
@@ -34,5 +40,6 @@
   <li><a href="escala.html">escala.html</a> <span class="file">(.lwd)</span><p class="desc">5000 filas en columnar+gzip (prueba de escala).</p></li>
   <li><a href="sismos.html">sismos.html</a> <span class="file">(.lwd)</span><p class="desc"><strong>Caso de uso real:</strong> catálogo sísmico del CSN (Universidad de Chile), 118.004 eventos 1982–2020, con procedencia verificable (DOI) y una colección viva que se actualiza desde la portada del CSN.</p></li>
 </ul>
+</main>
 </body>
 </html>

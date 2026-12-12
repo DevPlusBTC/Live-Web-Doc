@@ -6,6 +6,17 @@ la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompati
 
 ## [No publicado]
 
+### Añadido
+- **Accesibilidad ampliada** (spec §5.1): el render es accesible por defecto —
+  `caption` y `<th scope="col">` en las tablas, el KPI como región viva
+  (`aria-live="polite"`), el bloque JSON enfocable, el contenedor de la vista
+  anunciado como región con `label`/`description`/`name`, enlace de salto al
+  `<main>`, `:focus-visible` y `prefers-reduced-motion`. Las demos marcan sus
+  avisos con `role="status"`/`role="alert"`/`role="log"`. Verificado con
+  `tests/a11y.test.js` (9 casos) y 4 e2e de teclado y regiones vivas.
+- **README a nivel de repo de referencia**: wordmark, insignias, GIF de demo,
+  diagrama de arquitectura, índice y galería; `assets/` incluido en `npm pack`.
+
 ### Cambiado
 - **README reescrito como documento ejecutivo**: resumen ejecutivo, qué se
   entrega en v0.2, inicio rápido, evidencia en una sola tabla y limitaciones

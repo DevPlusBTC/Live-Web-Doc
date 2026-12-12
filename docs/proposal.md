@@ -192,8 +192,8 @@ reduce el riesgo y el coste de la propuesta.
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | 185 tests, 0 fallos |
-| e2e por motor | **39/39 en Chromium 159, Firefox 159 y WebKit 2.48 (Safari 27.2)** |
+| `npm test` | 191 tests, 0 fallos |
+| e2e por motor | **43/43 en Chromium 159, Firefox 159 y WebKit 2.48 (Safari 27.2)** |
 | `agent-check --strict` | 10/10 documentos conformes |
 | Auditoría adversarial | 189 casos, 0 fallos |
 | Validación integral | 72 comprobaciones, 0 fallos |
