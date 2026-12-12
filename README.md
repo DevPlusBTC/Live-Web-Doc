@@ -91,7 +91,7 @@ node tools/build-lwd.js examples/src/informe.json -o examples/informe.lwd
 # 3) Verificar la entrega
 npm install
 npm test                            # 191 tests
-npm run validate                    # 76 comprobaciones
+npm run validate                    # 83 comprobaciones
 ```
 
 Ejemplos incluidos: `informe`, `catalogo`, `procedencia`, `gobernanza`, `red`
@@ -161,23 +161,25 @@ Toda limitación declarada está comprobada; nada queda como enunciado.
 |---|---|
 | `npm test` | **191 tests, 0 fallos** (1 omitido en local; 3 en CI sin la caché del caso real) |
 | e2e en navegador (Chromium 159, Firefox 159 y WebKit 2.48) | **43/43 en los tres** |
-| `web-platform-tests` (`wpt/`) | **99 pruebas, 0 fallos** en los tres motores, con el harness real de WPT |
+| `web-platform-tests` (`wpt/`) | **99 pruebas, 0 fallos** con **los dos harnesses** y en los tres motores |
+| Diferencial shim ↔ harness real de WPT | **25 casos, acuerdo** en los tres motores |
 | Diferenciación JS ↔ Python | **1096 operaciones, 0 diferencias** |
 | Suite propia de Python | 22 casos, OK |
 | Auditoría adversarial (`npm run audit`) | **189 casos, 0 fallos** |
-| Validación integral (`npm run validate`) | **76 comprobaciones, 0 fallos** |
+| Validación integral (`npm run validate`) | **83 comprobaciones, 0 fallos** |
 | Contratos de agente (`agent-check --strict`) | **10/10** documentos conformes |
 | Accesibilidad (`tests/a11y.test.js` + e2e) | **9 casos** + 4 e2e de teclado, semántica y regiones vivas |
 | Build de demos | byte-idéntico (dos pasadas) |
-| `npm pack --dry-run` | 152 ficheros · 11,3 MB desempaquetado · 6,6 MB tarball |
+| `npm pack --dry-run` | 153 ficheros · 11,1 MB desempaquetado · 6,5 MB tarball |
 
 Reproducir:
 
 ```bash
 npm test
-npm run cross:check     # JS ↔ Python
-npm run wpt:all         # Chromium + Firefox + WebKit
-npm run wpt:upstream:all # lo mismo, con el harness real de WPT
+npm run cross:check        # JS ↔ Python
+npm run wpt:all            # Chromium + Firefox + WebKit (shim local)
+npm run wpt:upstream:all   # lo mismo, con el harness real de WPT
+npm run wpt:diferencial    # shim ↔ WPT
 npm run audit
 npm run validate
 node tests/browser.test.js http://127.0.0.1:8080/ chromium,firefox,webkit
@@ -185,7 +187,47 @@ node tests/browser.test.js http://127.0.0.1:8080/ chromium,firefox,webkit
 
 La CI (`.github/workflows/ci.yml`) corre todo en cada push y PR: el job de
 verificación (tests, Python, diferenciación, WPT, auditoría, contratos, build
-idempotente y validación) y un job de e2e en matriz de tres navegadores.
+idempotente, harness real de WPT descargado y verificado, diferencial shim↔WPT y
+validación) y un job de e2e en matriz de tres navegadores.
+
+### Cómo se verificó la suite de WPT (registro)
+
+La suite de conformidad **se ejecutó externamente, contra el harness que sirve
+el propio repositorio `w3c/web-platform-tests`**, no contra una copia
+conveniente. El registro completo, caso por caso, está en
+[`wpt/README.md`](wpt/README.md). Resumen de lo hecho y de cómo fue:
+
+1. **El harness real se descarga y se fija por huella.** `wpt/upstream/` no se
+   versiona (es BSD-3-Clause, no MIT): `tools/wpt-harness.js --fetch` lo baja y
+   comprueba su SHA-256 (`7a108d7c…`). Ni el repo ni el paquete npm contienen
+   código de W3C, y si WPT publica una versión nueva la CI falla en vez de
+   verificar contra algo distinto sin avisar.
+2. **El shim local se volvió estricto.** La versión anterior era más permisiva
+   que WPT y pasó «99/0» con 44 fallos reales. Ahora reproduce las reglas del
+   harness real (`test` que devuelve un valor, `promise_test` sin thenable,
+   `assert_throws_js` con subtipo de `Error`, `same_value` para `NaN` y `-0`,
+   firmas de `promise_rejects_*`, timeout de 10 s). Las seis incompatibilidades
+   que sólo salieron contra el harness real están corregidas en los tests o en
+   el runtime.
+3. **Se añadió un diferencial.** `wpt/diferencial/` es un corpus de 25 casos en
+   los extremos; `tools/wpt-diferencial.js` lo ejecuta con los dos harnesses y
+   exige el mismo veredicto. **Acuerdo en los tres motores.** Sin esto, el shim
+   podría ablandarse de nuevo en silencio.
+4. **Resultado:** `99 pruebas, 0 fallos` con los dos harnesses y en Chromium
+   159, Firefox 159 y WebKit 2.48 (9 combinaciones), `status` de harness 0 y
+   ~20 ms por archivo. Verificado además que el runner **detecta** un fallo
+   deliberado (`exit 1`) y que el diferencial **delata** un shim ablandado.
+
+Dos hallazgos que merece la pena conocer, porque afectan a cualquier implementación
+que quiera declararse conforme:
+
+- **`assert_deep_equals` no existe en WPT.** La suite aporta la suya
+  (`wpt/resources/lwd-asserts.js`); `assert_array_equals` de WPT compara con
+  `===` y no sirve para arrays de objetos.
+- **`assert_throws_js` de WPT exige un subtipo real de `Error`.** Un
+  `PolicyError` construido con `prototype = Object.create(Error.prototype)` no
+  lo es: la cadena de prototipos no contiene el constructor `Error`. El runtime
+  usa `Object.setPrototypeOf(PolicyError, Error)`.
 
 ### Limitaciones verificadas
 
@@ -273,6 +315,7 @@ livewebdoc/
 ├─ examples/          # demos .lwd + fuentes .json + copias .html
 ├─ python/lwdpy/      # SEGUNDA IMPLEMENTACIÓN (independiente, solo estándar)
 ├─ wpt/               # suite de conformidad estilo web-platform-tests
+│                      #  (shim estricto local + harness real descargado + diferencial)
 ├─ tests/             # tests (node:test + jsdom) y e2e (playwright)
 ├─ docs/              # documentación de entrega
 ├─ vision.md          # explainer / visión

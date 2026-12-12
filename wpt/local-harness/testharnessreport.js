@@ -29,7 +29,11 @@
         return {
           resultados: window.__WPT_RESULTS__,
           errores: window.__WPT_ERRORES__,
-          resumen: window.__WPT_SUMMARY__
+          resumen: window.__WPT_SUMMARY__,
+          /* Estado del harness (0 = OK, 1 = ERROR, 2 = TIMEOUT). El runner lo
+           * cuenta como fallo cuando no es 0: una suite que expira con todos
+           * los tests en PASS no puede declararse en verde. */
+          status: window.__WPT_STATUS__ || { status: 0, message: "" }
         };
       });
   };

@@ -39,7 +39,7 @@
     .then(function () { return carga("/wpt/local-harness/testharnessreport.js"); })
     // `?v=` invalida la caché de módulos: sin esto, una segunda pasada por el
     // mismo archivo no re-evalúa el módulo y las pruebas no se encolan.
-    .then(function () { return carga("/wpt/tests/" + archivo + "?v=" + Date.now()); })
+    .then(function () { return carga(archivo + "?v=" + Date.now()); })
     .then(function () { return window.__WPT_RUN__(); })
     .catch(function (e) {
       window.__WPT_ERRORES__.push(String((e && e.stack) || e));

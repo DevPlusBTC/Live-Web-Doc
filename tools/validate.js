@@ -234,19 +234,44 @@ ok("el runner local existe y usa Playwright",
 ok("el harness local de WPT existe",
   fs.existsSync(path.join(RAIZ, "wpt", "local-harness", "testharness.js")) &&
   fs.existsSync(path.join(RAIZ, "wpt", "local-harness", "testharnessreport.js")));
-/* El harness real de WPT: si se descarga y se registra su huella, la huella
- * debe seguir coincidiendo. Sin esto, una modificación del archivo (por
- * accidente o por un `curl` que escribió basura) pasaría desapercibida. */
+/* El harness real de WPT **no se versiona**: se descarga bajo demanda y se
+ * verifica por huella (`tools/wpt-harness.js`). Si está descargado, la huella
+ * debe coincidir; si no, es que aún no se ha bajado y no es un fallo. */
 const HARNESS_SHA = "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa";
-ok("el harness real de WPT está intacto (SHA-256 registrada)",
-  require("crypto").createHash("sha256")
-    .update(fs.readFileSync(path.join(RAIZ, "wpt", "upstream", "testharness.js")))
-    .digest("hex") === HARNESS_SHA);
+const rutaHarness = path.join(RAIZ, "wpt", "upstream", "testharness.js");
+const harnessDescargado = fs.existsSync(rutaHarness);
+if (harnessDescargado) {
+  ok("el harness real de WPT descargado coincide con la huella registrada",
+    require("crypto").createHash("sha256").update(fs.readFileSync(rutaHarness)).digest("hex") === HARNESS_SHA);
+} else {
+  ok("el harness real de WPT se descarga bajo demanda (aún no está)", true,
+    "node tools/wpt-harness.js --fetch");
+}
+ok("el harness real de WPT no está versionado (código de W3C, BSD-3-Clause)",
+  leer(".gitignore").indexOf("wpt/upstream/") !== -1);
+ok("el descargador del harness existe y registra su huella",
+  fs.existsSync(path.join(RAIZ, "tools", "wpt-harness.js")) &&
+  new RegExp(HARNESS_SHA).test(leer("tools/wpt-harness.js")));
 ok("el runner sabe ejecutarse contra el harness real",
   /--upstream/.test(leer("tools/run-wpt.js")) &&
   fs.existsSync(path.join(RAIZ, "wpt", "runner-upstream.html")));
 ok("el runner cuenta el `status` del harness (un TIMEOUT no es un OK)",
-  /falloHarness/.test(leer("tools/run-wpt.js")));
+  /resumenHarness\(res\.status\)/.test(leer("tools/run-wpt.js")));
+/* El shim local tiene que ser **estricto**: si se ablanda, la suite vuelve a
+ * pasar en verde con fallos que el harness real rechaza. */
+const shim = leer("wpt/local-harness/testharness.js");
+ok("el shim local aplica las reglas del harness real (no es permisivo)",
+  /same_value/.test(shim) && /esSubtipoDeError/.test(shim) &&
+  /errorHarness/.test(shim) && /TIEMPO_HARNESS/.test(shim) &&
+  /must return a 'thenable'/.test(shim));
+ok("el shim publica el estado del harness (lo cuenta el runner)",
+  /__WPT_STATUS__/.test(shim) && /__WPT_STATUS__/.test(leer("wpt/local-harness/testharnessreport.js")));
+ok("el corpus diferencial existe (prueba de que el shim y WPT concuerdan)",
+  fs.existsSync(path.join(RAIZ, "wpt", "diferencial")) &&
+  fs.readdirSync(path.join(RAIZ, "wpt", "diferencial")).some((f) => f.endsWith(".window.js")));
+ok("el comparador diferencial existe",
+  fs.existsSync(path.join(RAIZ, "tools", "wpt-diferencial.js")) &&
+  /upstream/.test(leer("tools/wpt-diferencial.js")));
 ok("la aserción auxiliar de la suite existe (WPT no trae comparación profunda)",
   /assert_deep_equals/.test(leer("wpt/resources/lwd-asserts.js")));
 ok("la suite cubre el códec con vectores dorados",
@@ -260,8 +285,13 @@ ok("la suite verifica que los datos no viajan como texto en el HTML",
   /hardcodeados/.test(leer("wpt/tests/document.window.js")));
 ok("la CI ejecuta la suite WPT en los tres navegadores",
   /npm run wpt/.test(ci) && /run-wpt\.js --\$\{\{ matrix\.browser \}\}/.test(ci));
-ok("package.json expone wpt, wpt:firefox y wpt:webkit",
-  /"wpt":/.test(leer("package.json")) && /"wpt:all":/.test(leer("package.json")));
+ok("la CI verifica la suite contra el harness real de WPT y el diferencial",
+  /run-wpt\.js --upstream --\$\{\{ matrix\.browser \}\}/.test(ci) &&
+  /wpt:diferencial/.test(ci) && /wpt-harness\.js --fetch/.test(ci));
+ok("package.json expone wpt, wpt:upstream y wpt:diferencial",
+  /"wpt":/.test(leer("package.json")) && /"wpt:all":/.test(leer("package.json")) &&
+  /"wpt:upstream"/.test(leer("package.json")) &&
+  /"wpt:diferencial"/.test(leer("package.json")));
 ok("wpt/README.md documenta la suite", fs.existsSync(path.join(RAIZ, "wpt", "README.md")));
 /* Guardián del guardián: el runner debe **detectar** un fallo deliberado.
  * Es la regresión que destapó el conteo ciego (`!x.estado`). Se ejecuta contra

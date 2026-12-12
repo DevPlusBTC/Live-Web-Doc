@@ -12,6 +12,10 @@ datasets/
 # Salidas de empaquetado
 *.tgz
 
+# Harness real de WPT: se descarga bajo demanda y se verifica por huella
+# (tools/wpt-harness.js). No se versiona: es código de W3C (BSD-3-Clause).
+wpt/upstream/
+
 # Sistema
 .DS_Store
 *.log

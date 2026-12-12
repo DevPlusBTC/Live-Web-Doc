@@ -39,16 +39,21 @@ El formato no cambia la licencia de los datos. El caso real
 (`sismologia.cl`). Si publicas un `.lwd` con datos de otros, conserva su licencia
 y su atribución en `<lwd-provenance>`.
 
-## Harness de WPT: BSD-3-Clause
+## Harness de WPT: BSD-3-Clause (no versionado)
 
-`wpt/upstream/testharness.js` no es código de LiveWebDoc: es el archivo
-`resources/testharness.js` del repositorio
-[`w3c/web-platform-tests`](https://github.com/web-platform-tests/wpt),
-descargado tal cual para ejecutar la suite con el harness real. Se distribuye
-bajo su licencia original, **BSD-3-Clause**, con el aviso de copyright de W3C.
-`wpt/upstream/testharnessreport.js` es el *stub* de integración del vendor.
+El harness `resources/testharness.js` del repositorio
+[`w3c/web-platform-tests`](https://github.com/web-platform-tests/wpt) no es
+código de LiveWebDoc y **no se incluye en el repositorio ni en el paquete npm**:
+es BSD-3-Clause, así que se descarga bajo demanda en la CI y se verifica por
+huella SHA-256 (`tools/wpt-harness.js`, `wpt/upstream/` está en `.gitignore`).
 
-El resto de `wpt/` (los `*.window.js`, el runner y el shim local) es MIT y sí es
+Como no se versiona, no hace falta gestionar su aviso de copyright dentro del
+repositorio; basta con que la CI lo descargue del origen oficial y compruebe que
+la huella coincide. Si WPT publica una versión nueva, la CI falla de forma
+explícita.
+
+El resto de `wpt/` — los `*.window.js`, los runners, el shim local
+(`local-harness/`), el corpus diferencial y la aserción auxiliar — es MIT y sí es
 contribución propia.
 
 ## Contribuir

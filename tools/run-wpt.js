@@ -81,6 +81,11 @@ const motor = process.argv.includes("--firefox") ? "firefox"
 const todos = process.argv.includes("--todos");
 const upstream = process.argv.includes("--upstream");
 const archivoFiltro = arg("--test");
+const json = process.argv.includes("--json");
+/* Directorio de pruebas, relativo a la raíz. `wpt/tests` es la suite de
+ * conformidad; `wpt/diferencial` es el corpus que se compara entre el shim y el
+ * harness real. */
+const dirPruebas = path.resolve(RAIZ, arg("--dir") || path.join("wpt", "tests"));
 
 /** @type {import("playwright-core")} */
 const pw = createRequire(path.join(RAIZ, "node_modules", "playwright-core", "package.json"))("playwright-core");
@@ -149,29 +154,50 @@ function servir(puerto) {
 
 async function main() {
   const navegador = pw[motor];
+  /* Contra el harness real el harness se descarga si no está: es código de
+   * W3C (BSD-3-Clause), así que no se versiona. */
+  if (upstream) {
+    const h = require("./wpt-harness.js");
+    if (!h.existe()) {
+      if (!json) console.log("descargando el harness real de WPT…");
+      await h.descargar();
+    } else {
+      const v = h.verificar();
+      if (!v.ok) throw new Error("el harness de WPT " + v.motivo + ": " + (v.hex || ""));
+    }
+  }
   const servidor = await servir(0);
   const puerto = servidor.address().port;
   const base = `http://127.0.0.1:${puerto}`;
 
-  const tests = fs.readdirSync(path.join(WPT, "tests"))
+  const tests = fs.readdirSync(dirPruebas)
     .filter(function (f) { return /\.window\.js$/.test(f); })
     .sort()
     .filter(function (f) { return !archivoFiltro || f.indexOf(archivoFiltro) !== -1; });
 
-  console.log(`\n=== web-platform-tests ${upstream ? "(harness real de WPT)" : "(shim local)"} · ${motor} · ${tests.length} archivos ===\n`);
+  if (!json) {
+    console.log(`\n=== web-platform-tests ${upstream ? "(harness real de WPT)" : "(shim local)"} · ${motor} · ${tests.length} archivos ===\n`);
+  }
 
   const b = await navegador.launch({ headless: true });
   const ctx = await b.newContext();
   const page = await ctx.newPage();
-  page.on("pageerror", function (e) { console.log("  [pageerror]", String(e).split("\n")[0]); });
-  page.on("console", function (m) {
-    if (m.type() === "error" || process.env.LWD_WPT_DEBUG) console.log("  [console]", m.text());
-  });
+  /* Con `--json` la salida es sólo el JSON: los avisos irían al mismo cauce y
+   * lo romperían. */
+  if (!json) {
+    page.on("pageerror", function (e) { console.log("  [pageerror]", String(e).split("\n")[0]); });
+    page.on("console", function (m) {
+      if (m.type() === "error" || process.env.LWD_WPT_DEBUG) console.log("  [console]", m.text());
+    });
+  }
 
   let fallos = 0;
+  let total = 0;
   const lineas = [];
+  const salidas = [];
   for (const archivo of tests) {
-    const url = `${base}/wpt/${upstream ? "runner-upstream.html" : "runner.html"}?test=${encodeURIComponent(archivo)}`;
+    const ruta = "/" + path.relative(RAIZ, path.join(dirPruebas, archivo)).split(path.sep).join("/");
+    const url = `${base}/wpt/${upstream ? "runner-upstream.html" : "runner.html"}?test=${encodeURIComponent(ruta)}`;
     await page.goto(url, { waitUntil: "load" });
     const res = await page.evaluate(async function () {
       const t0 = performance.now();
@@ -180,7 +206,7 @@ async function main() {
       let r = await window.__WPT_PENDIENTE__;
       if (!r) {
         r = { resultados: window.__WPT_RESULTS__ || [], errores: window.__WPT_ERRORES__ || [],
-              resumen: { total: 0, fallos: 0 } };
+              resumen: { total: 0, fallos: 0 }, status: window.__WPT_STATUS__ || null };
       }
       return { resultados: r.resultados, errores: r.errores, resumen: r.resumen,
                status: r.status || null, ms: Math.round(performance.now() - t0) };
@@ -192,20 +218,24 @@ async function main() {
         return { nombre: x.nombre, estado: x.estado === 0 ? "ok" : "error", mensaje: x.mensaje || "" };
       });
     }
-    if (upstream && process.env.LWD_WPT_DEBUG) {
-      console.log("  [status]", JSON.stringify(res.status), "| crudos:", JSON.stringify(res.resultados.slice(0, 2)));
-    }
     const n = res.resultados.length;
+    total += n;
     // `status` de harness: 0 = OK, 1 = ERROR, 2 = TIMEOUT, 3 = PRECONDITION_FAILED.
     // Un `TIMEOUT` puede llegar con todos los tests en PASS (la suite se cerró
     // por el tiempo global), así que hay que contarlo aparte de los resultados.
+    // Aplica a los dos harnesses: el shim estricto también lo reporta.
     const estadoHarness = res.status ? res.status.status : null;
-    const falloHarness = upstream && resumenHarness(res.status) > 0;
+    const falloHarness = resumenHarness(res.status) > 0;
     const f = contarFallos(res.resultados) + (falloHarness ? 1 : 0);
     fallos += f;
+    salidas.push({
+      archivo: archivo, pruebas: n, fallos: f, harness: estadoHarness, ms: res.ms,
+      resultados: res.resultados, errores: res.errores
+    });
     lineas.push(`  ${f === 0 ? "OK " : "FALLO"}  ${archivo}  ${n} pruebas, ${f} fallos` +
-                (upstream ? ` · harness ${estadoHarness === null ? "?" : estadoHarness}` : "") +
+                ` · harness ${estadoHarness === null ? "?" : estadoHarness}` +
                 ` (${res.ms} ms)`);
+    if (json) continue;
     console.log(lineas[lineas.length - 1]);
     if (falloHarness) {
       console.log(`        [harness] estado ${estadoHarness}: ${(res.status.message || "").split("\n")[0].slice(0, 160)}`);
@@ -221,8 +251,16 @@ async function main() {
   await b.close();
   await new Promise(function (r) { servidor.close(r); });
 
-  const total = lineas.reduce(function (a, l) { return a + Number(l.match(/(\d+) pruebas/)[1]); }, 0);
-  console.log(`\n  ${total} pruebas · ${fallos} fallos · ${motor}\n`);
+  if (json) {
+    console.log(JSON.stringify({
+      harness: upstream ? "upstream" : "local",
+      motor: motor,
+      directorio: path.relative(RAIZ, dirPruebas).split(path.sep).join("/"),
+      total: total, fallos: fallos, archivos: salidas
+    }));
+  } else {
+    console.log(`\n  ${total} pruebas · ${fallos} fallos · ${motor}\n`);
+  }
   process.exit(fallos === 0 ? 0 : 1);
 }
 

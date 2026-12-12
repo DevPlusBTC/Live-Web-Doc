@@ -26,6 +26,10 @@
     "wpt:all": "node tools/run-wpt.js && node tools/run-wpt.js --firefox && node tools/run-wpt.js --webkit",
     "wpt:upstream": "node tools/run-wpt.js --upstream",
     "wpt:upstream:all": "node tools/run-wpt.js --upstream && node tools/run-wpt.js --upstream --firefox && node tools/run-wpt.js --upstream --webkit",
+    "wpt:diferencial": "node tools/wpt-diferencial.js",
+    "wpt:diferencial:all": "node tools/wpt-diferencial.js && node tools/wpt-diferencial.js --firefox && node tools/wpt-diferencial.js --webkit",
+    "wpt:harness": "node tools/wpt-harness.js",
+    "wpt:harness:fetch": "node tools/wpt-harness.js --fetch",
     "gen:sismos": "node tools/gen-sismos.js"
   },
   "keywords": [
@@ -52,8 +56,14 @@
     "docs",
     "tests",
     "spec-v0.md",
-    "wpt",
     "README.md",
+    "wpt/README.md",
+    "wpt/runner.html",
+    "wpt/runner-upstream.html",
+    "wpt/local-harness",
+    "wpt/resources",
+    "wpt/tests",
+    "wpt/diferencial",
     "LICENSE",
     "CHANGELOG.md",
     "python"

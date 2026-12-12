@@ -2,7 +2,8 @@ name: CI
 
 # Verificación automática de LiveWebDoc en cada push y PR:
 #   1. `verificacion` — tests Node, suite Python, diferenciación JS↔Python,
-#      auditoría adversarial, contratos, build idempotente y validación integral
+#      auditoría adversarial, contratos, build idempotente, harness real de WPT
+#      descargado y verificado, diferencial shim↔WPT y validación integral
 #      (con el preview levantado).
 #   2. `navegadores` — e2e completo en Chromium, Firefox y WebKit.
 #
@@ -60,6 +61,18 @@ jobs:
       - name: web-platform-tests (Chromium)
         run: npm run wpt
 
+      # El harness real de WPT no se versiona: se descarga y se comprueba su
+      # huella. Si WPT publica una versión nueva, este paso falla de forma
+      # explícita en lugar de verificar contra algo distinto sin avisar.
+      - name: Harness real de WPT (descargar y verificar)
+        run: node tools/wpt-harness.js --fetch
+
+      # El shim local es un proxy del harness real. Este paso demuestra que no
+      # se ha ablandado: el corpus de `wpt/diferencial/` debe dictar lo mismo
+      # con el shim que con `resources/testharness.js`.
+      - name: Diferencial shim ↔ harness real de WPT
+        run: npm run wpt:diferencial
+
       - name: Auditoría adversarial
         run: npm run audit
 
@@ -110,7 +123,9 @@ jobs:
 
       # Portabilidad: la suite debe correr sin modificación sobre el harness
       # real de WPT (`resources/testharness.js`), que es el que usaría un grupo
-      # de trabajo. Sin esto, el shim local podría ocultar aserciones incompatibles.
+      # de trabajo. Sin esto, el shim local podría ocultar aserciones
+      # incompatibles. El harness se descarga (y se verifica su huella) si no
+      # está presente.
       - name: web-platform-tests (harness real de WPT)
         run: node tools/run-wpt.js --upstream --${{ matrix.browser }}
 

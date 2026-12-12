@@ -82,7 +82,7 @@
         }, Promise.resolve())
         // `?v=` invalida la caché de módulos: sin esto, una segunda pasada por
         // el mismo archivo no re-evalúa el módulo y las pruebas no se encolan.
-        .then(function () { return carga("/wpt/tests/" + archivo + "?v=" + Date.now()); })
+        .then(function () { return carga(archivo + "?v=" + Date.now()); })
         // Con `explicit_done`, `done()` es lo que cierra la suite: se llama
         // cuando el archivo ya se ejecutó. Los `promise_test` pendientes
         // completan después y el harness cierra al llegar el último.
