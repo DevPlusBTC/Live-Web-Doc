@@ -12,7 +12,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert");
-const { contarFallos } = require("../tools/run-wpt.js");
+const { contarFallos, resumenHarness } = require("../tools/run-wpt.js");
 
 test("wpt-runner: contarFallos cuenta los errores y sólo los errores", () => {
   assert.equal(contarFallos([]), 0, "sin resultados no hay fallos");
@@ -44,6 +44,19 @@ test("wpt-runner: un fallo real no puede pasar desapercibido", () => {
   assert.equal(conteoViejo, 0, "el conteo viejo era ciego (por eso existía el bug)");
   assert.equal(contarFallos(resultados), 1, "el conteo actual lo detecta");
   assert.notEqual(contarFallos(resultados), conteoViejo, "no puede converger con el conteo ciego");
+});
+
+test("wpt-runner: un `status` de harness distinto de 0 no puede declararse en verde", () => {
+  // El segundo punto ciego: con el harness real, la suite puede cerrarse por
+  // TIMEOUT con todos los tests en PASS (el harness no llegó a `all_done()`).
+  // Si el runner sólo mirara los resultados, eso se reportaría como OK.
+  const resumen = require("../tools/run-wpt.js").resumenHarness;
+  assert.equal(resumenHarness({ status: 0 }), 0, "harness 0 = sin fallo");
+  assert.equal(resumenHarness({ status: 1 }), 1, "harness 1 (ERROR) = fallo");
+  assert.equal(resumenHarness({ status: 2 }), 1, "harness 2 (TIMEOUT) = fallo");
+  assert.equal(resumenHarness({ status: 3 }), 1, "harness 3 (PRECONDITION_FAILED) = fallo");
+  assert.equal(resumenHarness(null), 0, "sin status = sin fallo");
+  assert.equal(resumenHarness({}), 0, "status ausente = sin fallo");
 });
 
 test("wpt-runner: los resultados con otros estados también son fallos", () => {

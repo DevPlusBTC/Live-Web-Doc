@@ -70,6 +70,10 @@ promise_test(function () {
   assert_equals(handle.soportado, true, "sync soportado en el navegador");
   assert_equals(handle.canal, "lwd-prueba", "nombre del canal");
   handle.stop();
+  // Un `promise_test` tiene que devolver un thenable; sin él WPT falla con
+  // "test body must return a 'thenable' object" y el fallo no es del código
+  // bajo prueba sino del propio test.
+  return Promise.resolve();
 }, "stream: sync entre pestañas");
 
 promise_test(function () {

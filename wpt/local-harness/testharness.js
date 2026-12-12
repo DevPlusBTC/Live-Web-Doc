@@ -241,7 +241,10 @@
     async_test: function (fn, nombre) {
       tests.push({ fn: fn, nombre: nombre || fn.name || "(sin nombre)", tipo: "async" });
     },
-    promise_rejects_js: function (p, ctor, nombre) {
+    /* Firma de WPT: `promise_rejects_js(test, ctor, promise, nombre)`. El
+     * primer argumento es el objeto de test; el shim lo ignora y sólo usa la
+     * promesa, el constructor esperado y el mensaje. */
+    promise_rejects_js: function (test, ctor, p, nombre) {
       return Promise.resolve(p).then(function () {
         throw AssertionError((nombre ? nombre + ": " : "") + "la promesa no rechazó");
       }, function (e) {

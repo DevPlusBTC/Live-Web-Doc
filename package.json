@@ -24,6 +24,8 @@
     "wpt:firefox": "node tools/run-wpt.js --firefox",
     "wpt:webkit": "node tools/run-wpt.js --webkit",
     "wpt:all": "node tools/run-wpt.js && node tools/run-wpt.js --firefox && node tools/run-wpt.js --webkit",
+    "wpt:upstream": "node tools/run-wpt.js --upstream",
+    "wpt:upstream:all": "node tools/run-wpt.js --upstream && node tools/run-wpt.js --upstream --firefox && node tools/run-wpt.js --upstream --webkit",
     "gen:sismos": "node tools/gen-sismos.js"
   },
   "keywords": [
@@ -50,6 +52,7 @@
     "docs",
     "tests",
     "spec-v0.md",
+    "wpt",
     "README.md",
     "LICENSE",
     "CHANGELOG.md",

@@ -234,6 +234,21 @@ ok("el runner local existe y usa Playwright",
 ok("el harness local de WPT existe",
   fs.existsSync(path.join(RAIZ, "wpt", "local-harness", "testharness.js")) &&
   fs.existsSync(path.join(RAIZ, "wpt", "local-harness", "testharnessreport.js")));
+/* El harness real de WPT: si se descarga y se registra su huella, la huella
+ * debe seguir coincidiendo. Sin esto, una modificación del archivo (por
+ * accidente o por un `curl` que escribió basura) pasaría desapercibida. */
+const HARNESS_SHA = "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa";
+ok("el harness real de WPT está intacto (SHA-256 registrada)",
+  require("crypto").createHash("sha256")
+    .update(fs.readFileSync(path.join(RAIZ, "wpt", "upstream", "testharness.js")))
+    .digest("hex") === HARNESS_SHA);
+ok("el runner sabe ejecutarse contra el harness real",
+  /--upstream/.test(leer("tools/run-wpt.js")) &&
+  fs.existsSync(path.join(RAIZ, "wpt", "runner-upstream.html")));
+ok("el runner cuenta el `status` del harness (un TIMEOUT no es un OK)",
+  /falloHarness/.test(leer("tools/run-wpt.js")));
+ok("la aserción auxiliar de la suite existe (WPT no trae comparación profunda)",
+  /assert_deep_equals/.test(leer("wpt/resources/lwd-asserts.js")));
 ok("la suite cubre el códec con vectores dorados",
   /vector dorado/.test(leer("wpt/tests/codec.window.js")) &&
   /ESPERADO/.test(leer("wpt/tests/codec.window.js")));

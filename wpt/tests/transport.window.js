@@ -66,7 +66,10 @@ test(function () {
   assert_throws_js(Error, function () { window.LWDTransport.busHub({}, {}); }, "busHub exige send");
 }, "transport: superficie y contrato");
 
-test(function () {
+// `promise_test` y no `test`: WPT marca como error de harness un `test()` al
+// que su función devuelve una promesa ("passed a function to `test` that
+// returned a value"), cosa que el shim local no exigía.
+promise_test(function () {
   var bus = busCompartido();
   var d = new window.LiveWebDocCore.LiveWebDoc({ nodeId: "a", meta: { policies: { c: { crdt: true } } }, data: { c: [{ id: 1 }] } });
   var t = window.LWDTransport.busHub(d, { send: bus.send, onMessage: bus.onMessage });

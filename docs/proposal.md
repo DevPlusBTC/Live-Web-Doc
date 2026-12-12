@@ -196,10 +196,10 @@ reduce el riesgo y el coste de la propuesta.
 | e2e por motor | **43/43 en Chromium 159, Firefox 159 y WebKit 2.48 (Safari 27.2)** |
 | `agent-check --strict` | 10/10 documentos conformes |
 | Auditoría adversarial | 189 casos, 0 fallos |
-| Validación integral | 72 comprobaciones, 0 fallos |
+| Validación integral | 76 comprobaciones, 0 fallos |
 | Escala (1M filas) | 3,1 s en Chromium, 20 KB de documento |
 | Segunda implementación (Python) | **1096 operaciones diferenciadas, 0 diferencias** |
-| web-platform-tests (`wpt/`) | **99 pruebas, 0 fallos** en Chromium 159, Firefox 159 y WebKit 2.48 |
+| web-platform-tests (`wpt/`) | **99 pruebas, 0 fallos** en Chromium 159, Firefox 159 y WebKit 2.48, con el harness real de WPT |
 | Modelo de amenaza | `spec-v0.md` §17 (resumen y medidas) |
 
 La implementación es JS puro, sin dependencias en tiempo de ejecución y con
@@ -211,7 +211,8 @@ runtime inline minificado de ~55 KB.
 2. **Crear el Community Group** y el repo de trabajo con `spec-v0.md`.
 3. **Portar la suite de tests** a `web-platform-tests` para que cualquier
    implementación pueda conformarse. **Hecha:** `wpt/` (13 archivos, 99
-   pruebas), ejecutable con `npm run wpt` y en matriz de navegadores en la CI.
+   pruebas), ejecutable con `npm run wpt` y en matriz de navegadores en la CI,
+   y **verificada sobre el harness real de WPT** (`npm run wpt:upstream:all`).
 4. **Implementación independiente** (otro lenguaje o runtime) para validar la
    spec sin ambigüedades. **Hecha:** `python/lwdpy` (Python, solo estándar),
    verificada por diferenciación (`tools/cross-check.js`).

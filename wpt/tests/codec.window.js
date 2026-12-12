@@ -74,53 +74,47 @@ function ascii(s) {
 }
 function u16str(s) { return u16(s.length).concat(ascii(s)); }
 
-promise_test(function () {
+promise_test(function (t) {
   var b = bytes(ascii("XXXXX").concat([2], u32(0)));
-  return promise_rejects_exactly(window.LWDCodec.unpack(btoa(String.fromCharCode.apply(null, b)), { gzip: false }),
-    Error, "codec: cabecera desconocida rechazada");
+  return promise_rejects_js(t, Error, window.LWDCodec.unpack(btoa(String.fromCharCode.apply(null, b)), { gzip: false }), "codec: cabecera desconocida rechazada");
 }, "codec: cabecera desconocida");
 
-promise_test(function () {
+promise_test(function (t) {
   var b = bytes(ascii("LWD2C").concat([9], u32(0)));
-  return promise_rejects_exactly(window.LWDCodec.unpack(btoa(String.fromCharCode.apply(null, b)), { gzip: false }),
-    Error, "codec: versión mayor rechazada");
+  return promise_rejects_js(t, Error, window.LWDCodec.unpack(btoa(String.fromCharCode.apply(null, b)), { gzip: false }), "codec: versión mayor rechazada");
 }, "codec: versión de códec mayor rechazada");
 
-promise_test(function () {
+promise_test(function (t) {
   // colección "c", 1 fila, 1 columna "v" tipo string, codificación 9 (inexistente)
   var b = bytes(ascii("LWD2C").concat([2], u32(1))
     .concat(u16str("c"), u32(1), u16(1))
     .concat(u16str("v"), [4], [9], [0]));
-  return promise_rejects_exactly(window.LWDCodec.unpack(btoa(String.fromCharCode.apply(null, b)), { gzip: false }),
-    Error, "codec: codificación desconocida rechazada");
+  return promise_rejects_js(t, Error, window.LWDCodec.unpack(btoa(String.fromCharCode.apply(null, b)), { gzip: false }), "codec: codificación desconocida rechazada");
 }, "codec: codificación desconocida rechazada");
 
-promise_test(function () {
+promise_test(function (t) {
   // dict con 1 entrada pero índice 5
   var b = bytes(ascii("LWD2C").concat([2], u32(1))
     .concat(u16str("c"), u32(1), u16(1))
     .concat(u16str("v"), [4], [1], [0])
     .concat(u32(1), u16str("a"), [5]));
-  return promise_rejects_exactly(window.LWDCodec.unpack(btoa(String.fromCharCode.apply(null, b)), { gzip: false }),
-    Error, "codec: índice de diccionario fuera de rango rechazado");
+  return promise_rejects_js(t, Error, window.LWDCodec.unpack(btoa(String.fromCharCode.apply(null, b)), { gzip: false }), "codec: índice de diccionario fuera de rango rechazado");
 }, "codec: índice de diccionario fuera de rango");
 
-promise_test(function () {
+promise_test(function (t) {
   // rle con 0 tramos para 1 fila no nula
   var b = bytes(ascii("LWD2C").concat([2], u32(1))
     .concat(u16str("c"), u32(1), u16(1))
     .concat(u16str("b"), [1], [3], [0], u32(0)));
-  return promise_rejects_exactly(window.LWDCodec.unpack(btoa(String.fromCharCode.apply(null, b)), { gzip: false }),
-    Error, "codec: rle truncado rechazado");
+  return promise_rejects_js(t, Error, window.LWDCodec.unpack(btoa(String.fromCharCode.apply(null, b)), { gzip: false }), "codec: rle truncado rechazado");
 }, "codec: rle truncado rechazado");
 
-promise_test(function () {
+promise_test(function (t) {
   // dictionary sobre un tipo que no es string
   var b = bytes(ascii("LWD2C").concat([2], u32(1))
     .concat(u16str("c"), u32(1), u16(1))
     .concat(u16str("v"), [2], [1], [0], u32(1), u16str("a"), [0]));
-  return promise_rejects_exactly(window.LWDCodec.unpack(btoa(String.fromCharCode.apply(null, b)), { gzip: false }),
-    Error, "codec: dictionary sobre entero rechazado");
+  return promise_rejects_js(t, Error, window.LWDCodec.unpack(btoa(String.fromCharCode.apply(null, b)), { gzip: false }), "codec: dictionary sobre entero rechazado");
 }, "codec: dictionary sobre un tipo que no es string");
 
 /* --- ida y vuelta (coherencia interna del codificador) --- */

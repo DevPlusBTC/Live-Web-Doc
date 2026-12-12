@@ -105,8 +105,14 @@ jobs:
       - name: Navegadores de Playwright
         run: npx playwright install --with-deps chromium firefox webkit
 
-      - name: web-platform-tests
+      - name: web-platform-tests (harness local)
         run: node tools/run-wpt.js --${{ matrix.browser }}
+
+      # Portabilidad: la suite debe correr sin modificación sobre el harness
+      # real de WPT (`resources/testharness.js`), que es el que usaría un grupo
+      # de trabajo. Sin esto, el shim local podría ocultar aserciones incompatibles.
+      - name: web-platform-tests (harness real de WPT)
+        run: node tools/run-wpt.js --upstream --${{ matrix.browser }}
 
       - name: e2e completo (con el preview)
         run: |

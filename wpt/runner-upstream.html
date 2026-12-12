@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>WPT upstream · LiveWebDoc</title>
+<!-- El harness real de WPT, cargado como script clásico **síncrono**: si se
+     cargara con fetch/import, el evento `load` habría pasado ya cuando el
+     harness registra su callback de `all_loaded`, y la suite nunca llegaría a
+     `all_done()` (acabaría por el tiempo de espera global, 10 s). -->
+<script src="/wpt/upstream/testharness.js"></script>
+</head>
+<body>
+<script>
+/* Contexto de ejecución contra el harness **real** de web-platform-tests
+ * (`wpt/upstream/testharness.js`, el mismo archivo que sirve WPT). Es la
+ * prueba de portabilidad de la suite: los `*.window.js` se cargan sin
+ * modificación, con `test()`/`assert_*` de WPT y no con el shim local.
+ */
+(function () {
+  var params = new URLSearchParams(location.search);
+  var archivo = params.get("test") || "";
+  window.__WPT_ERRORES__ = [];
+  window.__WPT_RESULTADOS__ = [];
+
+  // El runtime es UMD: se evalúa con `new Function` para que la fábrica vea el
+  // `window` real (un `import` lo evaluaría en un ámbito de módulo).
+  function evaluar(ruta) {
+    return fetch(ruta).then(function (r) { return r.text(); }).then(function (fuente) {
+      try {
+        window.__WPT_FUENTE__ = fuente;
+        // eslint-disable-next-line no-new-func
+        new Function(fuente).call(window);
+      } finally {
+        delete window.__WPT_FUENTE__;
+      }
+    });
+  }
+
+  // Los `*.window.js` son módulos: se inyectan como `<script type="module">`.
+  function carga(ruta) {
+    return new Promise(function (resolver, rechazar) {
+      var s = document.createElement("script");
+      s.type = "module";
+      s.src = ruta;
+      s.onload = function () { resolver(); };
+      s.onerror = function () { rechazar(new Error("fallo al cargar " + ruta)); };
+      document.head.appendChild(s);
+    });
+  }
+
+  var RUNTIME = ["/src/core.js", "/src/codec.js", "/src/stream.js", "/src/transport.js"];
+
+  window.__WPT_PENDIENTE__ = Promise.resolve()
+    .then(function () {
+      // Aserción auxiliar de la suite (WPT no trae comparación profunda).
+      return evaluar("/wpt/resources/lwd-asserts.js");
+    })
+    .then(function () {
+      // Silencia la salida DOM del harness (tabla de resultados) y activa
+      // `explicit_done`: sin esto, el primer test síncrono completaría la
+      // suite, porque `all_loaded` ya es true cuando el módulo se ejecuta
+      // (después de `load`) y el harness cree que no queda nada pendiente.
+      window.setup({ output: false, explicit_done: true });
+      window.add_result_callback(function (t) {
+        window.__WPT_RESULTADOS__.push({
+          nombre: t.name,
+          estado: t.status,
+          mensaje: t.message || ""
+        });
+      });
+      return new Promise(function (resolver) {
+        window.add_completion_callback(function (tests, status) {
+          window.__WPT_LISTO__ = {
+            resultados: window.__WPT_RESULTADOS__,
+            errores: window.__WPT_ERRORES__,
+            status: { status: status.status, message: status.message || "" }
+          };
+          resolver(window.__WPT_LISTO__);
+        });
+        RUNTIME.reduce(function (p, ruta) {
+          return p.then(function () { return evaluar(ruta); });
+        }, Promise.resolve())
+        // `?v=` invalida la caché de módulos: sin esto, una segunda pasada por
+        // el mismo archivo no re-evalúa el módulo y las pruebas no se encolan.
+        .then(function () { return carga("/wpt/tests/" + archivo + "?v=" + Date.now()); })
+        // Con `explicit_done`, `done()` es lo que cierra la suite: se llama
+        // cuando el archivo ya se ejecutó. Los `promise_test` pendientes
+        // completan después y el harness cierra al llegar el último.
+        .then(function () { window.done(); });
+      });
+    })
+    .catch(function (e) {
+      window.__WPT_ERRORES__.push(String((e && e.stack) || e));
+      window.__WPT_LISTO__ = {
+        resultados: window.__WPT_RESULTADOS__,
+        errores: window.__WPT_ERRORES__,
+        status: { status: -1, message: "error al cargar" }
+      };
+      return window.__WPT_LISTO__;
+    });
+})();
+</script>
+</body>
+</html>

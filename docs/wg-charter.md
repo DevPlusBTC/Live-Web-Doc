@@ -210,10 +210,10 @@ en primitivas que ya existen en la plataforma web.
 | e2e por motor | 43/43 en Chromium 159, Firefox 159 y WebKit 2.48 |
 | `tools/agent-check.js --strict` | 10/10 documentos conformes |
 | Auditoría adversarial | 189 casos, 0 fallos |
-| Validación integral | 72 comprobaciones, 0 fallos |
+| Validación integral | 76 comprobaciones, 0 fallos |
 | Escala (1M filas) | 3,1 s en Chromium, documento de 20 KB |
 | Segunda implementación (Python) | 1096 operaciones diferenciadas, 0 diferencias |
-| `wpt/` | 99 pruebas, 0 fallos en los tres motores |
+| `wpt/` | 99 pruebas, 0 fallos en los tres motores, con el harness real de WPT |
 | Modelo de amenaza | `spec-v0.md` §17 (resumen y medidas) |
 
 ## 16. Anexo B — Texto de presentación (English)

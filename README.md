@@ -91,7 +91,7 @@ node tools/build-lwd.js examples/src/informe.json -o examples/informe.lwd
 # 3) Verificar la entrega
 npm install
 npm test                            # 191 tests
-npm run validate                    # 72 comprobaciones
+npm run validate                    # 76 comprobaciones
 ```
 
 Ejemplos incluidos: `informe`, `catalogo`, `procedencia`, `gobernanza`, `red`
@@ -148,7 +148,7 @@ Medido con 5.000 filas × 7 columnas (Node 20):
 ### Peso
 
 El runtime viaja inline (autocontenido) y el build lo minifica con `terser`
-(sólo dependencia de desarrollo): **57,8 KB** (codec 13,4 · core 26,9 ·
+(sólo dependencia de desarrollo): **57,9 KB** (codec 13,4 · core 27,0 ·
 runtime 8,4 · transporte 4,5 · stream 2,4 · persist 2,3). Un documento pequeño
 queda en 64–68 KB; el caso real (118.004 filas) en **3.365,9 KB** (gzip
 2.471,6 · brotli 2.457,5).
@@ -161,15 +161,15 @@ Toda limitación declarada está comprobada; nada queda como enunciado.
 |---|---|
 | `npm test` | **191 tests, 0 fallos** (1 omitido en local; 3 en CI sin la caché del caso real) |
 | e2e en navegador (Chromium 159, Firefox 159 y WebKit 2.48) | **43/43 en los tres** |
-| `web-platform-tests` (`wpt/`) | **99 pruebas, 0 fallos** en los tres motores |
+| `web-platform-tests` (`wpt/`) | **99 pruebas, 0 fallos** en los tres motores, con el harness real de WPT |
 | Diferenciación JS ↔ Python | **1096 operaciones, 0 diferencias** |
 | Suite propia de Python | 22 casos, OK |
 | Auditoría adversarial (`npm run audit`) | **189 casos, 0 fallos** |
-| Validación integral (`npm run validate`) | **72 comprobaciones, 0 fallos** |
+| Validación integral (`npm run validate`) | **76 comprobaciones, 0 fallos** |
 | Contratos de agente (`agent-check --strict`) | **10/10** documentos conformes |
 | Accesibilidad (`tests/a11y.test.js` + e2e) | **9 casos** + 4 e2e de teclado, semántica y regiones vivas |
 | Build de demos | byte-idéntico (dos pasadas) |
-| `npm pack --dry-run` | 130 ficheros · 10,9 MB desempaquetado · 6,46 MB tarball |
+| `npm pack --dry-run` | 152 ficheros · 11,3 MB desempaquetado · 6,6 MB tarball |
 
 Reproducir:
 
@@ -177,6 +177,7 @@ Reproducir:
 npm test
 npm run cross:check     # JS ↔ Python
 npm run wpt:all         # Chromium + Firefox + WebKit
+npm run wpt:upstream:all # lo mismo, con el harness real de WPT
 npm run audit
 npm run validate
 node tests/browser.test.js http://127.0.0.1:8080/ chromium,firefox,webkit

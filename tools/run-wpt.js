@@ -6,10 +6,16 @@
  *   node tools/run-wpt.js --firefox
  *   node tools/run-wpt.js --webkit
  *   node tools/run-wpt.js --todos
+ *   node tools/run-wpt.js --upstream   # harness real de WPT (portabilidad)
  *
  * Sirve la raíz del repositorio sobre HTTP (los workers, `importScripts` y
  * `crypto.subtle` lo exigen), carga `wpt/local-harness/testharness.js` en cada
  * contexto, sirve los `*.window.js` como módulos y recoge `__WPT_RESULTS__`.
+ *
+ * Con `--upstream` usa `wpt/upstream/testharness.js` (el archivo que sirve el
+ * propio WPT) y `wpt/runner-upstream.html`: es la comprobación de que la suite
+ * es portable a un checkout real de `web-platform-tests` sin tocar los
+ * `*.window.js`.
  *
  * @author LiveWebDoc
  * @license MIT
@@ -42,17 +48,38 @@ function contarFallos(resultados) {
   return (resultados || []).filter(function (x) { return x.estado !== "ok"; }).length;
 }
 
-module.exports = { contarFallos: contarFallos, RAIZ: RAIZ, WPT: WPT, NAVEGADORES: NAVEGADORES };
+/**
+ * Número de fallos que aporta el `status` del harness de WPT.
+ *
+ * Con el harness real, la suite puede cerrarse por el tiempo de espera global
+ * con todos los tests en PASS (el harness no llegó a `all_done()`), así que el
+ * estado del harness es un fallo en sí mismo y no puede ignorarse. Códigos:
+ * 0 = OK, 1 = ERROR, 2 = TIMEOUT, 3 = PRECONDITION_FAILED.
+ *
+ * @param {{status: number}|null} status
+ * @returns {number}
+ */
+function resumenHarness(status) {
+  if (!status || typeof status.status !== "number") return 0;
+  return status.status === 0 ? 0 : 1;
+}
+
+module.exports = { contarFallos: contarFallos, resumenHarness: resumenHarness,
+                   RAIZ: RAIZ, WPT: WPT, NAVEGADORES: NAVEGADORES };
 
 function arg(nombre) {
+  // Acepta tanto `--test codec` como `--test=codec`.
   const i = process.argv.indexOf(nombre);
-  if (i === -1) return null;
-  return process.argv[i + 1];
+  if (i !== -1) return process.argv[i + 1] || null;
+  const prefijo = nombre + "=";
+  const conPrefijo = process.argv.find(function (a) { return a.indexOf(prefijo) === 0; });
+  return conPrefijo ? conPrefijo.slice(prefijo.length) : null;
 }
 
 const motor = process.argv.includes("--firefox") ? "firefox"
   : process.argv.includes("--webkit") ? "webkit" : "chromium";
 const todos = process.argv.includes("--todos");
+const upstream = process.argv.includes("--upstream");
 const archivoFiltro = arg("--test");
 
 /** @type {import("playwright-core")} */
@@ -131,18 +158,21 @@ async function main() {
     .sort()
     .filter(function (f) { return !archivoFiltro || f.indexOf(archivoFiltro) !== -1; });
 
-  console.log(`\n=== web-platform-tests · ${motor} · ${tests.length} archivos ===\n`);
+  console.log(`\n=== web-platform-tests ${upstream ? "(harness real de WPT)" : "(shim local)"} · ${motor} · ${tests.length} archivos ===\n`);
 
   const b = await navegador.launch({ headless: true });
   const ctx = await b.newContext();
   const page = await ctx.newPage();
   page.on("pageerror", function (e) { console.log("  [pageerror]", String(e).split("\n")[0]); });
-  page.on("console", function (m) { if (m.type() === "error") console.log("  [console]", m.text()); });
+  page.on("console", function (m) {
+    if (m.type() === "error" || process.env.LWD_WPT_DEBUG) console.log("  [console]", m.text());
+  });
 
   let fallos = 0;
   const lineas = [];
   for (const archivo of tests) {
-    await page.goto(`${base}/wpt/runner.html?test=${encodeURIComponent(archivo)}`, { waitUntil: "load" });
+    const url = `${base}/wpt/${upstream ? "runner-upstream.html" : "runner.html"}?test=${encodeURIComponent(archivo)}`;
+    await page.goto(url, { waitUntil: "load" });
     const res = await page.evaluate(async function () {
       const t0 = performance.now();
       // El runner evalúa los módulos y resuelve con el resultado; si un módulo
@@ -153,13 +183,33 @@ async function main() {
               resumen: { total: 0, fallos: 0 } };
       }
       return { resultados: r.resultados, errores: r.errores, resumen: r.resumen,
-               ms: Math.round(performance.now() - t0) };
+               status: r.status || null, ms: Math.round(performance.now() - t0) };
     });
+    // El harness real numera el estado (0 = PASS); el shim local usa "ok".
+    // Se normaliza a "ok"/"error" para que `contarFallos` valga para los dos.
+    if (upstream) {
+      res.resultados = res.resultados.map(function (x) {
+        return { nombre: x.nombre, estado: x.estado === 0 ? "ok" : "error", mensaje: x.mensaje || "" };
+      });
+    }
+    if (upstream && process.env.LWD_WPT_DEBUG) {
+      console.log("  [status]", JSON.stringify(res.status), "| crudos:", JSON.stringify(res.resultados.slice(0, 2)));
+    }
     const n = res.resultados.length;
-    const f = contarFallos(res.resultados);
+    // `status` de harness: 0 = OK, 1 = ERROR, 2 = TIMEOUT, 3 = PRECONDITION_FAILED.
+    // Un `TIMEOUT` puede llegar con todos los tests en PASS (la suite se cerró
+    // por el tiempo global), así que hay que contarlo aparte de los resultados.
+    const estadoHarness = res.status ? res.status.status : null;
+    const falloHarness = upstream && resumenHarness(res.status) > 0;
+    const f = contarFallos(res.resultados) + (falloHarness ? 1 : 0);
     fallos += f;
-    lineas.push(`  ${f === 0 ? "OK " : "FALLO"}  ${archivo}  ${n} pruebas, ${f} fallos (${res.ms} ms)`);
+    lineas.push(`  ${f === 0 ? "OK " : "FALLO"}  ${archivo}  ${n} pruebas, ${f} fallos` +
+                (upstream ? ` · harness ${estadoHarness === null ? "?" : estadoHarness}` : "") +
+                ` (${res.ms} ms)`);
     console.log(lineas[lineas.length - 1]);
+    if (falloHarness) {
+      console.log(`        [harness] estado ${estadoHarness}: ${(res.status.message || "").split("\n")[0].slice(0, 160)}`);
+    }
     for (const r of res.resultados.filter(function (x) { return x.estado !== "ok"; })) {
       console.log(`        ✗ ${r.nombre}`);
       console.log(`          ${(r.mensaje || "").split("\n")[0].slice(0, 160)}`);

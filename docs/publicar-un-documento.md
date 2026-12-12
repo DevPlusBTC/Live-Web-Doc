@@ -138,7 +138,7 @@ El runtime ya emite semántica accesible para las vistas (spec §5.1). En tu
 ## 4. Verificar antes de publicar
 
 ```bash
-node tools/validate.js                 # 72 comprobaciones integrales
+node tools/validate.js                 # 76 comprobaciones integrales
 node tools/agent-check.js examples --strict
 node tools/build-sitemap.js examples https://tus-dominio.example
 node --test tests/a11y.test.js         # 9 casos de accesibilidad

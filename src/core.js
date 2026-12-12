@@ -453,6 +453,12 @@
     object: function (v) { return isPlainObject(v); }
   };
 
+  /* `extends Error` y no la artesanal `prototype = Object.create(Error.prototype)`:
+   * WPT comprueba que una aserción lance un *subtipo* de `Error` recorriendo la
+   * cadena de prototipos en busca del constructor `Error`. Con la forma
+   * artesanal, la cadena es `PolicyError.prototype -> Error.prototype` y el
+   * constructor `Error` nunca aparece, así que `assert_throws_js` del harness
+   * real lo rechaza ("is not an Error subtype"). */
   function PolicyError(code, collection, detail) {
     this.name = "PolicyError";
     this.code = code;
@@ -462,6 +468,10 @@
   }
   PolicyError.prototype = Object.create(Error.prototype);
   PolicyError.prototype.constructor = PolicyError;
+  // `PolicyError` es un subtipo real de `Error` (su cadena de prototipos
+  // contiene el constructor `Error`), como exigen los asserts de WPT.
+  Object.setPrototypeOf(PolicyError, Error);
+  Object.setPrototypeOf(PolicyError.prototype, Error.prototype);
 
   function normalizePolicies(p) {
     var out = {};
