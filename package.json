@@ -3,6 +3,15 @@
   "version": "0.2.0",
   "description": "LiveWebDoc (LWD): documentos vivos de datos — estándar v0.2, runtime de referencia y demos.",
   "license": "MIT",
+  "author": "Dev Plus Desarrollo",
+  "homepage": "https://github.com/DevPlusBTC/Live-Web-Doc#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DevPlusBTC/Live-Web-Doc.git"
+  },
+  "bugs": {
+    "url": "https://github.com/DevPlusBTC/Live-Web-Doc/issues"
+  },
   "scripts": {
     "test": "node --test tests/core.test.js tests/policies.test.js tests/codec.test.js tests/crdt.test.js tests/crdt-invariants.test.js tests/stream.test.js tests/transport.test.js tests/persist.test.js tests/agent.test.js tests/build.test.js tests/minify.test.js tests/runtime.test.js tests/agent-skill.test.js tests/inflate.test.js tests/a11y.test.js tests/security.test.js tests/cross-impl.test.js tests/caso-sismos.test.js tests/gen-sismos.test.js tests/serve.test.js tests/diferido.test.js",
     "build:examples": "node tools/gen-sismos.js && node tools/build-lwd.js examples/src/informe.json -o examples/informe.lwd && node tools/build-lwd.js examples/src/catalogo.json -o examples/catalogo.lwd && node tools/build-lwd.js examples/src/procedencia.json -o examples/procedencia.lwd && node tools/build-lwd.js examples/src/gobernanza.json -o examples/gobernanza.lwd && node tools/build-lwd.js examples/src/persistido.json -o examples/persistido.lwd && node tools/build-lwd.js examples/src/escala.json -o examples/escala.lwd && node tools/build-lwd.js examples/src/red.json -o examples/red.lwd && node tools/build-lwd.js examples/src/agente.json -o examples/agente.lwd && node tools/build-lwd.js examples/src/consultas.json -o examples/consultas.lwd && node tools/build-lwd.js examples/src/diferido.json -o examples/diferido.lwd && cp examples/src/index.html examples/index.html",
@@ -40,7 +49,11 @@
     "document",
     "data",
     "reactive",
-    "standard"
+    "standard",
+    "web-standards",
+    "living-data-documents",
+    "html5",
+    "dataset"
   ],
   "engines": {
     "node": ">=18"
