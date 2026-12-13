@@ -14,6 +14,7 @@ LiveWebDoc. Todo lo que hay en este directorio forma parte de la entrega.
 | Entender el archivo por dentro | [Formato `.lwd`](formato-lwd.md) |
 | Comparar con otras formas de publicar | [Adopción y migración](adopcion.md) |
 | Ver la spec formal | [`spec-v0.md`](../spec-v0.md) |
+| Publicar con buen criterio | [Prácticas recomendadas](practicas-recomendadas.md) |
 | Ver un caso real con datos reales | [Caso real: sismicidad de Chile](caso-sismos.md) |
 | Estandarizarlo | [Propuesta](proposal.md) · [Carta WG](wg-charter.md) · [Carta CG](wicg-charter.md) |
 | Saber licencias | [Licencias](licencias.md) |
@@ -27,7 +28,9 @@ LiveWebDoc. Todo lo que hay en este directorio forma parte de la entrega.
 [Formato `.lwd`](formato-lwd.md), [Preguntas frecuentes](preguntas-frecuentes.md).
 
 **Que publican documentos**:
-[Publicar un documento](publicar-un-documento.md), [Referencia de la API](api.md),
+[Publicar un documento](publicar-un-documento.md),
+[Prácticas recomendadas](practicas-recomendadas.md),
+[Referencia de la API](api.md),
 [Caso real](caso-sismos.md), [Adopción y migración](adopcion.md).
 
 **Que lo implementan o lo estandarizan**:

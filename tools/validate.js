@@ -65,11 +65,13 @@ const requeridos = [
   "tools/audit.js", "tools/audit-runtime.js", "tools/audit-codec.js", "tools/audit-net.js", "tools/validate.js",
   "tools/size-budget.js", "tools/serve.js", "SECURITY.md", "CONTRIBUTING.md",
   "docs/agent-contract.md", "docs/agent-skill.md",
-  "docs/proposal.md", "docs/wicg-charter.md",
+  "docs/proposal.md", "docs/wicg-charter.md", "docs/practicas-recomendadas.md",
+  "tools/benchmarks.js", "tools/integridad.js", "tools/rangos.js", "tools/diferido.js",
   "CHANGELOG.md", "tests/security.test.js",
   "examples/index.html", "examples/sitemap.xml", "examples/robots.txt",
   "examples/informe.lwd", "examples/catalogo.lwd", "examples/procedencia.lwd", "examples/gobernanza.lwd",
-  "examples/persistido.lwd", "examples/red.lwd", "examples/agente.lwd", "examples/consultas.lwd", "examples/escala.lwd"
+  "examples/persistido.lwd", "examples/red.lwd", "examples/agente.lwd", "examples/consultas.lwd", "examples/escala.lwd",
+  "examples/diferido.lwd"
 ];
 const faltan = requeridos.filter((p) => !existe(p));
 ok("ficheros requeridos presentes", faltan.length === 0, "faltan: " + faltan.join(", "));
@@ -122,7 +124,7 @@ ok("los .lwd declaran la versión 0.2", metaV === "0.2", "meta=" + metaV);
 /* ---------------- 4. enlaces y referencias ---------------- */
 
 console.log("\n— enlaces y referencias —");
-const docs = ["README.md", "spec-v0.md", "vision.md", "docs/agent-contract.md", "docs/agent-skill.md"];
+const docs = ["README.md", "spec-v0.md", "vision.md", "docs/README.md", "docs/agent-contract.md", "docs/agent-skill.md", "docs/practicas-recomendadas.md"];
 const rotos2 = [];
 docs.forEach((d) => {
   const txt = leer(d);
@@ -131,7 +133,9 @@ docs.forEach((d) => {
   while ((mm = re.exec(txt))) {
     const dest = mm[1].split("#")[0];
     if (!dest || /^(https?:|mailto:)/.test(dest)) continue;
-    if (!existe(dest)) rotos2.push(d + " → " + dest);
+    // Los enlaces son relativos al fichero que los contiene.
+    const resuelto = dest.startsWith("/") ? dest.slice(1) : path.join(path.dirname(d), dest);
+    if (!existe(resuelto)) rotos2.push(d + " → " + dest);
   }
 });
 ok("enlaces internos de los docs resuelven", rotos2.length === 0, rotos2.join(", "));
@@ -294,6 +298,11 @@ ok("package.json expone wpt, wpt:upstream y wpt:diferencial",
   /"wpt:upstream"/.test(leer("package.json")) &&
   /"wpt:diferencial"/.test(leer("package.json")));
 ok("wpt/README.md documenta la suite", fs.existsSync(path.join(RAIZ, "wpt", "README.md")));
+ok("package.json expone los benchmarks y las herramientas nuevas",
+  /"benchmarks":/.test(leer("package.json")) &&
+  /"integridad.js"|tools\/integridad\.js/.test(leer("README.md") + leer("docs/api.md")) &&
+  /tools\/rangos\.js/.test(leer("docs/guia-despliegue.md") + leer("docs/preguntas-frecuentes.md")) &&
+  /tools\/diferido\.js/.test(leer("docs/guia-despliegue.md") + leer("docs/preguntas-frecuentes.md")));
 /* Guardián del guardián: el runner debe **detectar** un fallo deliberado.
  * Es la regresión que destapó el conteo ciego (`!x.estado`). Se ejecuta contra
  * la suite real en Chromium y cuente lo que cuente, el fallo inyectado debe

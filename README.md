@@ -95,8 +95,8 @@ npm run validate                    # 83 comprobaciones
 ```
 
 Ejemplos incluidos: `informe`, `catalogo`, `procedencia`, `gobernanza`, `red`
-(CRDT + streaming), `agente`, `consultas`, `escala` (5.000 filas), `persistido`
-y `sismos` (caso real, 118.004 filas).
+(CRDT + streaming), `agente`, `consultas`, `escala` (5.000 filas), `diferido`
+(carga diferida), `persistido` y `sismos` (caso real, 118.004 filas).
 
 > **Ojo con la extensión.** El formato es `.lwd`, pero los navegadores no la
 > reconocen y la abren como texto. Usa la copia `.html` que genera el
@@ -187,8 +187,8 @@ Medido con 5.000 filas × 7 columnas (Node 20):
 ### Peso
 
 El runtime viaja inline (autocontenido) y el build lo minifica con `terser`
-(sólo dependencia de desarrollo): **60,2 KB** (codec 13,4 · core 27,3 ·
-runtime 8,4 · transporte 6,5 · stream 2,4 · persist 2,3). Un documento pequeño
+(sólo dependencia de desarrollo): **60,3 KB** (codec 13,4 · core 27,3 ·
+runtime 8,5 · transporte 6,5 · stream 2,4 · persist 2,3). Un documento pequeño
 queda en 64–68 KB; el caso real (118.004 filas) en **3.368,4 KB** (gzip
 2.471,6 · brotli 2.457,5).
 
@@ -208,6 +208,7 @@ Toda limitación declarada está comprobada; nada queda como enunciado.
 | Validación integral (`npm run validate`) | **83 comprobaciones, 0 fallos** |
 | Contratos de agente (`agent-check --strict`) | **11/11** documentos conformes |
 | Accesibilidad (`tests/a11y.test.js` + e2e) | **9 casos** + 4 e2e de teclado, semántica y regiones vivas |
+| Benchmarks (`npm run benchmarks`) | 20.000 filas: `.lwd` **143 KB** vs 1.575 KB de HTML estático/JSON embebido |
 | Build de demos | byte-idéntico (dos pasadas) |
 | `npm pack --dry-run` | 161 ficheros · 11,3 MB desempaquetado · 6,6 MB tarball · 0 de `wpt/upstream` |
 

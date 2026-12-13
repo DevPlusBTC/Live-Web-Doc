@@ -47,9 +47,7 @@ La auditoría adversarial se ejecuta con `npm run audit` (189 casos, 0 fallos).
 **Pendiente de producto/adopción:**
 
 - `D3`: registrar el **MIME** en IANA.
-- `D7`: prácticas recomendadas (pendiente).
 - Publicación en **PyPI** (npm ya está listo).
-- **Benchmarks** comparativos contra HTML estático/JSON en varios navegadores.
 - **Localización** (hoy `lang` y textos de los demos en español/inglés).
 - Matriz **móvil** (Safari iOS, Chrome Android).
 - **Validación de a11y** con un lector de pantalla real (requiere un tercero).
@@ -58,6 +56,9 @@ Cerrado en esta entrega: suite de conformidad en **WPT real** (con el harness de
 `w3c/web-platform-tests` y un shim local que aplica las mismas reglas), ETag y
 caché, presupuesto de tamaño en CI, `SECURITY.md` y `CONTRIBUTING.md`, releases
 etiquetados, README ilustrado, a11y ampliada (spec §5.1) y pesos documentados.
+Posteriormente: **`D7`** ([prácticas recomendadas](practicas-recomendadas.md)) y
+**benchmarks** comparativos (`tools/benchmarks.js`, resultados en la
+[guía de despliegue](guia-despliegue.md)).
 
 ## 4. Decisiones importantes ya tomadas
 

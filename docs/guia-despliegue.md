@@ -80,7 +80,7 @@ node tools/serve.js node_modules/livewebdoc/examples 8080
 
 | Concepto | Peso / tiempo |
 |---|---|
-| Runtime inline minificado | **60,2 KB** (codec 13,4 · core 27,3 · runtime 8,4 · transporte 6,5 · stream 2,4 · persist 2,3) |
+| Runtime inline minificado | **60,3 KB** (codec 13,4 · core 27,3 · runtime 8,5 · transporte 6,5 · stream 2,4 · persist 2,3) |
 | Documento pequeño típico | 64–68 KB |
 | Caso real (118.004 filas) | **3,36 MB** · gzip 2,47 MB · brotli 2,46 MB |
 | Apertura del caso real, Chromium (HTTP) | 12,2 s |
@@ -89,6 +89,37 @@ node tools/serve.js node_modules/livewebdoc/examples 8080
 
 **Presupuesto razonable:** menos de **100 KB** de runtime + datos razonables. El
 runtime no crece con los datos (viaja una vez por documento); los datos sí.
+
+### Benchmarks: `.lwd` contra HTML estático y JSON embebido
+
+`tools/benchmarks.js` genera las tres variantes con los mismos datos, las sirve
+por HTTP y las mide en un navegador real. Con **20.000 filas** (id, región,
+producto, monto, fecha):
+
+| variante | bytes | agregado (Chromium) | agregado (WebKit) |
+|---|---|---|---|
+| HTML estático (tabla pre-renderizada) | 1.574,7 KB | 71 ms | 40 ms |
+| JSON embebido + pintado con JS | 1.557,2 KB | 60 ms | 13 ms |
+| **`.lwd`** | **143,0 KB** | 125 ms | 71 ms |
+
+```bash
+npm run benchmarks                    # 20.000 filas, Chromium
+npm run benchmarks:all                # Chromium + WebKit
+node tools/benchmarks.js --filas=50000 --navegador=chromium
+```
+
+Qué dice esto, sin adornos:
+
+- **El documento es ~11 veces más pequeño** que la página equivalente, porque el
+  columnar+gzip sustituye al HTML repetido. Esa es la ganancia que importa en la
+  descarga.
+- **El agregado es más lento que un `reduce` sobre un array** (125 ms frente a
+  60 ms en Chromium): `query` pasa por el núcleo reactivo, la gobernanza y el
+  linaje. Es el precio de que la vista sea declarativa y con linaje.
+- En este sandbox **Firefox no se pudo medir con la suite completa** (2 GB de RAM;
+  el navegador muere tras la primera página). El `.lwd` sí abre en Firefox
+  (verificado por separado con `informe` y `diferido`); la CI cubre el motor con
+  la suite entera.
 
 El cuello de una apertura grande es la **descarga**, no el motor: la
 decodificación columnar tarda ~0,1 s para 118.004 filas y el parseo del HTML
