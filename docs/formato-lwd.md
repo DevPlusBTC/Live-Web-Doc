@@ -123,7 +123,7 @@ columnar **no siempre gana**; paga el esquema y el alineamiento. No se promete
 
 - **JavaScript** (`src/`): runtime de referencia.
 - **Python** (`python/lwdpy/`): implementación independiente, solo biblioteca
-  estándar. Ambas acuerdan en **1096 operaciones diferenciadas, 0 diferencias**
+  estándar. Ambas acuerdan en **1107 operaciones diferenciadas, 0 diferencias**
   (`npm run cross:check`).
 
 ## 7. Límites conocidos

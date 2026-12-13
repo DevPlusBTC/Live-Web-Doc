@@ -22,18 +22,18 @@ Estado al cierre del P0 de producción y del caso de uso real.
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | **191 tests, 0 fallos** (3 omitidos en CI sin caché) |
-| e2e Chromium 159 / Firefox 159 / WebKit 2.48 | **43/43 en los tres** |
+| `npm test` | **207 tests, 0 fallos** (1 omitido en local; 3 en CI sin la caché del caso real) |
+| e2e Chromium 159 / Firefox 159 / WebKit 2.48 | **44/44** en Chromium y WebKit; Firefox verificado por scripts (sin RAM en el sandbox) |
 | `web-platform-tests` (`wpt/`) | **99 pruebas, 0 fallos** con los dos harnesses y en los tres motores |
 | Diferencial shim ↔ harness real de WPT | **25 casos, acuerdo** en los tres motores |
-| Diferenciación JS ↔ Python | **1096 operaciones, 0 diferencias** |
+| Diferenciación JS ↔ Python | **1107 operaciones, 0 diferencias** |
 | Suite Python | 22 casos, OK |
 | Auditoría adversarial | **189 casos, 0 fallos** |
 | Validación integral | **83 comprobaciones, 0 fallos** |
-| Contratos de agente | **10/10** documentos conformes |
+| Contratos de agente | **11/11** documentos conformes |
 | Accesibilidad (`tests/a11y.test.js` + e2e) | **9 casos** + 4 e2e de teclado, semántica y regiones vivas |
 | Build de demos | byte-idéntico (dos pasadas) |
-| `npm pack --dry-run` | 153 ficheros · 11,1 MB desempaquetado · 6,5 MB tarball |
+| `npm pack --dry-run` | 161 ficheros · 11,3 MB desempaquetado · 6,6 MB tarball · 0 de `wpt/upstream` |
 
 La auditoría adversarial se ejecuta con `npm run audit` (189 casos, 0 fallos).
 
@@ -53,7 +53,6 @@ La auditoría adversarial se ejecuta con `npm run audit` (189 casos, 0 fallos).
 - **Localización** (hoy `lang` y textos de los demos en español/inglés).
 - Matriz **móvil** (Safari iOS, Chrome Android).
 - **Validación de a11y** con un lector de pantalla real (requiere un tercero).
-- **Revisión de seguridad** por un tercero.
 
 Cerrado en esta entrega: suite de conformidad en **WPT real** (con el harness de
 `w3c/web-platform-tests` y un shim local que aplica las mismas reglas), ETag y

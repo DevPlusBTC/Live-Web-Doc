@@ -111,7 +111,7 @@ La duración inicial de la carta es de **dos años**, prorrogable por enmienda.
 
 1. **Dos implementaciones independientes** que superen la suite de conformidad.
    **Hoy:** `src/` (JavaScript) y `python/lwdpy` (Python, solo estándar) acuerdan
-   en **1096 operaciones diferenciadas, 0 diferencias**.
+   en **1107 operaciones diferenciadas, 0 diferencias**.
 2. **Suite de plataforma** ejecutada por ambas. **Hoy:** `wpt/`, **99 pruebas, 0
    fallos** en Chromium 159, Firefox 159 y WebKit 2.48.
 3. **Registro IANA** y al menos un servidor/motor que sirva `.lwd` correctamente.
@@ -206,13 +206,13 @@ en primitivas que ya existen en la plataforma web.
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | 191 tests, 0 fallos |
-| e2e por motor | 43/43 en Chromium 159, Firefox 159 y WebKit 2.48 |
-| `tools/agent-check.js --strict` | 10/10 documentos conformes |
+| `npm test` | 207 tests, 0 fallos |
+| e2e por motor | 44/44 en Chromium y WebKit (Firefox verificado por scripts) |
+| `tools/agent-check.js --strict` | 11/11 documentos conformes |
 | Auditoría adversarial | 189 casos, 0 fallos |
 | Validación integral | 83 comprobaciones, 0 fallos |
 | Escala (1M filas) | 3,1 s en Chromium, documento de 20 KB |
-| Segunda implementación (Python) | 1096 operaciones diferenciadas, 0 diferencias |
+| Segunda implementación (Python) | 1107 operaciones diferenciadas, 0 diferencias |
 | `wpt/` | 99 pruebas, 0 fallos con los dos harnesses y en los tres motores; diferencial shim↔WPT |
 | Modelo de amenaza | `spec-v0.md` §17 (resumen y medidas) |
 
@@ -236,7 +236,7 @@ en primitivas que ya existen en la plataforma web.
 > lineage, CRDT merge).
 >
 > **Evidence:** two independent implementations (JavaScript and Python) agree on
-> **1096 differentiated operations, 0 differences**; a `web-platform-tests` suite
+> **1107 differentiated operations, 0 differences**; a `web-platform-tests` suite
 > passes **99 tests, 0 failures** in Chromium, Firefox and WebKit; the reference
 > implementation loads one million rows in 3.1 s from a 20 KB document.
 >

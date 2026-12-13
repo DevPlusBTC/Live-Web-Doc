@@ -41,7 +41,7 @@ en el cliente y declaran procedencia, gobernanza y un contrato para agentes,
    sin infraestructura de WPT.
 3. Implementación de referencia (`src/`, `tools/`) con licencia MIT.
 4. Segunda implementación independiente (`python/lwdpy`, Python solo estándar)
-   con harness de diferenciación (`tools/cross-check.js`): **1096 operaciones,
+   con harness de diferenciación (`tools/cross-check.js`): **1107 operaciones,
    0 diferencias**.
 5. Documentos de ejemplos (`examples/`).
 
@@ -74,7 +74,7 @@ No se exige pertenencia a W3C para contribuir al Community Group.
 ## Criterios de salida (a Working Group)
 
 1. Dos implementaciones independientes del núcleo. ✅ (`src/` y `python/lwdpy`,
-   1096 operaciones diferenciadas, 0 diferencias).
+   1107 operaciones diferenciadas, 0 diferencias).
 2. Suite de conformidad que ambas superen. ✅ (`wpt/`, 99 pruebas, 0 fallos en
    Chromium, Firefox y WebKit; los vectores del códec son fijas doradas
    portables, y `python/lwdpy` queda cubierta por la diferenciación).

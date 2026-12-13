@@ -202,7 +202,7 @@ Toda limitación declarada está comprobada; nada queda como enunciado.
 | e2e en navegador (Chromium 159, Firefox 159 y WebKit 2.48) | **44/44** en Chromium y WebKit; Firefox verificado por scripts |
 | `web-platform-tests` (`wpt/`) | **99 pruebas, 0 fallos** con **los dos harnesses** y en los tres motores |
 | Diferencial shim ↔ harness real de WPT | **25 casos, acuerdo** en los tres motores |
-| Diferenciación JS ↔ Python | **1096 operaciones, 0 diferencias** |
+| Diferenciación JS ↔ Python | **1107 operaciones, 0 diferencias** |
 | Suite propia de Python | 22 casos, OK |
 | Auditoría adversarial (`npm run audit`) | **189 casos, 0 fallos** |
 | Validación integral (`npm run validate`) | **83 comprobaciones, 0 fallos** |

@@ -30,7 +30,7 @@ written in ~55 KB of minified JavaScript and runs in any modern browser.
 Group once two independent implementations and a web-platform-tests suite exist.
 **Status of that requirement:** the reference implementation (JavaScript) and a
 second, independent implementation (`python/lwdpy`, Python standard library
-only) currently agree on **1096 differentiated operations, 0 differences**
+only) currently agree on **1107 differentiated operations, 0 differences**
 (`tools/cross-check.js`), including the columnar codec, operators, aggregates,
 chained views, governance and CSV export.
 
@@ -192,13 +192,13 @@ reduce el riesgo y el coste de la propuesta.
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | 191 tests, 0 fallos |
-| e2e por motor | **43/43 en Chromium 159, Firefox 159 y WebKit 2.48 (Safari 27.2)** |
-| `agent-check --strict` | 10/10 documentos conformes |
+| `npm test` | 207 tests, 0 fallos |
+| e2e por motor | **44/44 en Chromium y WebKit** (Firefox verificado por scripts) |
+| `agent-check --strict` | 11/11 documentos conformes |
 | Auditoría adversarial | 189 casos, 0 fallos |
 | Validación integral | 83 comprobaciones, 0 fallos |
 | Escala (1M filas) | 3,1 s en Chromium, 20 KB de documento |
-| Segunda implementación (Python) | **1096 operaciones diferenciadas, 0 diferencias** |
+| Segunda implementación (Python) | **1107 operaciones diferenciadas, 0 diferencias** |
 | web-platform-tests (`wpt/`) | **99 pruebas, 0 fallos** en Chromium 159, Firefox 159 y WebKit 2.48, con los dos harnesses |
 | Modelo de amenaza | `spec-v0.md` §17 (resumen y medidas) |
 
