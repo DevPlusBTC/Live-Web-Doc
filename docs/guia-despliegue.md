@@ -80,7 +80,7 @@ node tools/serve.js node_modules/livewebdoc/examples 8080
 
 | Concepto | Peso / tiempo |
 |---|---|
-| Runtime inline minificado | **57,9 KB** (codec 13,4 · core 27,0 · runtime 8,4 · transporte 4,5 · stream 2,4 · persist 2,3) |
+| Runtime inline minificado | **60,2 KB** (codec 13,4 · core 27,3 · runtime 8,4 · transporte 6,5 · stream 2,4 · persist 2,3) |
 | Documento pequeño típico | 64–68 KB |
 | Caso real (118.004 filas) | **3,36 MB** · gzip 2,47 MB · brotli 2,46 MB |
 | Apertura del caso real, Chromium (HTTP) | 12,2 s |
@@ -93,6 +93,15 @@ runtime no crece con los datos (viaja una vez por documento); los datos sí.
 El cuello de una apertura grande es la **descarga**, no el motor: la
 decodificación columnar tarda ~0,1 s para 118.004 filas y el parseo del HTML
 < 0,5 s.
+
+**Dos palancas para documentos grandes:**
+
+- **Descarga parcial.** El generador incrusta un mapa de rangos
+  (`tools/rangos.js --mapa`), así que un visor puede bajar primero el esqueleto y
+  pedir las piezas que le falten, en vez de mover el archivo entero.
+- **Carga diferida.** El documento abre sin las filas y las recibe después, por
+  el adaptador de red o desde un CSV (`tools/diferido.js`). Las escrituras pasan
+  por la gobernanza y el CRDT del documento, igual que cualquier otra.
 
 > **Diagnóstico antes de culpar al formato:** en un equipo con poca RAM libre
 > la apertura de un `.lwd` grande se degrada y parece un fallo del formato

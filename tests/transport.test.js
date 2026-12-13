@@ -214,3 +214,75 @@ test("busHub: dos nodos que arrancan a la vez convergen sin escrituras", async (
   assert.ok(h1.envios <= 6 && h2.envios <= 6, "envíos acotados: " + h1.envios + "/" + h2.envios);
   ha.stop(); hb.stop(); h1.stop(); h2.stop();
 });
+
+/* --- Cifrado extremo a extremo (A1) --- */
+
+test("cifrado: ida y vuelta con la misma clave", async () => {
+  const clave = await T.derivarClave("frase compartida", "demo");
+  const mensaje = { kind: "lwd", nodeId: "a", state: { data: { t: [{ id: 1 }] } } };
+  const sobre = await T.cifrar(clave, mensaje);
+  assert.equal(typeof sobre, "string", "el sobre es base64");
+  assert.ok(!sobre.includes("nodeId"), "el sobre no revela el contenido");
+  assert.deepEqual(await T.descifrar(clave, sobre), mensaje, "redondo");
+});
+
+test("cifrado: un sobre alterado no se autentica", async () => {
+  const clave = await T.derivarClave("frase compartida", "demo");
+  const sobre = await T.cifrar(clave, { a: 1 });
+  const alterado = sobre.slice(0, -4) + (sobre.slice(-4) === "AAAA" ? "BBBB" : "AAAA");
+  await assert.rejects(() => T.descifrar(clave, alterado), "la alteración debe fallar");
+});
+
+test("cifrado: una clave distinta no descifra", async () => {
+  const a = await T.derivarClave("frase una", "demo");
+  const b = await T.derivarClave("frase dos", "demo");
+  const sobre = await T.cifrar(a, { a: 1 });
+  await assert.rejects(() => T.descifrar(b, sobre), "clave distinta");
+});
+
+test("cifrado: sobre truncado lanza de forma explícita", async () => {
+  const clave = await T.derivarClave("frase", "demo");
+  await assert.rejects(() => T.descifrar(clave, "AAAA"), "truncado");
+});
+
+test("cifrado: cifrarEnvio/cifrarRecepcion enchufables en un bus", async () => {
+  const clave = await T.derivarClave("frase", "demo");
+  let sobreEnElBus = null;
+  let manejador = null;
+  const enviar = T.cifrarEnvio(clave, (s) => { sobreEnElBus = s; });
+  const registrar = T.cifrarRecepcion(clave, (fn) => { manejador = fn; });
+  const visto = [];
+  registrar((m) => visto.push(m));
+  await enviar({ hola: 1 });
+  assert.ok(sobreEnElBus && !sobreEnElBus.includes("hola"), "viaja cifrado");
+  manejador(sobreEnElBus);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(visto, [{ hola: 1 }], "se descifra al llegar");
+  // Un sobre corrupto se descarta sin romper el bus.
+  manejador("AAAA");
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(visto.length, 1, "el sobre corrupto se descarta");
+});
+
+test("cifrado: dos nodos con clave convergen por el bus cifrado", async () => {
+  const clave = await T.derivarClave("frase", "demo");
+  const suscriptores = [];
+  const bus = {
+    send: (sobre) => { suscriptores.forEach((fn) => fn(sobre)); },
+    onMessage: (fn) => { suscriptores.push(fn); }
+  };
+  const a = doc("a", "a");
+  const b = doc("b", "b");
+  const ha = T.busHub(a, {
+    send: T.cifrarEnvio(clave, bus.send),
+    onMessage: T.cifrarRecepcion(clave, bus.onMessage)
+  });
+  const hb = T.busHub(b, {
+    send: T.cifrarEnvio(clave, bus.send),
+    onMessage: T.cifrarRecepcion(clave, bus.onMessage)
+  });
+  a.insert("t", { id: 2, v: "b" });
+  await new Promise((r) => setTimeout(r, 400));
+  assert.deepEqual(b.collection("t").map((r) => r.id).sort(), [1, 2], "B recibe el estado cifrado");
+  ha.stop(); hb.stop();
+});

@@ -277,5 +277,127 @@
     };
   }
 
-  return { busHub: busHub, httpHub: httpHub, fileHub: fileHub, normalizarPeers: normalizarPeers };
+  /* ---------------- 4. Cifrado extremo a extremo ---------------- */
+
+  /* Los tres adaptadores mueven el estado del documento. Sin cifrado, cualquiera
+   * que vea el bus (o pueda escribir en la carpeta compartida) lee los datos.
+   * Estas funciones cifran **antes de salir** y descifran **al llegar**, de modo
+   * que el transporte da igual: WebSocket, WebRTC, polling HTTP o carpeta. */
+
+  var ALG = "AES-GCM";
+  var LONGITUD_IV = 12;      /* 96 bits, el recomendado para AES-GCM */
+
+  function subtle() {
+    var c = (typeof globalThis !== "undefined" && globalThis.crypto) || null;
+    if (!c || !c.subtle) throw new Error("LWDTransport: el entorno no tiene WebCrypto (crypto.subtle).");
+    return c.subtle;
+  }
+
+  function aBytes(texto) {
+    if (typeof TextEncoder !== "undefined") return new TextEncoder().encode(texto);
+    return new Uint8Array(Buffer.from(texto, "utf8"));
+  }
+
+  function aTexto(bytes) {
+    if (typeof TextDecoder !== "undefined") return new TextDecoder().decode(bytes);
+    return Buffer.from(bytes).toString("utf8");
+  }
+
+  function b64(bytes) {
+    var s = "", i;
+    for (i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    return typeof Buffer !== "undefined" ? Buffer.from(bytes).toString("base64") : btoa(s);
+  }
+
+  function unb64(texto) {
+    var s, i, out;
+    if (typeof Buffer !== "undefined") return new Uint8Array(Buffer.from(texto, "base64"));
+    s = atob(texto); out = new Uint8Array(s.length);
+    for (i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+    return out;
+  }
+
+  function aleatorio(n) {
+    var c = (typeof globalThis !== "undefined" && globalThis.crypto) || null;
+    if (!c || !c.getRandomValues) throw new Error("LWDTransport: no hay generador de aleatorios.");
+    return c.getRandomValues(new Uint8Array(n));
+  }
+
+  /**
+   * Deriva una clave AES-GCM-256 de una frase con PBKDF2-SHA256.
+   * @param {string} passphrase frase o secreto compartido.
+   * @param {string} [sal] sal; la misma en emisor y receptor.
+   * @param {number} [iteraciones] por defecto 120000.
+   * @returns {Promise<CryptoKey>}
+   */
+  function derivarClave(passphrase, sal, iteraciones) {
+    return Promise.resolve().then(function () {
+      var s = subtle();
+      return s.importKey("raw", aBytes(passphrase || ""), { name: "PBKDF2" }, false, ["deriveKey"]);
+    }).then(function (k) {
+      return subtle().deriveKey(
+        { name: "PBKDF2", salt: aBytes(sal || "livewebdoc"), iterations: iteraciones || 120000, hash: "SHA-256" },
+        k, { name: ALG, length: 256 }, false, ["encrypt", "decrypt"]);
+    });
+  }
+
+  /**
+   * Cifra un valor (cualquiera que sea `JSON.stringify`-able) en un sobre
+   * `base64(iv || cifrado)`. AES-GCM es autenticado: si el sobre se altera,
+   * `descifrar` falla.
+   * @returns {Promise<string>}
+   */
+  function cifrar(clave, valor) {
+    /* Autenticado: si el sobre se altera, `descifrar` rechaza. */
+    return Promise.resolve().then(function () {
+      var iv = aleatorio(LONGITUD_IV);
+      return subtle().encrypt({ name: ALG, iv: iv }, clave, aBytes(JSON.stringify(valor)))
+        .then(function (buf) {
+          var cuerpo = new Uint8Array(buf);
+          var sobre = new Uint8Array(LONGITUD_IV + cuerpo.length);
+          sobre.set(iv, 0);
+          sobre.set(cuerpo, LONGITUD_IV);
+          return b64(sobre);
+        });
+    });
+  }
+
+  /**
+   * Descifra un sobre de `cifrar`. Lanza si está truncado o si la autenticidad
+   * no se sostiene (datos alterados o clave distinta).
+   * @returns {Promise<any>}
+   */
+  function descifrar(clave, texto) {
+    /* Idem: rechaza en vez de lanzar, para poder encadenarse en un bus. */
+    return Promise.resolve().then(function () {
+      var todo = unb64(texto);
+      if (todo.length <= LONGITUD_IV) throw new Error("LWDTransport: sobre cifrado truncado.");
+      var iv = todo.subarray(0, LONGITUD_IV);
+      var cuerpo = todo.subarray(LONGITUD_IV);
+      return subtle().decrypt({ name: ALG, iv: iv }, clave, cuerpo)
+        .then(function (buf) { return JSON.parse(aTexto(new Uint8Array(buf))); });
+    });
+  }
+
+  /** `send` cifrado: enchufable en `busHub({ send })`. */
+  function cifrarEnvio(clave, send) {
+    return function (mensaje) {
+      return cifrar(clave, mensaje).then(function (sobre) { return send(sobre); });
+    };
+  }
+
+  /** `onMessage` con descifrado: enchufable en `busHub({ onMessage })`. */
+  function cifrarRecepcion(clave, onMessage) {
+    return function (fn) {
+      onMessage(function (sobre) {
+        descifrar(clave, sobre).then(fn, function () { /* sobre ajeno o corrupto: se descarta */ });
+      });
+    };
+  }
+
+  return {
+    busHub: busHub, httpHub: httpHub, fileHub: fileHub, normalizarPeers: normalizarPeers,
+    derivarClave: derivarClave, cifrar: cifrar, descifrar: descifrar,
+    cifrarEnvio: cifrarEnvio, cifrarRecepcion: cifrarRecepcion
+  };
 });

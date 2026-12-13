@@ -33,8 +33,9 @@ lectura de JSON legible como alternativa al binario.
 agente y el JSON-LD (§9).
 
 **Opcional:** la sincronización CRDT (§13.1), el streaming y el transporte entre
-máquinas (§12.2). Una implementación puede
-declarar los módulos que soporta en `document.lwd.capabilities()`.
+máquinas (§12.2), el cifrado en tránsito (§17), la firma de datos y la descarga
+parcial (§12.2). Una implementación puede declarar los módulos que soporta en
+`document.lwd.capabilities()`.
 
 **Regla de estabilidad:** lo obligatorio es estable en v0.2; lo recomendado puede
 pasar a obligatorio en una versión futura sólo por enmienda y con
@@ -429,7 +430,7 @@ Demo de 5000 filas × 7 columnas (`examples/src/escala.json`), Node 20:
 
 Ahorro frente a JSON+gzip: **49,6 %**; frente a JSON crudo: **94,3 %**. Decodificación completa (base64 + gunzip + decodificar): **6 ms**. El documento `.lwd` completo de la demo pasa de `936,5 KB` (JSON legible) a `119,0 KB` (**87,3 %** de ahorro).
 
-> **Coste asumido:** el runtime va inline en el `.lwd` (autocontenido) y v2 lo ha engordado en ~7,7 KB. En documentos con muchos datos la ganancia es muy superior; en documentos diminutos el formato de datos es irrelevante frente al runtime. El runtime inline se **minifica en build-time** con `terser` (≈57,9 KB por documento en las demos; sin `terser` el build sigue funcionando sin minificar y lo avisa). La siguiente palanca de peso es **compartir el runtime por origen** (un `.js` externo cacheable), que rompería la autocontención de un solo archivo y queda fuera del alcance de v0.2.
+> **Coste asumido:** el runtime va inline en el `.lwd` (autocontenido) y v2 lo ha engordado en ~7,7 KB. En documentos con muchos datos la ganancia es muy superior; en documentos diminutos el formato de datos es irrelevante frente al runtime. El runtime inline se **minifica en build-time** con `terser` (≈60,2 KB por documento en las demos; sin `terser` el build sigue funcionando sin minificar y lo avisa). La siguiente palanca de peso es **compartir el runtime por origen** (un `.js` externo cacheable), que rompería la autocontención de un solo archivo y queda fuera del alcance de v0.2.
 
 ## 12. Persistencia e intercambio
 
@@ -455,8 +456,16 @@ El identificador por defecto es `meta.name`. No se exige COOP/COEP ni Workers. L
 - **`export()`**: JSON completo (ya existía).
 - **`toCSV(name)` / `fromCSV(name, text)` / `exportCSV()`**: CSV con la cabecera del esquema y coerción de tipos. Es el formato de intercambio tabular.
 - **Binario columnar** (`format="columnar"`): formato interno de empaquetado.
+- **Descarga parcial**: el generador incrusta un mapa de rangos
+  (`<script type="application/json" id="lwd-rangos">`) con los límites de
+  `<lwd-schema>`, `<lwd-data>`, `<lwd-provenance>` y `<lwd-agent>`; `tools/rangos.js`
+  extrae piezas, produce un esqueleto sin datos y rehidrata con las que lleguen.
+- **Carga diferida**: las filas no tienen por qué estar en el documento. Un
+  documento puede abrir con las vistas vacías y recibirlas después por el
+  adaptador de red o desde un CSV (`tools/diferido.js`); `insert` acepta una fila
+  o un lote, y el lote pasa una sola vez por la gobernanza y la invalidación.
 
-> **Decisión sobre Apache Arrow IPC:** no se implementa. Medido en la misma demo de 5000 filas, `columnar v2 + gzip` queda en **31,7 KB** frente a los **45,5 KB** de Arrow IPC+gzip, y el runtime propio pesa **122,0 KB** sin minificar (57,9 KB minificado) frente a los **8,3 MB** de `apache-arrow`. El formato IPC de Arrow se basa en FlatBuffers, lo que añadiría una superficie de parseo grande sin ganar en tamaño. El formato de intercambio externo es **CSV/JSON**; el binario columnar v2 es el formato de empaquetado interno.
+> **Decisión sobre Apache Arrow IPC:** no se implementa. Medido en la misma demo de 5000 filas, `columnar v2 + gzip` queda en **31,7 KB** frente a los **45,5 KB** de Arrow IPC+gzip, y el runtime propio pesa **122,0 KB** sin minificar (60,2 KB minificado) frente a los **8,3 MB** de `apache-arrow`. El formato IPC de Arrow se basa en FlatBuffers, lo que añadiría una superficie de parseo grande sin ganar en tamaño. El formato de intercambio externo es **CSV/JSON**; el binario columnar v2 es el formato de empaquetado interno.
 
 ## 13. Ejemplos
 
@@ -519,12 +528,16 @@ cliente; no hay broker, ni cuenta, ni sesión.
   cubre una carpeta compartida en Node.
   Los tres convergen por CRDT y **sin backend propio**; el anti-eco está
   verificado (los envíos se estabilizan al converger).
+  `LWDTransport.derivarClave` / `cifrar` / `descifrar` cifran el estado **antes de
+  salir** (AES-GCM-256, clave PBKDF2-SHA256), con `cifrarEnvio` y
+  `cifrarRecepcion` listos para enchufar en el bus. El sobre es autenticado.
 - `export()` y `snapshot()` incluyen `crdt` y `nodeId`; el runtime reconstruye
   las estampas y adelanta el reloj al cargar.
 
-El runtime inline crece con la red y el transporte: **57,9 KB** minificados
-(`codec` 9,6 + `persist` 2,3 + `core` 24,6 + `stream` 2,4 + `transport` 4,6 + `lwd` 7,8). Es el
-precio de la autonomía: la alternativa es un servidor al que pagar y escalar.
+El runtime inline crece con la red, el transporte y el cifrado: **60,2 KB**
+minificados (`codec` 13,4 + `persist` 2,3 + `core` 27,3 + `stream` 2,4 +
+`transport` 6,5 + `lwd` 8,4). Es el precio de la autonomía: la alternativa es un
+servidor al que pagar y escalar.
 
 ## 14. Conformidad y tests
 
@@ -552,8 +565,7 @@ Tests que debe pasar un runtime conforme:
 
 ### 14.0 Requisitos para ejecutarse sobre el harness real de WPT
 
-Que la suite pase con el harness local no dice nada sobre su portabilidad: el
-shim local era más permisivo y ocultaba tres incompatibilidades reales. Para
+Que la suite pase con el harness local no dice nada sobre su portabilidad. Para
 que los `*.window.js` corran sobre `resources/testharness.js` de
 `w3c/web-platform-tests` hay que respetar tres reglas, verificadas con
 `node tools/run-wpt.js --upstream`:
@@ -579,14 +591,14 @@ un TIMEOUT con todos los tests en PASS se reporta como fallo. El conjunto de
 comprobaciones de `tools/validate.js` incluye una inyección de fallo deliberado
 para garantizar que el runner no puede volver a ser ciego.
 
-**El shim local es estricto.** Para que la suite pueda ejecutarse sin red, el
-shim de `wpt/local-harness/` reproduce las reglas que el harness real aplican
-(`test` que devuelve un valor, `promise_test` sin thenable, `assert_throws_js`
-con subtipo de `Error` y clase exacta, `same_value` para `NaN` y `-0`, firmas de
-`promise_rejects_*` y timeout de harness de 10 s). El shim es un proxy, no una
-segunda fuente de verdad: `wpt/diferencial/` es un corpus de casos en los
-extremos y `tools/wpt-diferencial.js` lo ejecuta con los dos harnesses y exige el
-mismo veredicto. Si discrepan, el shim está mal.
+**El shim local aplica las mismas reglas.** Para que la suite pueda ejecutarse
+sin red, el shim de `wpt/local-harness/` reproduce las reglas que el harness
+real aplica (`test` que devuelve un valor, `promise_test` sin thenable,
+`assert_throws_js` con subtipo de `Error` y clase exacta, `same_value` para `NaN`
+y `-0`, firmas de `promise_rejects_*` y timeout de harness de 10 s). El shim es
+un proxy, no una segunda fuente de verdad: `wpt/diferencial/` es un corpus de
+casos en los extremos y `tools/wpt-diferencial.js` lo ejecuta con los dos
+harnesses y exige el mismo veredicto. Si discrepan, el shim está mal.
 
 **El harness real no se versiona.** Es BSD-3-Clause, así que `wpt/upstream/` está
 en `.gitignore`: se descarga bajo demanda y se verifica por huella SHA-256
@@ -621,7 +633,7 @@ navegador: compone primitivas existentes.
 - Sin IndexedDB, la persistencia degrada a memoria (no sobrevive a la recarga).
 - `crypto.subtle` solo existe en contexto seguro; si falta, la huella usa FNV-1a.
 - **Build:** el empaquetador minifica el runtime inline con `terser`, que es **dependencia de desarrollo** (`devDependencies`). Sin ella, el build sigue funcionando con el runtime sin minificar y lo avisa por consola. El `.lwd` generado no depende de nada.
-- **Peso del runtime:** el 89 % de un documento pequeño es runtime inline (57,9 KB minificados con la red y el transporte), que es la factura del autocontenido. Es la **firma de compromiso** de "un solo archivo": la alternativa (runtime externo cacheado) reduce el documento a ~5 KB pero pierde la apertura con doble clic.
+- **Peso del runtime:** el 89 % de un documento pequeño es runtime inline (60,2 KB minificados con la red y el transporte), que es la factura del autocontenido. Es la **firma de compromiso** de "un solo archivo": la alternativa (runtime externo cacheado) reduce el documento a ~5 KB pero pierde la apertura con doble clic.
 - **Transporte:** al servirse por HTTP, gzip deja un `.lwd` de 66,1 KB en 21,1 KB (−68 %) y brotli en 18,5 KB (−72 %). `tools/serve.js` los sirve comprimidos. No aplica a `file://`.
 
 ## 16.1 Escala, compatibilidad y accesibilidad verificadas
@@ -651,5 +663,7 @@ navegador: compone primitivas existentes.
 - **La gobernanza se aplica en todas las escrituras públicas**: `insert`, `update`, `remove`, `setData` y `fromCSV`. `setData` también exige unicidad en toda la colección, no solo tipos y obligatorios. Al restaurar un estado (`applyState` / `loadState`), las políticas viajan con el estado y se reaplican; si el estado restaurado las viola, se **notifica** por `onChange` (`type: "policy"`) en lugar de aceptarse en silencio.
 - Las políticas se ejecutan en el mismo hilo del runtime, sin sandbox adicional; son reglas de integridad, no un límite de seguridad frente a código malicioso.
 - **Integridad del contrato:** `contractHash()` (FNV-1a64) y `contractFingerprint()` (SHA-256 si hay `crypto.subtle`) permiten detectar manipulaciones del esquema, las vistas o las políticas.
+- **Integridad de los datos:** `tools/integridad.js` firma el bloque `<lwd-data>` con ECDSA P-256 y incrusta en el `<head>` la huella SHA-256, la clave pública y la firma. La verificación no necesita servidor: `node tools/integridad.js --verificar --doc doc.lwd`. Es optativa; un documento sin firmar sigue siendo válido.
+- **Cifrado en tránsito:** `src/transport.js` cifra el estado antes de salir y lo descifra al llegar (AES-GCM-256 sobre PBKDF2-SHA256), de modo que el transporte da igual (bus, HTTP-polling, carpeta). El sobre es autenticado: si se altera, el descifrado rechaza.
 - **Códec:** el decodificador valida la cabecera, la versión, la codificación de cada columna y los índices de diccionario; ante datos corruptos lanza un error explícito en lugar de leer basura.
 - **Sin prototype pollution:** `deepClone` y el merge de `update` usan `Object.defineProperty`, de modo que una clave `__proto__` presente en los datos se guarda como propiedad propia y no modifica el prototipo de los objetos clonados.

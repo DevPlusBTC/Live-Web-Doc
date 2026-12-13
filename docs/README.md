@@ -41,5 +41,5 @@ LiveWebDoc. Todo lo que hay en este directorio forma parte de la entrega.
 
 - La **especificación formal** es [`../spec-v0.md`](../spec-v0.md); el
   argumento de estandarización está en [`proposal.md`](proposal.md).
-- Las **mediciones y la evidencia** de cada limitación declaran el test o la
-  herramienta que la comprueba; no hay afirmaciones sin verificación.
+- Las **mediciones y la evidencia** de cada propiedad verificada declaran el
+  test o la herramienta que la comprueba; no hay afirmaciones sin verificación.

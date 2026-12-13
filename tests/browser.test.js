@@ -645,7 +645,14 @@ async function runSuite(browserName, type, urlBase) {
       await local.goto("file://" + path.join(dir, f), { waitUntil: "domcontentloaded" }).catch(() => {});
       try {
         await local.waitForFunction(() => !!document.lwd, null, { timeout: 180000 });
-        ok = await local.evaluate(() => document.lwd && document.lwd.rowCount() > 0);
+        // `diferido.html` abre sin filas a propósito: lo que debe demostrar es
+        // que acepta filas después (carga diferida).
+        ok = await local.evaluate(() => {
+          if (!document.lwd) return false;
+          if (document.lwd.rowCount() > 0) return true;
+          document.lwd.insert("lecturas", { hora: "2026-12-05T10:00", valor: 1, estacion: "SNT" });
+          return document.lwd.rowCount() === 1;
+        });
         if (!ok) ultimo = new Error(f + " no arrancó en file://");
       } catch (e) {
         ultimo = e;

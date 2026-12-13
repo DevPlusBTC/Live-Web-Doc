@@ -126,6 +126,22 @@ El contrato describe colecciones, vistas, políticas e `interaction` (`cite`,
 documento. Véase [`agent-contract.md`](agent-contract.md) y
 [`agent-skill.md`](agent-skill.md).
 
+### Integridad verificable
+
+`contractFingerprint()` es la huella del **contrato**. Para los **datos** está
+`tools/integridad.js`, que firma el bloque `<lwd-data>` e incrusta la huella, la
+clave pública y la firma en el `<head>` del propio documento:
+
+```bash
+node tools/integridad.js --generar                    # par de claves JWK
+node tools/integridad.js --firmar --doc doc.lwd --clave priv.json
+node tools/integridad.js --verificar --doc doc.lwd     # íntegro / COMPROMETIDO
+```
+
+La verificación no necesita servidor ni clave externa: todo va en el documento.
+La firma es optativa (un `.lwd` sin firmar sigue siendo válido), y la procedencia
+sigue siendo autodeclarada.
+
 ## 7. Persistencia local
 
 | Método | Notas |
@@ -154,6 +170,30 @@ almacenamiento), pero **no** contextos aislados (perfiles/incógnito).
 
 `connect({ tipo: "http", baseURL, peers, interval, fetch, publish })` permite
 inyectar el almacén; `publish` y `fetch` son los puntos de extensión.
+
+### Cifrado extremo a extremo
+
+Los tres adaptadores mueven el estado del documento, así que `src/transport.js`
+también lo cifra **antes de salir** y lo descifra **al llegar**. AES-GCM-256 sobre
+una clave derivada con PBKDF2-SHA256: el sobre queda autenticado, y si se altera
+en tránsito el descifrado rechaza.
+
+```js
+const T = document.LWDTransport;              // o require('./src/transport.js')
+
+const clave = await T.derivarClave("frase compartida", "demo");
+const sobre  = await T.cifrar(clave, { mensaje: "sólo lo lee quien tenga la frase" });
+const claro  = await T.descifrar(clave, sobre);   // { mensaje: "…" }
+
+// Enchufable en un bus: cifra al enviar, descifra al recibir.
+const bus = T.busHub(doc, {
+  send:      T.cifrarEnvio(clave, (sobre) => ws.send(sobre)),
+  onMessage: T.cifrarRecepcion(clave, (recibir) => ws.onmessage = recibir)
+});
+```
+
+`cifrar`/`descifrar` rechazan (no lanzan) para poder encadenarse en un bus, y un
+sobre corrupto o ajeno se descarta sin romper la conexión.
 
 ## 9. Ejemplo completo
 

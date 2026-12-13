@@ -1,0 +1,77 @@
+{
+  "meta": {
+    "name": "diferido",
+    "title": "Datos que llegan después",
+    "description": "Carga diferida: el documento abre con una tabla vacía y los datos entran cuando llegan.",
+    "lang": "es",
+    "interaction": {
+      "queryable": true,
+      "writable": true,
+      "cite": "Fuente viva de mediciones (2026). LiveWebDoc.",
+      "avoid": [
+        "No publiques mediciones parciales como definitivas."
+      ]
+    },
+    "policies": {
+      "retention": "1y",
+      "redistribution": "CC-BY-4.0"
+    }
+  },
+  "schema": {
+    "collections": {
+      "lecturas": {
+        "key": "hora",
+        "fields": {
+          "hora": "string",
+          "valor": "number",
+          "estacion": "string"
+        }
+      }
+    }
+  },
+  "data": {
+    "lecturas": []
+  },
+  "provenance": {
+    "lecturas": {
+      "fuente": "fuente viva de mediciones",
+      "licencia": null,
+      "limitacion": "la colección se alimenta después de abrir el documento; no es un censo completo"
+    }
+  },
+  "views": [
+    {
+      "name": "tabla",
+      "target": "#tabla",
+      "render": "table",
+      "definition": {
+        "from": "lecturas",
+        "orderBy": [
+          "hora"
+        ],
+        "limit": 8
+      }
+    }
+  ],
+  "body": "<a class=\"lwd-skip\" href=\"#contenido\">Saltar al contenido</a>\n<main id=\"contenido\" tabindex=\"-1\">\n<p>El documento abre sin filas; las mediciones entran por el adaptador de red o desde un CSV.</p>\n<div id=\"tabla\"></div>\n</main>",
+  "policies": {
+    "lecturas": {
+      "required": [
+        "hora",
+        "valor"
+      ],
+      "types": {
+        "hora": "string",
+        "valor": "number"
+      }
+    }
+  },
+  "interaction": {
+    "queryable": true,
+    "writable": true,
+    "cite": "fuente viva",
+    "avoid": [
+      "no publicar mediciones parciales como definitivas"
+    ]
+  }
+}

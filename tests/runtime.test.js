@@ -89,3 +89,16 @@ test("runtime: el documento de procedencia muestra linaje y contrato", { skip: !
   assert.match(d.getElementById("agent").textContent, /livewebdoc/);
   assert.ok(d.querySelectorAll("#tabla-metricas tbody tr").length >= 5);
 });
+
+test("capabilities: el documento declara red y cifrado", async () => {
+  const navegador = require("playwright").chromium;
+  const b = await navegador.launch();
+  const p = await b.newPage();
+  await p.goto("file://" + path.join(__dirname, "..", "examples", "diferido.html"),
+    { waitUntil: "domcontentloaded" });
+  await p.waitForFunction(() => !!document.lwd, null, { timeout: 30000 });
+  const cap = await p.evaluate(() => document.lwd.capabilities());
+  assert.equal(cap.transporte, true, "src/transport.js cargado");
+  assert.equal(cap.cifrado, true, "cifrado disponible");
+  await b.close();
+});

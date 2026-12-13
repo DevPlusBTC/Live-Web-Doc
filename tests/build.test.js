@@ -171,3 +171,27 @@ test("build: emite metadatos y JSON-LD derivados de meta", async () => {
   assert.ok(!nodos.some((n) => Object.prototype.hasOwnProperty.call(n, "rows")), "vuelca filas");
   assert.ok(!JSON.stringify(ld).includes('"count": 1,'), "el recuento no debe ir seguido de un valor");
 });
+
+test("build: el documento lleva la CSP embebida (protege también en file://)", async () => {
+  const input = tmp("csp.json", JSON.stringify({
+    meta: { name: "csp", title: "CSP", description: "d" },
+    schema: { collections: { v: { key: "id", fields: { id: "number" } } } },
+    data: { v: [{ id: 1 }] },
+    provenance: {},
+    views: [{ name: "w", target: "#w", render: "table", definition: { from: "v", select: ["id"] } }],
+    body: "<div id=\"w\"></div>"
+  }));
+  const output = path.join(os.tmpdir(), "lwd-test-csp.lwd");
+  await build(input, output, true);
+  const html = fs.readFileSync(output, "utf8");
+  const m = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]*)">/);
+  assert.ok(m, "el documento declara la CSP en un <meta>");
+  const csp = m[1];
+  for (const directiva of ["default-src 'none'", "script-src 'unsafe-inline'",
+    "style-src 'unsafe-inline'", "img-src 'self' data:", "object-src 'none'",
+    "base-uri 'none'", "form-action 'none'"]) {
+    assert.ok(csp.includes(directiva), "CSP embebida: " + directiva);
+  }
+  // `frame-ancestors` no se admite en un <meta>: lo aplica el servidor.
+  assert.ok(!csp.includes("frame-ancestors"), "frame-ancestors sólo cabecera");
+});

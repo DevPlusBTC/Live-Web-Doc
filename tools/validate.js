@@ -45,7 +45,8 @@ r = ejecutar("node tests/browser.test.js");
 ok("e2e chromium pasa", /0 failed/.test(r.out), r.out.trim().split("\n").slice(-2).join(" "));
 
 r = ejecutar("npm run agent:check -- --strict");
-ok("agent-check --strict: 10/10", /10\/10 documentos conformes/.test(r.out), r.out.trim().split("\n").slice(-1)[0]);
+const ac = (r.out.match(/(\d+)\/(\d+) documentos conformes/) || []);
+ok("agent-check --strict: todas las demos conformes", ac[1] === ac[2] && Number(ac[1]) >= 10, r.out.trim().split("\n").slice(-1)[0]);
 
 for (const s of ["audit", "audit-runtime", "audit-codec", "audit-net"]) {
   const x = ejecutar(`node tools/${s}.js`);
@@ -160,11 +161,11 @@ ok("sin TODO/FIXME pendientes", pendientes.length === 0, pendientes.join(", "));
 
 console.log("\n— demos y contratos —");
 const demos = fs.readdirSync(path.join(RAIZ, "examples")).filter((f) => f.endsWith(".lwd"));
-ok("hay 10 demos .lwd", demos.length === 10, "demos=" + demos.length);
+ok("hay al menos 10 demos .lwd", demos.length >= 10, "demos=" + demos.length);
 const index = leer("examples/index.html");
-ok("el índice enlaza las 10 demos", demos.every((d) => index.includes(d.replace(".lwd", ".html"))));
+ok("el índice enlaza las demos", demos.every((d) => index.includes(d.replace(".lwd", ".html"))));
 const sitemap = leer("examples/sitemap.xml");
-ok("el sitemap incluye las 10 demos", demos.every((d) => sitemap.includes(d)), "falta: " + demos.filter((d) => !sitemap.includes(d)).join(", "));
+ok("el sitemap incluye las demos", demos.every((d) => sitemap.includes(d)), "falta: " + demos.filter((d) => !sitemap.includes(d)).join(", "));
 
 /* ---------------- 6. preview ---------------- */
 

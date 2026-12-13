@@ -446,3 +446,26 @@ test("versionado: la versión llega al contrato y a capabilities", () => {
   const doc = docConsultas();
   assert.equal(doc.agentContract().version, "0.2");
 });
+
+test("insert: un lote de filas pasa una sola vez por la gobernanza", () => {
+  const d = new LiveWebDoc({
+    meta: { name: "lote" },
+    schema: { collections: { v: { key: "id", fields: { id: "number" } } } },
+    data: { v: [] },
+    provenance: {}
+  });
+  d.insert("v", [{ id: 1 }, { id: 2 }, { id: 3 }]);
+  assert.deepEqual(d.collection("v").map((r) => r.id), [1, 2, 3], "las tres entran");
+  assert.equal(d.rowCount(), 3);
+  // Un lote que viola la política no deja las filas válidas a medias.
+  const protegido = new LiveWebDoc({
+    meta: { name: "protegido" },
+    schema: { collections: { v: { key: "id", fields: { id: "number" } } } },
+    data: { v: [] },
+    provenance: {},
+    policies: { v: { maxRows: 4 } }
+  });
+  protegido.insert("v", [{ id: 1 }, { id: 2 }, { id: 3 }]);
+  assert.throws(() => protegido.insert("v", [{ id: 4 }, { id: 5 }]), /maxRows/, "el lote entero se descarta");
+  assert.equal(protegido.rowCount(), 3, "ninguna fila del lote se escribió");
+});

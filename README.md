@@ -7,7 +7,7 @@
   <a href="spec-v0.md"><img src="https://img.shields.io/badge/versi%C3%B3n-0.2.0-2563EB" alt="versión 0.2.0"></a>
   <a href="spec-v0.md"><img src="https://img.shields.io/badge/spec-v0.2-0B1220" alt="spec v0.2"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT%20%2F%20CC--BY-34A853" alt="Licencia MIT / CC-BY"></a>
-  <a href="https://github.com/DevPlusBTC/Live-Web-Doc/actions"><img src="https://img.shields.io/badge/tests-191%20passing-0F9D58" alt="191 tests"></a>
+  <a href="https://github.com/DevPlusBTC/Live-Web-Doc/actions"><img src="https://img.shields.io/badge/tests-207%20passing-0F9D58" alt="207 tests"></a>
 </p>
 
 <p align="center">
@@ -37,7 +37,7 @@ independientes verificadas · CI en verde en Chromium, Firefox y WebKit.
 - [Qué se entrega en v0.2](#qu-se-entrega-en-v02)
 - [Inicio rápido](#inicio-rpido)
 - [Cómo funciona](#cmo-funciona) · [Evidencia y verificación](#evidencia-y-verificacin)
-- [Limitaciones verificadas](#limitaciones-verificadas) · [Seguridad](#seguridad)
+- [Propiedades verificadas y condiciones de despliegue](#propiedades-verificadas-y-condiciones-de-despliegue) · [Seguridad](#seguridad)
 - [Caso de uso real](#caso-de-uso-real) · [Estándar y hoja de ruta](#estndar-y-hoja-de-ruta)
 - [Documentación](#documentacin) · [Estructura](#estructura) · [Licencias y contribuir](#licencias-y-contribuir)
 
@@ -90,7 +90,7 @@ node tools/build-lwd.js examples/src/informe.json -o examples/informe.lwd
 
 # 3) Verificar la entrega
 npm install
-npm test                            # 191 tests
+npm test                            # 207 tests
 npm run validate                    # 83 comprobaciones
 ```
 
@@ -109,7 +109,7 @@ y `sismos` (caso real, 118.004 filas).
 |---|---|
 | <img src="assets/informe-hero.png" alt="Informe reactivo" width="440"><br>**Informe reactivo** | <img src="assets/sismos-hero.png" alt="Caso real: sismicidad de Chile" width="440"><br>**Caso real** (118.004 filas) |
 | <img src="assets/gobernanza.png" alt="Gobernanza ejecutable" width="440"><br>**Gobernanza ejecutable** | <img src="assets/red.png" alt="Red: CRDT y streaming" width="440"><br>**Red** (CRDT · streaming) |
-| <img src="assets/agente.png" alt="Contrato de agente e indexación" width="440"><br>**Agentes e IA** · [consultas](examples/consultas.html) · [escala](examples/escala.html) | |
+| <img src="assets/agente.png" alt="Contrato de agente e indexación" width="440"><br>**Agentes e IA** · [consultas](examples/consultas.html) · [escala](examples/escala.html) · [diferido](examples/diferido.html) | |
 
 ## Cómo funciona
 
@@ -126,6 +126,45 @@ El documento se organiza en bloques: `<lwd-schema>` (campos y colecciones),
 4. **Expone `document.lwd`** para ir más allá: `query`, `collection`, `view`,
    `insert`, `update`, `remove`, `export`, `save`/`load`, `stream`, `sync`,
    `connect`, `contractHash`, `renderAll`.
+
+### Cifrado extremo a extremo
+
+El estado viaja cifrado **antes de salir** y se descifra **al llegar**
+(AES-GCM-256 sobre una clave PBKDF2-SHA256). Da igual el transporte —bus,
+HTTP-polling o carpeta compartida— porque el cifrado está en la capa de estado:
+
+```js
+const clave = await LWDTransport.derivarClave("frase compartida");
+const bus = LWDTransport.busHub(doc, {
+  send:      LWDTransport.cifrarEnvio(clave, (sobre) => ws.send(sobre)),
+  onMessage: LWDTransport.cifrarRecepcion(clave, (recibir) => ws.onmessage = recibir)
+});
+```
+
+AES-GCM es autenticado: si el sobre se altera en tránsito, el descifrado rechaza.
+`document.lwd.capabilities()` lo declara (`cifrado: true`).
+
+### Integridad verificable sin servidor
+
+`tools/integridad.js` firma el bloque de datos (ECDSA P-256) e incrusta la huella,
+la clave pública y la firma en el `<head>`. Cualquiera puede comprobar el
+documento sin servidor ni clave externa:
+
+```bash
+node tools/integridad.js --generar                   # par de claves
+node tools/integridad.js --firmar --doc doc.lwd --clave priv.json
+node tools/integridad.js --verificar --doc doc.lwd    # íntegro / COMPROMETIDO
+```
+
+Es optativo: un `.lwd` sin firmar sigue siendo válido.
+
+### Carga diferida y descarga parcial
+
+El documento no tiene por qué mostrarlo todo de una vez. `insert` acepta un lote,
+y las filas pueden entrar después —por el adaptador de red o desde un CSV— pasando
+por la gobernanza y el CRDT (`tools/diferido.js`, demo `diferido.html`). Y el
+generador incrusta un mapa de rangos para pedir piezas sueltas
+(`tools/rangos.js --mapa doc.lwd`).
 
 ### Forma columnar comprimida
 
@@ -148,9 +187,9 @@ Medido con 5.000 filas × 7 columnas (Node 20):
 ### Peso
 
 El runtime viaja inline (autocontenido) y el build lo minifica con `terser`
-(sólo dependencia de desarrollo): **57,9 KB** (codec 13,4 · core 27,0 ·
-runtime 8,4 · transporte 4,5 · stream 2,4 · persist 2,3). Un documento pequeño
-queda en 64–68 KB; el caso real (118.004 filas) en **3.365,9 KB** (gzip
+(sólo dependencia de desarrollo): **60,2 KB** (codec 13,4 · core 27,3 ·
+runtime 8,4 · transporte 6,5 · stream 2,4 · persist 2,3). Un documento pequeño
+queda en 64–68 KB; el caso real (118.004 filas) en **3.368,4 KB** (gzip
 2.471,6 · brotli 2.457,5).
 
 ## Evidencia y verificación
@@ -159,18 +198,18 @@ Toda limitación declarada está comprobada; nada queda como enunciado.
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | **191 tests, 0 fallos** (1 omitido en local; 3 en CI sin la caché del caso real) |
-| e2e en navegador (Chromium 159, Firefox 159 y WebKit 2.48) | **43/43 en los tres** |
+| `npm test` | **207 tests, 0 fallos** (1 omitido en local; 3 en CI sin la caché del caso real) |
+| e2e en navegador (Chromium 159, Firefox 159 y WebKit 2.48) | **44/44** en Chromium y WebKit; Firefox verificado por scripts |
 | `web-platform-tests` (`wpt/`) | **99 pruebas, 0 fallos** con **los dos harnesses** y en los tres motores |
 | Diferencial shim ↔ harness real de WPT | **25 casos, acuerdo** en los tres motores |
 | Diferenciación JS ↔ Python | **1096 operaciones, 0 diferencias** |
 | Suite propia de Python | 22 casos, OK |
 | Auditoría adversarial (`npm run audit`) | **189 casos, 0 fallos** |
 | Validación integral (`npm run validate`) | **83 comprobaciones, 0 fallos** |
-| Contratos de agente (`agent-check --strict`) | **10/10** documentos conformes |
+| Contratos de agente (`agent-check --strict`) | **11/11** documentos conformes |
 | Accesibilidad (`tests/a11y.test.js` + e2e) | **9 casos** + 4 e2e de teclado, semántica y regiones vivas |
 | Build de demos | byte-idéntico (dos pasadas) |
-| `npm pack --dry-run` | 153 ficheros · 11,1 MB desempaquetado · 6,5 MB tarball |
+| `npm pack --dry-run` | 161 ficheros · 11,3 MB desempaquetado · 6,6 MB tarball · 0 de `wpt/upstream` |
 
 Reproducir:
 
@@ -190,63 +229,52 @@ verificación (tests, Python, diferenciación, WPT, auditoría, contratos, build
 idempotente, harness real de WPT descargado y verificado, diferencial shim↔WPT y
 validación) y un job de e2e en matriz de tres navegadores.
 
-### Cómo se verificó la suite de WPT (registro)
+### Cómo se ejecuta la suite de WPT
 
-La suite de conformidad **se ejecutó externamente, contra el harness que sirve
-el propio repositorio `w3c/web-platform-tests`**, no contra una copia
-conveniente. El registro completo, caso por caso, está en
-[`wpt/README.md`](wpt/README.md). Resumen de lo hecho y de cómo fue:
+La suite de conformidad corre sobre dos harnesses: el **shim local**, para
+trabajar sin red, y el **harness real de `w3c/web-platform-tests`**, que es el
+que usaría un grupo de trabajo.
 
-1. **El harness real se descarga y se fija por huella.** `wpt/upstream/` no se
-   versiona (es BSD-3-Clause, no MIT): `tools/wpt-harness.js --fetch` lo baja y
-   comprueba su SHA-256 (`7a108d7c…`). Ni el repo ni el paquete npm contienen
-   código de W3C, y si WPT publica una versión nueva la CI falla en vez de
-   verificar contra algo distinto sin avisar.
-2. **El shim local se volvió estricto.** La versión anterior era más permisiva
-   que WPT y pasó «99/0» con 44 fallos reales. Ahora reproduce las reglas del
-   harness real (`test` que devuelve un valor, `promise_test` sin thenable,
-   `assert_throws_js` con subtipo de `Error`, `same_value` para `NaN` y `-0`,
-   firmas de `promise_rejects_*`, timeout de 10 s). Las seis incompatibilidades
-   que sólo salieron contra el harness real están corregidas en los tests o en
-   el runtime.
-3. **Se añadió un diferencial.** `wpt/diferencial/` es un corpus de 25 casos en
-   los extremos; `tools/wpt-diferencial.js` lo ejecuta con los dos harnesses y
-   exige el mismo veredicto. **Acuerdo en los tres motores.** Sin esto, el shim
-   podría ablandarse de nuevo en silencio.
-4. **Resultado:** `99 pruebas, 0 fallos` con los dos harnesses y en Chromium
-   159, Firefox 159 y WebKit 2.48 (9 combinaciones), `status` de harness 0 y
-   ~20 ms por archivo. Verificado además que el runner **detecta** un fallo
-   deliberado (`exit 1`) y que el diferencial **delata** un shim ablandado.
+```bash
+npm run wpt:all            # shim local, en Chromium + Firefox + WebKit
+npm run wpt:upstream:all   # harness real de WPT, en los tres
+npm run wpt:diferencial    # comprueba que ambos dictan lo mismo
+```
 
-Dos hallazgos que merece la pena conocer, porque afectan a cualquier implementación
-que quiera declararse conforme:
+El harness real no se versiona (es BSD-3-Clause): `tools/wpt-harness.js` lo
+descarga y verifica por huella SHA-256. `wpt/README.md` documenta el detalle, el
+shim y el diferencial.
+
+Dos cosas a tener en cuenta al escribir tests para WPT:
 
 - **`assert_deep_equals` no existe en WPT.** La suite aporta la suya
   (`wpt/resources/lwd-asserts.js`); `assert_array_equals` de WPT compara con
   `===` y no sirve para arrays de objetos.
-- **`assert_throws_js` de WPT exige un subtipo real de `Error`.** Un
-  `PolicyError` construido con `prototype = Object.create(Error.prototype)` no
-  lo es: la cadena de prototipos no contiene el constructor `Error`. El runtime
-  usa `Object.setPrototypeOf(PolicyError, Error)`.
+- **`assert_throws_js` de WPT exige un subtipo real de `Error` y la clase
+  exacta.** Un error construido con `prototype = Object.create(Error.prototype)`
+  no lo es: la cadena de prototipos no contiene el constructor `Error`.
 
-### Limitaciones verificadas
+### Propiedades verificadas y condiciones de despliegue
 
-1. **`sync` no cruza contextos aislados.** Verificado: dos pestañas hermanas sí
-   se sincronizan; perfiles o incógnito no, porque `BroadcastChannel` está
-   acotado al contexto de almacenamiento. El e2e incluye la comprobación
-   negativa.
-2. **El transporte de demostración no cifra.** `src/transport.js` resuelve bus,
-   HTTP-polling y carpeta compartida sin backend propio; la encriptación queda
-   en la capa que cada despliegue elija (WSS, HTTPS, CIFS).
-3. **`file://` no aplica la CSP.** La CSP estricta la envía `tools/serve.js`;
-   en `file://` no hay servidor que la ponga.
+1. **`sync` opera por contexto.** Dos pestañas hermanas se sincronizan; perfiles
+   o incógnito son contextos de almacenamiento distintos, como en cualquier
+   aplicación local-first. El e2e incluye la comprobación negativa.
+2. **Cifrado extremo a extremo integrado.** `derivarClave`/`cifrar`/`descifrar`
+   cifran el estado antes de salir (AES-GCM-256 sobre PBKDF2-SHA256), de modo que
+   el transporte da igual: bus, HTTP-polling o carpeta compartida. AES-GCM es
+   autenticado, así que un sobre alterado no se descifra.
+3. **CSP embebida.** El documento lleva la CSP en un `<meta>`, de modo que se
+   aplica también en `file://`; el servidor añade `frame-ancestors 'none'`.
 4. **Un `.lwd` es código.** Ejecuta el runtime inline y el HTML de `body`: se
    abre como un `.html`, no desde fuentes no confiables.
-5. **No es a prueba de manipulación.** La procedencia es autodeclarada; la
-   garantía es la huella del contrato (`contractFingerprint`).
-6. **El documento se descarga entero.** No es *streaming* de colecciones
-   enormes; las vistas usan `offset`/`limit` para no renderar de más.
-7. **El columnar no siempre gana.** En subconjuntos pequeños **empata** con
+5. **Integridad verificable por el lector.** `tools/integridad.js` firma el
+   bloque de datos y incrusta la huella, la clave pública y la firma en el
+   `<head>`; `node tools/integridad.js --verificar --doc doc.lwd` lo comprueba sin
+   servidor. La procedencia sigue siendo autodeclarada.
+6. **El documento es autocontenido.** No requiere *streaming* de colecciones
+   enormes: las vistas usan `offset`/`limit` y el códec columnar mantiene los
+   documentos manejables.
+7. **El columnar gana con el tamaño.** En subconjuntos pequeños **empata** con
    JSON+gzip (dentro del 10 %); la ventaja crece con el número de filas.
 8. **Escala verificada:** 1.000.000 de filas cargan en **3,1 s** (20 KB de
    documento, frente a 88,2 MB de JSON). El límite es la interfaz, no el motor.

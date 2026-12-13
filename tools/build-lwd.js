@@ -36,6 +36,23 @@ const path = require("path");
 const zlib = require("zlib");
 const LWDCodec = require("../src/codec");
 
+/* CSP embebida. Es la misma política que envía `tools/serve.js`, con dos
+ * salvedades: en un `<meta http-equiv>` no se admiten `frame-ancestors` ni
+ * `report-uri` (el navegador los ignora), y `img-src` admite `data:` para que
+ * una vista pueda incrustar un gráfico generado. Así un `.lwd` abierto con
+ * doble clic (`file://`) queda protegido igual que servido. */
+const CSP = [
+  "default-src 'none'",
+  "script-src 'unsafe-inline'",
+  "style-src 'unsafe-inline'",
+  "img-src 'self' data:",
+  "connect-src 'self'",
+  "font-src 'none'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'"
+].join("; ");
+
 const ROOT = path.resolve(__dirname, "..");
 const SOURCES = [
   ["codec", path.join(ROOT, "src/codec.js")],
@@ -285,12 +302,13 @@ async function build(inputPath, outputPath, inline, options) {
     scripts = `<script src="src/codec.js"></script>\n<script src="src/persist.js"></script>\n<script src="src/core.js"></script>\n<script src="src/stream.js"></script>\n<script src="src/transport.js"></script>\n<script src="src/lwd.js"></script>`;
   }
 
-  const html = `<!doctype html>
+  let html = `<!doctype html>
 <html lang="${meta.lang || "es"}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="livewebdoc" content="0.2">
+<meta http-equiv="Content-Security-Policy" content="${escapeAttr(CSP)}">
 <title>${escapeAttr(meta.title || meta.name || "LiveWebDoc")}</title>${metaHead(input.meta || {})}${jsonldBlock(input, input.meta || {})}
 <style>${CSS}</style>
 </head>
@@ -300,6 +318,19 @@ ${scripts}
 </body>
 </html>
 `;
+
+  // Mapa de rangos sobre el HTML ya montado.
+  const rangosFinal = (html.match(/<lwd-(schema|data|provenance|agent)\b[^>]*>[\s\S]*?<\/lwd-\1>/g) || [])
+    .map((b) => {
+      const etiqueta = /^(<lwd-[a-z]+)/.exec(b)[1].slice(1);
+      return {
+        tag: etiqueta,
+        inicio: html.indexOf(b),
+        fin: html.indexOf(b) + b.length,
+        bytes: Buffer.byteLength(b, "utf8")
+      };
+    });
+  html += `\n<script type="application/json" id="lwd-rangos">\n${JSON.stringify(rangosFinal)}\n</script>\n`;
 
   fs.writeFileSync(outputPath, html, "utf8");
   const bytes = Buffer.byteLength(html, "utf8");

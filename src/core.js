@@ -599,6 +599,13 @@
     }
   };
 
+  /** ¿Quedan filas de margen en una colección con `maxRows`? */
+  LiveWebDoc.prototype._huecoPara = function (name, cuantas) {
+    var pol = this._policies[name];
+    if (!pol || pol.maxRows === null) return Infinity;
+    return pol.maxRows - (this.data[name] || []).length;
+  };
+
   /** Ejecuta una operación de escritura y notifica la violación de política. */
   LiveWebDoc.prototype._guarded = function (name, fn) {
     try {
@@ -813,14 +820,30 @@
     });
   };
 
+  /**
+   * Inserta una fila, o varias a la vez. Un lote pasa una sola vez por la
+   * gobernanza y una sola vez por la invalidación de vistas.
+   * @param {string} name
+   * @param {object|object[]} row
+   */
   LiveWebDoc.prototype.insert = function (name, row) {
     var self = this;
+    var filas = Array.isArray(row) ? row : [row];
+    if (!filas.length) return this;
     return this._guarded(name, function () {
       if (!self.data[name]) self.data[name] = [];
       self._assertWritable(name, "insert");
-      self._assertRow(name, row);
-      self.data[name].push(deepClone(row));
-      self._stampRow(name, row[self._keyOf(name)], row);
+      // Primero se valida el lote entero: si una fila no vale, no se escribe nada.
+      filas.forEach(function (fila) { self._assertRow(name, fila); });
+      // `maxRows` cuenta el lote completo: un lote que desborda se descarta entero.
+      var hueco = self._huecoPara(name, filas.length);
+      if (filas.length > hueco) {
+        throw new PolicyError("maxRows", name, "se supera el máximo de " + self._policies[name].maxRows + " filas");
+      }
+      filas.forEach(function (fila) {
+        self.data[name].push(deepClone(fila));
+        self._stampRow(name, fila[self._keyOf(name)], fila);
+      });
       self._invalidate([name]);
       return self;
     });

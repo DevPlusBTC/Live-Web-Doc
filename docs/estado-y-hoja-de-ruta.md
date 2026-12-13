@@ -46,22 +46,19 @@ La auditoría adversarial se ejecuta con `npm run audit` (189 casos, 0 fallos).
 
 **Pendiente de producto/adopción:**
 
-- `D2`: mover la suite de conformidad a **WPT real** (hoy usa un harness propio
-  con la convención de nombres y el API de `testharness.js`).
 - `D3`: registrar el **MIME** en IANA.
-- `D6`: despliegue — cubierto por la [guía de despliegue](guia-despliegue.md).
 - `D7`: prácticas recomendadas (pendiente).
 - Publicación en **PyPI** (npm ya está listo).
 - **Benchmarks** comparativos contra HTML estático/JSON en varios navegadores.
 - **Localización** (hoy `lang` y textos de los demos en español/inglés).
-- `ETag`/cache y **releases** etiquetados.
 - Matriz **móvil** (Safari iOS, Chrome Android).
-- **Presupuesto de tamaño** en CI (que la CI falle si el runtime crece).
-- **Matriz móvil** (Safari iOS, Chrome Android).
-- **a11y**: ampliada y cerrada (spec §5.1; `caption`, `scope`, regiones vivas,
-  foco visible, enlace de salto, `prefers-reduced-motion`; 9 casos + e2e de
-  teclado). Pendiente solo la validación con lector de pantalla real, que
-  requiere un tercero.
+- **Validación de a11y** con un lector de pantalla real (requiere un tercero).
+- **Revisión de seguridad** por un tercero.
+
+Cerrado en esta entrega: suite de conformidad en **WPT real** (con el harness de
+`w3c/web-platform-tests` y un shim local que aplica las mismas reglas), ETag y
+caché, presupuesto de tamaño en CI, `SECURITY.md` y `CONTRIBUTING.md`, releases
+etiquetados, README ilustrado, a11y ampliada (spec §5.1) y pesos documentados.
 
 ## 4. Decisiones importantes ya tomadas
 
@@ -78,8 +75,9 @@ pública es 0.2** (no hay migración desde ninguna versión anterior).
 ## 5. Riesgos
 
 - Un `.lwd` es **código**: hay que tratarlo como un `.html` y servirlo con CSP.
-- **No es a prueba de manipulación**: la procedencia es autodeclarada.
-- **El transporte de demostración no cifra**.
+- **La integridad es optativa.** La firma cubre los datos (se emite con
+  `tools/integridad.js`), pero un documento que no la lleve no es inválido: la
+  procedencia sigue siendo autodeclarada.
 - **Escala**: el documento se descarga entero; no es streaming de colecciones
   enormes.
 - **Adopción temprana**: la spec es v0.2; puede cambiar.

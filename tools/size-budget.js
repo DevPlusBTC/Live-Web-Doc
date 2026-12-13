@@ -19,7 +19,7 @@ const FUENTES = [
   ["transport", "src/transport.js"],
   ["runtime", "src/lwd.js"]
 ];
-const PRESUPUESTO_POR_DEFECTO = 60 * 1024; // 60 KB
+const PRESUPUESTO_POR_DEFECTO = 64 * 1024; // 64 KB (margen para el cifrado integrado)
 
 let presupuesto = PRESUPUESTO_POR_DEFECTO;
 for (const a of process.argv.slice(2)) {

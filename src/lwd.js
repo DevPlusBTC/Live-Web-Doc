@@ -263,6 +263,8 @@
         secureContext: typeof isSecureContext !== "undefined" ? !!isSecureContext : null,
         textDecoder: typeof TextDecoder !== "undefined",
         broadcastChannel: typeof BroadcastChannel !== "undefined",
+        transporte: typeof LWDTransport !== "undefined",
+        cifrado: typeof LWDTransport !== "undefined" && typeof LWDTransport.cifrar === "function" && subtle,
         persistBackend: typeof LWDPersist !== "undefined" ? LWDPersist.backend() : "none",
         specVersion: typeof LiveWebDoc !== "undefined" && LiveWebDoc.VERSION ? LiveWebDoc.VERSION : null,
         codecVersion: typeof LWDCodec !== "undefined" && LWDCodec.VERSION ? LWDCodec.VERSION : null

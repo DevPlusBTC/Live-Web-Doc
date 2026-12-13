@@ -1,0 +1,81 @@
+/*!
+ * Integridad del documento: la firma cubre el bloque de datos.
+ *
+ * Un `.lwd` es autocontenido, así que su integridad no depende de ningún
+ * servidor: `tools/integridad.js` firma el bloque `<lwd-data>` e incrusta la
+ * huella, la clave pública y la firma en el `<head>`.
+ */
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const I = require("../tools/integridad.js");
+const { build } = require("../tools/build-lwd.js");
+
+const INPUT = {
+  meta: { name: "int", title: "Integridad", description: "d" },
+  schema: { collections: { v: { key: "id", fields: { id: "number", n: "string" } } } },
+  data: { v: [{ id: 1, n: "a" }, { id: 2, n: "b" }] },
+  provenance: {},
+  views: [{ name: "w", target: "#w", render: "table", definition: { from: "v", select: ["id", "n"] } }],
+  body: "<div id=\"w\"></div>"
+};
+
+async function documento() {
+  const entrada = path.join(os.tmpdir(), "lwd-int-in.json");
+  const salida = path.join(os.tmpdir(), "lwd-int.lwd");
+  fs.writeFileSync(entrada, JSON.stringify(INPUT), "utf8");
+  await build(entrada, salida, true);
+  return fs.readFileSync(salida, "utf8");
+}
+
+test("integridad: firmar y verificar un documento", async () => {
+  const par = await I.generarClaves();
+  const html = await I.firmar(await documento(), par.privateKey);
+  const r = await I.verificar(html);
+  assert.equal(r.ok, true, r.motivo);
+  assert.equal(r.huella, I.huellaDatos(await documento()), "la huella no depende de la firma");
+});
+
+test("integridad: la clave pública va incrustada en el documento", async () => {
+  const par = await I.generarClaves();
+  const html = await I.firmar(await documento(), par.privateKey);
+  assert.match(html, /<meta name="livewebdoc-key" content='[^']*"crv":"P-256"/);
+  assert.match(html, /<meta name="livewebdoc-signature" content="[A-Za-z0-9+/=]+">/);
+});
+
+test("integridad: unos datos alterados no pasan la verificación", async () => {
+  const par = await I.generarClaves();
+  const html = await I.firmar(await documento(), par.privateKey);
+  const alterado = html.replace(/(<lwd-data\b[^>]*>\n)([A-Za-z0-9+/=])/,
+    (m, p1, p2) => p1 + (p2 === "A" ? "B" : "A"));
+  assert.notEqual(alterado, html, "el documento de prueba debe ser alterable");
+  const r = await I.verificar(alterado);
+  assert.equal(r.ok, false, "la manipulación debe detectarse");
+});
+
+test("integridad: una clave pública ajena no verifica", async () => {
+  const par = await I.generarClaves();
+  const otra = await I.generarClaves();
+  const html = await I.firmar(await documento(), par.privateKey);
+  const r = await I.verificar(html, otra.publicKey);
+  assert.equal(r.ok, false, "clave ajena");
+});
+
+test("integridad: verificar con la clave pública pasada por argumento", async () => {
+  const par = await I.generarClaves();
+  const html = await I.firmar(await documento(), par.privateKey);
+  // Sin la meta de clave: sólo la que se pasa puede verificar.
+  const sinMeta = html.replace(/<meta name="livewebdoc-key" content='[^']*'>\n/, "");
+  assert.equal((await I.verificar(sinMeta)).ok, false, "sin clave no se puede verificar");
+  assert.equal((await I.verificar(sinMeta, par.publicKey)).ok, true, "con la clave sí");
+});
+
+test("integridad: un documento sin firma lo dice con claridad", async () => {
+  const r = await I.verificar(await documento());
+  assert.equal(r.ok, false);
+  assert.match(r.motivo, /no lleva firma/);
+});

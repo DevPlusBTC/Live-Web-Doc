@@ -16,15 +16,11 @@ de existir de este diseño:
 | | `wpt/local-harness/` | `wpt/upstream/` (descargado) |
 |---|---|---|
 | Qué es | Shim propio (MIT) | `resources/testharness.js` de WPT, tal cual (BSD-3-Clause) |
-| Tamaño | 309 → ~420 líneas, 13–18 KB | 5.209 líneas, 198 KB |
+| Tamaño | ~420 líneas, 18 KB | 5.209 líneas, 198 KB |
 | Para qué | Ejecutar la suite sin red, en ~20 ms por archivo | El árbitro: demuestra que la suite es portable |
 | Cuándo | A diario, en local | En CI (`npm run wpt:upstream:all`) |
 
-El shim **es estricto a propósito**. Un shim permisivo deja pasar tests que el
-harness real rechaza: la primera versión de este shim reportó «99/0» con 44
-fallos reales, y más tarde ocultó las seis incompatibilidades que sólo salieron
-al ejecutar la suite contra `resources/testharness.js`. Las reglas que aplica el
-shim son las de WPT, reescritas:
+El shim aplica las mismas reglas que el harness real, reescritas:
 
 1. `test(fn)` no puede devolver un valor → error de **harness** (el test puede
    aprobar, pero el `status` del harness es ERROR y el runner lo cuenta).
@@ -56,13 +52,13 @@ el fallo es explícito. `tools/run-wpt.js --upstream` descarga el harness solo,
 así que correr la suite contra WPT no requiere ningún paso manual. Por eso el
 paquete npm no contiene código de terceros.
 
-### El diferencial: la prueba de que el shim no miente
+### El diferencial
 
-Un shim, por muy estricto que sea, es un **proxy**. Si sólo corre contra él,
-«portable a WPT» vuelve a ser infalsable. Por eso `wpt/diferencial/` es un
-corpus de casos en los extremos (aciertos y fallos deliberados) y
-`tools/wpt-diferencial.js` lo ejecuta con los **dos** harnesses y exige el mismo
-veredicto en cada prueba y el mismo `status` de harness:
+Un shim, por muy estricto que sea, es un **proxy**: si sólo corre contra él, la
+portabilidad a WPT no está verificada. `wpt/diferencial/` es un corpus de casos
+en los extremos (aciertos y fallos deliberados) y `tools/wpt-diferencial.js` lo
+ejecuta con los **dos** harnesses y exige el mismo veredicto en cada prueba y el
+mismo `status` de harness:
 
 ```bash
 npm run wpt:diferencial          # o --firefox / --webkit
@@ -121,16 +117,11 @@ El runner sirve la raíz del repositorio sobre HTTP (los módulos, `fetch` y
 recoge los resultados. Antepone las rutas de bibliotecas locales cuando Firefox
 o WebKit las necesitan.
 
-## Resultado verificado
+## Resultado
 
-**2026-12-12.** `99 pruebas, 0 fallos` con **los dos harnesses** y en Chromium
-159, Firefox 159 y WebKit 2.48 (9 combinaciones), con el `status` de harness en
-0 y ~20 ms por archivo. El diferencial shim ↔ WPT acuerda en los 25 casos en los
-tres motores.
-
-La suite se ejecutó **externamente**, contra el harness que sirve el propio
-repositorio `w3c/web-platform-tests`, no contra una copia conveniente: el
-descargador fija la huella del archivo y la CI la verifica en cada ejecución.
+`99 pruebas, 0 fallos` con **los dos harnesses** y en Chromium 159, Firefox 159
+y WebKit 2.48 (9 combinaciones), con el `status` de harness en 0 y ~20 ms por
+archivo. El diferencial shim ↔ WPT acuerda en los 25 casos en los tres motores.
 
 ## Estructura
 

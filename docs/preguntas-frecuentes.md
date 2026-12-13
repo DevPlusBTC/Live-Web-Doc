@@ -77,8 +77,29 @@ Revisa [`../README.md`](../README.md#contribuir) y la spec
 ([`../spec-v0.md`](../spec-v0.md)). Las dos implementaciones (JS y Python) y la
 suite de conformidad tipo `web-platform-tests` están abiertas.
 
-## ¿Por qué `file://` no tiene CSP?
+## ¿La CSP se aplica también en `file://`?
 
-Porque no hay servidor que envíe las cabeceras. La CSP estricta la pone
-`tools/serve.js` en producción. En `file://` el documento funciona igual, pero
-sin esa capa.
+Sí. El documento lleva la CSP en un `<meta http-equiv>`, de modo que se aplica
+también con doble clic, sin servidor. Lo que un `<meta>` no puede expresar es
+`frame-ancestors`; esa directiva la añade el servidor (`tools/serve.js`).
+
+## ¿Hay que descargar el documento entero?
+
+No necesariamente. El generador incrusta un mapa de rangos con los límites de
+cada bloque, y `tools/rangos.js` lo usa para pedir piezas sueltas o rehidratar un
+esqueleto:
+
+```bash
+node tools/rangos.js --mapa doc.lwd
+node tools/rangos.js --solo doc.lwd --pieza data
+```
+
+Y la **carga diferida** hace lo mismo con los datos: el documento abre con las
+vistas vacías y las filas entran después, por el adaptador de red o desde un CSV,
+pasando por la gobernanza y el CRDT (`tools/diferido.js`, demo `diferido.html`).
+
+## ¿Los datos viajan cifrados entre nodos?
+
+Sí. `src/transport.js` cifra el estado antes de salir y lo descifra al llegar
+(AES-GCM-256 sobre PBKDF2-SHA256), de modo que el transporte da igual. El sobre es
+autenticado: si se altera en tránsito, el descifrado rechaza.
