@@ -48,9 +48,11 @@ La auditoría adversarial se ejecuta con `npm run audit` (189 casos, 0 fallos).
 
 **Pendiente de cuenta (requiere tus credenciales, no código):**
 
-- Publicación en **npm**. El paquete está listo y verificado
-  (`npm pack` → 163 ficheros); falta la cuenta y el token de publicación. Mientras
-  tanto se instala desde git: `npm install github:DevPlusBTC/Live-Web-Doc`.
+- **npm**: la cuenta es `dev-plus` y el paquete `livewebdoc@0.2.0` está
+  **registrado**, pero npm retiene la primera versión de un paquete nuevo en un
+  *stage* (versión visible `0.0.0-stage`) hasta que un mantenedor la aprueba con
+  **2FA**. Al activar el 2FA: *Staged Packages* → aprobar. Mientras tanto, la vía
+  verificada es `npm install github:DevPlusBTC/Live-Web-Doc`.
 - Publicación en **PyPI** (la segunda implementación es Python puro).
 - **Imagen de social preview** (`assets/social-preview.png`): solo se sube a mano
   en Settings → *Social preview*; la API no la admite.
@@ -69,7 +71,7 @@ Posteriormente: **`D7`** ([prácticas recomendadas](practicas-recomendadas.md)) 
 **benchmarks** comparativos (`tools/benchmarks.js`, resultados en la
 [guía de despliegue](guia-despliegue.md)). Cierre de **publicación**: metadatos
 del repositorio, **Release `v0.2.0`** y **Discussions** (hechos con token de
-GitHub, 2026-12-13).
+GitHub, 2026-12-13) y **paquete registrado en npm** (`livewebdoc@0.2.0`, 2026-12-14).
 
 ## 4. Decisiones importantes ya tomadas
 

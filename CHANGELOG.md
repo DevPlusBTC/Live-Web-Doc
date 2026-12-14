@@ -4,37 +4,7 @@ Formato inspirado en [Keep a Changelog](https://keepachangelog.com/). Versionado
 semántico: la **versión de documento** (`meta.version`) evoluciona con la spec;
 la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompatible.
 
-## [No publicado]
-
-### Añadido
-- **Accesibilidad ampliada** (spec §5.1): el render es accesible por defecto —
-  `caption` y `<th scope="col">` en las tablas, el KPI como región viva
-  (`aria-live="polite"`), el bloque JSON enfocable, el contenedor de la vista
-  anunciado como región con `label`/`description`/`name`, enlace de salto al
-  `<main>`, `:focus-visible` y `prefers-reduced-motion`. Las demos marcan sus
-  avisos con `role="status"`/`role="alert"`/`role="log"`. Verificado con
-  `tests/a11y.test.js` (9 casos) y 4 e2e de teclado y regiones vivas.
-- **README a nivel de repo de referencia**: wordmark, insignias, GIF de demo,
-  diagrama de arquitectura, índice y galería; `assets/` incluido en `npm pack`.
-
-### Cambiado
-- **README reescrito como documento ejecutivo**: resumen ejecutivo, qué se
-  entrega en v0.2, inicio rápido, evidencia en una sola tabla y limitaciones
-  verificadas. Se eliminaron las secciones duplicadas (había dos «Seguridad»),
-  la tabla de pesos histórica por oleada y las notas de entorno interno.
-- **Documentación interna fuera de la entrega**: `docs/audit.md` (informe de
-  auditoría y recetas de entorno) y `docs/threat-model.md` (modelo de amenaza)
-  dejan de publicarse; la spec §17 conserva el resumen de seguridad. Referencias
-  actualizadas en `README.md`, `spec-v0.md`, `docs/` y `tools/validate.js`.
-
-### Corregido
-- La spec declaraba los pesos de compresión obsoletos (58,3 KB → 18,0/15,9 KB);
-  los reales son 64,6 KB → **20,5 KB (gzip)** y **18,0 KB (brotli)**.
-- La spec decía que en CI se omitían dos tests; son **tres** (recuenta del CSV,
-  determinismo de la fecha de recuperación y un caso de `BroadcastChannel`).
-- El README decía «9 contratos»; `agent-check --strict` conforma **10/10**.
-
-## [0.2] — 2026-12-07
+## [0.2.0] — 2026-12-14
 
 ### Añadido
 - **Caso de uso real** (`examples/sismos.lwd`, `tools/gen-sismos.js`): el
@@ -49,7 +19,7 @@ la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompati
   Informe con evidencia en `docs/caso-sismos.md`.
 - **Segunda implementación independiente** (`python/lwdpy`, Python solo
   estándar): códec columnar v2, consultas, vistas, gobernanza y exportación.
-  `tools/cross-check.js` diferencia JS ↔ Python: **1096 operaciones, 0
+  `tools/cross-check.js` diferencia JS ↔ Python: **1107 operaciones, 0
   diferencias**; fijas sintéticas en `tests/fixtures/` (RLE, JSON, nulos).
 - Semántica de consulta: operadores `like`, `notIn`, `isNull`, `isNotNull`,
   `ieq` y `$nor`; `distinct` tras la proyección; agregados `countDistinct` y
@@ -59,21 +29,41 @@ la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompati
 - Red: CRDT local-first, streaming de fuentes vivas y transporte entre máquinas
   (bus, HTTP-polling, carpeta compartida).
 - Auditoría adversarial (`tools/audit*.js`) y validación integral
-  (`tools/validate.js`).
+  (`tools/validate.js`, 84 comprobaciones).
 - **CI** (`.github/workflows/ci.yml`): en cada push/PR corre la suite Node, la
   suite Python, la diferenciación JS↔Python, la auditoría, los contratos, el
-  build idempotente, la validación integral y el e2e en Chromium, Firefox y
-  WebKit.
+  build idempotente, la validación integral, el presupuesto de tamaño y el e2e
+  en Chromium, Firefox y WebKit.
 - **Carta de Working Group** (`docs/wg-charter.md`): alcance acotado al
   subconjunto obligatorio (`spec-v0.md` §2.1), con entregables, calendario,
   criterios de éxito, coordinación, gobernanza, licencias y riesgos. Cierra el
   criterio 4 de la carta de Community Group.
-- **`web-platform-tests`** (`wpt/`): suite de conformidad con la convención de
-  nombres y el API de `testharness.js`, ejecutable con `npm run wpt` (y
-  `wpt:all` en los tres navegadores). 13 archivos, **99 pruebas, 0 fallos** en
-  Chromium 159, Firefox 159 y WebKit 2.48. Los vectores del códec son fijas
-  doradas congeladas: cualquier implementación puede decodificarlas sin
-  depender del codificador de referencia.
+- **Suite de conformidad `web-platform-tests`** (`wpt/`): 13 archivos, **99
+  pruebas, 0 fallos** en Chromium 159, Firefox 159 y WebKit 2.48, con un shim
+  local estricto (MIT), el harness real de WPT descargado y verificado por
+  SHA-256 y un diferencial shim↔WPT de **25 casos en acuerdo**. Los vectores del
+  códec son fijas doradas congeladas: cualquier implementación puede
+  decodificarlas sin depender del codificador de referencia. Es la pieza que se
+  entrega a WICG/W3C como evidencia de conformidad.
+- **Accesibilidad ampliada** (spec §5.1): el render es accesible por defecto —
+  `caption` y `<th scope="col">` en las tablas, el KPI como región viva
+  (`aria-live="polite"`), el bloque JSON enfocable, el contenedor de la vista
+  anunciado como región con `label`/`description`/`name`, enlace de salto al
+  `<main>`, `:focus-visible` y `prefers-reduced-motion`. Las demos marcan sus
+  avisos con `role="status"`/`role="alert"`/`role="log"`. Verificado con
+  `tests/a11y.test.js` (9 casos) y 4 e2e de teclado y regiones vivas.
+- **README a nivel de repo de referencia**: wordmark, insignias, GIF de demo,
+  diagrama de arquitectura, índice y galería; `assets/` incluido en `npm pack`.
+- **Prácticas recomendadas** (`docs/practicas-recomendadas.md`) y **benchmarks**
+  comparativos (`tools/benchmarks.js`): 20.000 filas, estático **1574,7 KB**,
+  JSON **1557,2 KB** y `.lwd` **143,0 KB**; agregado 71/60/125 ms en Chromium y
+  40/13/71 ms en WebKit.
+- **Propiedades A1–A4**: cifrado extremo a extremo (`src/transport.js`,
+  PBKDF2-SHA256 → AES-GCM-256), CSP embebida en `<meta>` (válida en `file://`),
+  firma de integridad verificable (`tools/integridad.js`, ECDSA P-256) y mapa de
+  rangos para descarga parcial (`tools/rangos.js`).
+- **Publicación**: metadatos del repositorio (descripción, *homepage*, *topics*
+  y Discussions), Release `v0.2.0` y paquete registrado en npm.
 
 ### Corregido
 - **La regeneración del caso real estaba rota**: `unzip -p /dev/stdin` con
@@ -92,7 +82,7 @@ la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompati
   (no plano), el `body` contiene los contenedores de destino y el empaquetador
   inserta los `<lwd-view>`; `render` es `table|kpi|list|json` (no `csv`); las
   macrozonas son «Zona Central»/«Zona Sur»/«Zona Austral»; el runtime inline es
-  **57,4 KB** (57,36, no 57,3).
+  **60,3 KB** (60,27, no 57,36).
 - `tools/serve.js`: comentario de compresión obsoleto y, en el proxy, se corta
   también la respuesta aguas arriba al exceder el máximo (antes sólo se cerraba
   el socket del cliente).
@@ -103,7 +93,6 @@ la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompati
 - `limit: 0` / `offset: 0` se respetan.
 - `fromCSV` entiende saltos de línea dentro de campos entrecomillados.
 - `busHub` garantiza convergencia si dos nodos arrancan a la vez.
-
 - **El runner de `web-platform-tests` contaba los fallos con `!x.estado`**.
   Como `estado` vale `"ok"`/`"error"`, `!"error"` es `false`: el conteo **siempre**
   daba 0 y la suite reportó «99/0 ×3» durante todo el desarrollo con **44 fallos
@@ -119,16 +108,40 @@ la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompati
   intermedia notificaba y el rollback avisaba por cada paso deshecho. Ahora el
   lote notifica **una sola vez** al commit o al rollback, con las colecciones
   tocadas.
+- **Números de la evidencia al día**: `agent-check --strict` conforma **11/11**
+  documentos (el README decía «9 contratos» y luego «10/10») y
+  `tools/cross-check.js` diferencia **1107 operaciones, 0 diferencias** (antes
+  1096).
 
 ### Seguridad
 - `like` no evalúa el patrón como expresión regular (escapa los metacaracteres).
 - El inflador verifica CRC32 e ISIZE y limita la salida a 256 MB.
+- **Cifrado extremo a extremo** (`src/transport.js`): PBKDF2-SHA256 con 120.000
+  iteraciones y AES-GCM-256, con IV de 12 bytes.
+- **CSP embebida** en `<meta http-equiv="Content-Security-Policy">`: misma
+  política que `tools/serve.js`, sin `frame-ancestors` (que `<meta>` no admite).
+- **Integridad verificable**: `tools/integridad.js` firma el bloque `<lwd-data>`
+  con ECDSA P-256 e incrusta la huella en `<meta name="livewebdoc-data-sha256">`.
 
 ### Compatibilidad
-- **e2e completo 39/39 en Chromium, Firefox 159 y WebKit 2.48 (Safari 27.2).**
-- `tools/webkit-check.js` prepara y verifica WebKit sin `sudo` (`npm run webkit:check`).
+- **e2e 44/44** en Chromium 159 y WebKit 2.48 (Safari 27.2); Firefox 159
+  verificado por scripts (el sandbox no tiene RAM para la suite completa; la CI
+  lo cubre). El e2e reintenta de forma proporcional al tamaño del documento para
+  no depender de la RAM libre.
+- `tools/webkit-check.js` prepara y verifica WebKit sin `sudo`
+  (`npm run webkit:check`).
 
 ### Cambiado
 - **Subconjunto obligatorio congelado.** Lo obligatorio de spec §2.1 es
   estable en v0.2; el runtime rechaza con error claro un documento cuya
   versión sea mayor que la suya.
+- **README reescrito como documento ejecutivo**: resumen ejecutivo, qué se
+  entrega en v0.2, inicio rápido, evidencia en una sola tabla y limitaciones
+  verificadas. Se eliminaron las secciones duplicadas (había dos «Seguridad»),
+  la tabla de pesos histórica por oleada y las notas de entorno interno.
+- **Documentación interna fuera de la entrega**: `docs/audit.md` (informe de
+  auditoría y recetas de entorno) y `docs/threat-model.md` (modelo de amenaza)
+  dejan de publicarse; la spec §17 conserva el resumen de seguridad. Referencias
+  actualizadas en `README.md`, `spec-v0.md`, `docs/` y `tools/validate.js`.
+- **e2e robusto con poca RAM**: reintentos y *timeout* proporcionales al tamaño
+  del documento, tras un fallo por contención de memoria en el sandbox.

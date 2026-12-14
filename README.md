@@ -178,11 +178,11 @@ Medido con 5.000 filas × 7 columnas (Node 20):
 
 | | bytes |
 |---|---|
-| JSON | 555.894 |
-| JSON + gzip | 62.854 |
+| JSON | 555.905 |
+| JSON + gzip | 62.871 |
 | **columnar v2 + gzip** | **31.697** |
 
-**49,6 %** de ahorro frente a JSON+gzip, con decodificación completa en **6 ms**.
+**49,6 %** de ahorro frente a JSON+gzip, con decodificación completa en **4,4 ms**.
 
 ### Peso
 

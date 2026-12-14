@@ -109,7 +109,7 @@ ok("la API del runtime existe", apiFaltan.length === 0, "faltan: " + apiFaltan.j
 // P0: versionado y subconjunto congelado
 ok("la spec declara la versión 0.2", /Especificación LiveWebDoc v0\.2/.test(spec));
 ok("la spec congela el subconjunto obligatorio", /Subconjunto obligatorio/.test(spec));
-ok("el CHANGELOG documenta la 0.2", /## \[0\.2\]/.test(leer("CHANGELOG.md")));
+ok("el CHANGELOG documenta la 0.2", /## \[0\.2(\.0)?\]/.test(leer("CHANGELOG.md")));
 ok("la spec tiene una sección de seguridad y privacidad", /^## 17\. Seguridad y privacidad/m.test(spec));
 ok("la spec no referencia documentación interna", !/audit\.md|threat-model\.md/.test(spec));
 

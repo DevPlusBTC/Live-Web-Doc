@@ -423,12 +423,15 @@ Demo de 5000 filas × 7 columnas (`examples/src/escala.json`), Node 20:
 
 | | bytes |
 |---|---|
-| JSON | 555.894 |
-| JSON + gzip | 62.854 |
+| JSON | 555.905 |
+| JSON + gzip | 62.871 |
 | **columnar v2 crudo** | **81.601** |
 | **columnar v2 + gzip** | **31.697** |
 
-Ahorro frente a JSON+gzip: **49,6 %**; frente a JSON crudo: **94,3 %**. Decodificación completa (base64 + gunzip + decodificar): **6 ms**. El documento `.lwd` completo de la demo pasa de `936,5 KB` (JSON legible) a `119,0 KB` (**87,3 %** de ahorro).
+Ahorro frente a JSON+gzip: **49,6 %**; frente a JSON crudo: **94,3 %**.
+Decodificación completa (base64 + gunzip + decodificar): **4,4 ms** (mediana de
+5). El documento `.lwd` completo de la demo pasa de `956,2 KB` (JSON legible) a
+`108,5 KB` (**88,7 %** de ahorro).
 
 > **Coste asumido:** el runtime va inline en el `.lwd` (autocontenido) y v2 lo ha engordado en ~7,7 KB. En documentos con muchos datos la ganancia es muy superior; en documentos diminutos el formato de datos es irrelevante frente al runtime. El runtime inline se **minifica en build-time** con `terser` (≈60,3 KB por documento en las demos; sin `terser` el build sigue funcionando sin minificar y lo avisa). La siguiente palanca de peso es **compartir el runtime por origen** (un `.js` externo cacheable), que rompería la autocontención de un solo archivo y queda fuera del alcance de v0.2.
 

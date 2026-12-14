@@ -59,17 +59,21 @@ necesita `script-src 'unsafe-inline'` (el runtime inline) y `style-src
 
 ### d) npm
 
+El paquete está registrado en npm (`livewebdoc@0.2.0`). npm retiene la primera
+versión de un paquete nuevo en un *stage* hasta que un mantenedor la aprueba con
+2FA; mientras tanto, la vía verificada es instalar directamente desde git:
+
 ```bash
 # Instalación directa desde el repositorio (verificada):
 npm install github:DevPlusBTC/Live-Web-Doc
 node tools/serve.js node_modules/livewebdoc/examples 8080
 
-# Cuando el paquete esté publicado en el registro:
+# Cuando la versión se apruebe en el registro:
 npm install livewebdoc
 ```
 
-El paquete se puede instalar desde git sin estar publicado; el `package.json`
-lleva declarados `repository`, `homepage` y `bugs`, así que npmjs enlaza bien.
+El `package.json` lleva declarados `repository`, `homepage` y `bugs`, así que
+npmjs enlaza bien.
 
 ## 3. Seguridad
 
