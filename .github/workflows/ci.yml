@@ -42,7 +42,7 @@ jobs:
           python-version: "3.12"
 
       - name: Instalar dependencias
-        run: npm install
+        run: npm ci
 
       # Este job ejecuta `npm run wpt` y `validate`, y el guardián del runner
       # WPT corre en Chromium: sin navegador, ambos pasos fallan.
@@ -113,7 +113,7 @@ jobs:
           cache: npm
 
       - name: Instalar dependencias
-        run: npm install
+        run: npm ci
 
       - name: Navegadores de Playwright
         run: npx playwright install --with-deps chromium firefox webkit

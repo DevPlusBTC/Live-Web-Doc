@@ -65,6 +65,41 @@ test("serve.js: ETag + Last-Modified y revalidación 304", async () => {
   }
 });
 
+function arrancarCon(envExtra) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(process.execPath,
+      [path.join(RAIZ, "tools", "serve.js"), path.join(RAIZ, "examples"), String(PUERTO)],
+      {
+        stdio: ["ignore", "pipe", "pipe"],
+        env: Object.assign({}, process.env, envExtra)
+      });
+    let out = "";
+    p.stdout.on("data", (d) => {
+      out += d;
+      if (/LiveWebDoc server/.test(out)) resolve({ p, out });
+    });
+    p.on("error", reject);
+    setTimeout(() => reject(new Error("el servidor no arrancó")), 8000);
+  });
+}
+
+test("serve.js: escucha en localhost por defecto y HOST lo cambia", async () => {
+  const a = await arrancarCon({});
+  try {
+    assert.match(a.out, /http:\/\/127\.0\.0\.1:/, "por defecto solo localhost");
+    const r = await get("/informe.lwd");
+    assert.equal(r.status, 200, "sigue sirviendo en localhost");
+  } finally {
+    a.p.kill();
+  }
+  const b = await arrancarCon({ HOST: "0.0.0.0" });
+  try {
+    assert.match(b.out, /http:\/\/0\.0\.0\.0:/, "HOST explícito se respeta");
+  } finally {
+    b.p.kill();
+  }
+});
+
 test("serve.js: la variante comprimida tiene su propio ETag y también revalida", async () => {
   const srv = await arrancar();
   try {

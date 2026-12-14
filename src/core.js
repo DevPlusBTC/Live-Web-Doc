@@ -1315,21 +1315,93 @@
     return P.remove(stateId(opts, this));
   };
 
-  /** Aplica un estado serializado a esta instancia. */
-  LiveWebDoc.prototype.applyState = function (obj) {
+  /* Gobernanza bloqueante al restaurar: si el estado incoming viola una de
+     estas reglas, la restauración se rechaza y el estado activo no se toca.
+     `retention` no bloquea (se aplica podando) y `readOnly`/`immutable` no
+     aplican a una restauración. */
+  var POLITICAS_BLOQUEANTES = { required: true, unique: true, maxRows: true, type: true };
+
+  /** Primera violación bloqueante de un candidato (estado, no instancia). */
+  function primeraBloqueante(policies, data) {
+    var nombres = Object.keys(policies);
+    for (var i = 0; i < nombres.length; i++) {
+      var name = nombres[i], pol = policies[name], rows = data[name] || [];
+      for (var j = 0; j < rows.length; j++) {
+        var vs = checkRequired(pol, rows[j]).concat(checkRowTypes(pol, rows[j]));
+        for (var k = 0; k < vs.length; k++) {
+          if (POLITICAS_BLOQUEANTES[vs[k].code]) {
+            return { code: vs[k].code, collection: name, row: j, field: vs[k].field };
+          }
+        }
+      }
+      for (var u = 0; u < (pol.unique || []).length; u++) {
+        var field = pol.unique[u], seen = {};
+        for (var r = 0; r < rows.length; r++) {
+          var clave = stableStringify(rows[r][field]);
+          if (seen[clave] !== undefined) {
+            return { code: "unique", collection: name, row: r, field: field };
+          }
+          seen[clave] = r;
+        }
+      }
+      if (pol.maxRows !== null && rows.length > pol.maxRows) {
+        return { code: "maxRows", collection: name, count: rows.length, limit: pol.maxRows };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Aplica un estado serializado a esta instancia.
+   * Por defecto es **atómica**: valida el candidato (retención incluida) y, si
+   * viola una política bloqueante, lanza sin modificar el estado activo.
+   * Con `{ atomico: false }` conserva el comportamiento antiguo: aplica el
+   * estado y notifica las violaciones por evento.
+   */
+  LiveWebDoc.prototype.applyState = function (obj, opts) {
+    opts = opts || {};
+    var atomico = opts.atomico !== false;
     obj = obj || {};
+
+    // 1. Construye el candidato sin tocar el estado activo.
+    var meta = this.meta, policies = this._policies, schema = this.schema,
+        data = this.data, provenance = this.provenance, crdt = this.crdt;
     if (isPlainObject(obj.meta)) {
-      this.meta = deepClone(obj.meta);
+      meta = deepClone(obj.meta);
       // Las políticas viajan con el estado: se reaplican, no se heredan en silencio.
       // `export()`/`snapshot()` las ponen en la raíz; `meta.policies` es el origen clásico.
-      this._policies = normalizePolicies(obj.policies || this.meta.policies || {});
+      policies = normalizePolicies(obj.policies || meta.policies || {});
     }
-    if (isPlainObject(obj.schema)) this.schema = deepClone(obj.schema);
-    if (isPlainObject(obj.data)) this.data = deepClone(obj.data);
-    if (isPlainObject(obj.provenance)) this.provenance = deepClone(obj.provenance);
+    if (isPlainObject(obj.schema)) schema = deepClone(obj.schema);
+    if (isPlainObject(obj.data)) data = deepClone(obj.data);
+    if (isPlainObject(obj.provenance)) provenance = deepClone(obj.provenance);
+    if (isPlainObject(obj.crdt)) crdt = deepClone(obj.crdt);
+
+    // 2. La retención se aplica sobre la copia del candidato.
+    Object.keys(policies).forEach(function (name) {
+      if (data[name]) data[name] = applyRetention(data[name], policies[name]);
+    });
+
+    // 3. Gobernanza bloqueante: si falla, el estado activo queda intacto.
+    if (atomico) {
+      var bloqueo = primeraBloqueante(policies, data);
+      if (bloqueo) {
+        var detalle = bloqueo.code === "maxRows"
+          ? bloqueo.count + " filas (máximo " + bloqueo.limit + ")"
+          : "fila " + bloqueo.row + (bloqueo.field ? " · campo '" + bloqueo.field + "'" : "");
+        throw new PolicyError(bloqueo.code, bloqueo.collection, detalle);
+      }
+    }
+
+    // 4. Aplica.
+    this.meta = meta;
+    this._policies = policies;
+    this.schema = schema;
+    this.data = data;
+    this.provenance = provenance;
     // CRDT: el estado restaurado trae sus estampas; si no, se generan.
     if (isPlainObject(obj.crdt)) {
-      this.crdt = deepClone(obj.crdt);
+      this.crdt = crdt;
       this._observeCrdt(this.crdt);
     } else {
       this.crdt = {};
@@ -1349,13 +1421,7 @@
     this.views.forEach(function (def, name) { self._dirty.add(name); });
     this._revision = 0;
     this._invalidate([]);
-    // La gobernanza se reaplica sobre el estado restaurado (retención incluida)
-    // y las violaciones se notifican en vez de aceptarse en silencio.
-    var self2 = this;
-    Object.keys(this._policies).forEach(function (name) {
-      if (self2.data[name]) self2.data[name] = applyRetention(self2.data[name], self2._policies[name]);
-    });
-    this._reportViolations();
+    if (!atomico) this._reportViolations();
     return this;
   };
 

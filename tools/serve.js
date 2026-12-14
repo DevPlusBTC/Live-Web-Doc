@@ -199,6 +199,9 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(port, "0.0.0.0", () => {
-  console.log(`LiveWebDoc server: http://0.0.0.0:${port}/ sirviendo ${root}`);
+// Por defecto solo localhost: es un servidor de demos, no de producción.
+// Para exponerlo en red (con proxy inverso, TLS y autenticación) usa HOST.
+const HOST = process.env.HOST || "127.0.0.1";
+server.listen(port, HOST, () => {
+  console.log(`LiveWebDoc server: http://${HOST}:${port}/ sirviendo ${root}`);
 });

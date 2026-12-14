@@ -241,12 +241,12 @@ test("cifrado: una clave distinta no descifra", async () => {
 });
 
 test("cifrado: sobre truncado lanza de forma explícita", async () => {
-  const clave = await T.derivarClave("frase", "demo");
+  const clave = await T.derivarClave("frase-secreta", "demo");
   await assert.rejects(() => T.descifrar(clave, "AAAA"), "truncado");
 });
 
 test("cifrado: cifrarEnvio/cifrarRecepcion enchufables en un bus", async () => {
-  const clave = await T.derivarClave("frase", "demo");
+  const clave = await T.derivarClave("frase-secreta", "demo");
   let sobreEnElBus = null;
   let manejador = null;
   const enviar = T.cifrarEnvio(clave, (s) => { sobreEnElBus = s; });
@@ -265,7 +265,7 @@ test("cifrado: cifrarEnvio/cifrarRecepcion enchufables en un bus", async () => {
 });
 
 test("cifrado: dos nodos con clave convergen por el bus cifrado", async () => {
-  const clave = await T.derivarClave("frase", "demo");
+  const clave = await T.derivarClave("frase-secreta", "demo");
   const suscriptores = [];
   const bus = {
     send: (sobre) => { suscriptores.forEach((fn) => fn(sobre)); },
@@ -285,4 +285,70 @@ test("cifrado: dos nodos con clave convergen por el bus cifrado", async () => {
   await new Promise((r) => setTimeout(r, 400));
   assert.deepEqual(b.collection("t").map((r) => r.id).sort(), [1, 2], "B recibe el estado cifrado");
   ha.stop(); hb.stop();
+});
+
+test("cifrado: política de frase, sal e iteraciones", async () => {
+  await assert.rejects(() => T.derivarClave("", "demo"), /vacía/);
+  await assert.rejects(() => T.derivarClave("corta", "demo"), /demasiado corta/);
+  await assert.rejects(() => T.derivarClave("frase-secreta", ""), /sal/);
+  await assert.rejects(() => T.derivarClave("frase-secreta", "demo", 100), /iteraciones/);
+  await assert.rejects(() => T.derivarClave("frase-secreta", "demo", 99999999), /iteraciones/);
+  const clave = await T.derivarClave("frase-secreta", "demo");
+  assert.ok(clave, "los parámetros válidos derivan clave");
+});
+
+test("cifrado: salAleatoria distinta en cada llamada", () => {
+  const a = T.salAleatoria(), b = T.salAleatoria();
+  assert.notEqual(a, b, "las sales no se repiten");
+  assert.ok(a.length >= 16 && b.length >= 16, "16 bytes en base64");
+});
+
+test("cifrado: el AAD vincula los metadatos al ciphertext", async () => {
+  const clave = await T.derivarClave("frase-secreta", "demo");
+  const sobre = await T.cifrar(clave, { a: 1 }, "metadatos");
+  assert.deepEqual(await T.descifrar(clave, sobre, "metadatos"), { a: 1 });
+  await assert.rejects(() => T.descifrar(clave, sobre, "otros"), "un AAD distinto no verifica");
+});
+
+test("cifrado: el sobre anti-replay descarta repetidos", async () => {
+  const clave = await T.derivarClave("frase-secreta", "demo");
+  const enviados = [];
+  const enviar = T.cifrarEnvio(clave, (s) => enviados.push(s), { emisor: "a", sesion: "s1" });
+  await enviar({ n: 1 });
+  await enviar({ n: 2 });
+  await enviar({ n: 3 });
+  const vistos = [];
+  let manejador = null;
+  T.cifrarRecepcion(clave, (fn) => { manejador = fn; }, { sesion: "s1" })((m) => vistos.push(m));
+  manejador(enviados[2]);
+  manejador(enviados[0]);   // fuera de orden, dentro de la ventana
+  manejador(enviados[2]);   // repetido: debe descartarse
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(vistos, [{ n: 3 }, { n: 1 }], "replay descartado: " + JSON.stringify(vistos));
+});
+
+test("cifrado: un sobre de otra sesión se descarta", async () => {
+  const clave = await T.derivarClave("frase-secreta", "demo");
+  let sobre = null;
+  await T.cifrarEnvio(clave, (s) => { sobre = s; }, { emisor: "a", sesion: "s1" })({ hola: 1 });
+  const vistos = [];
+  let manejador = null;
+  T.cifrarRecepcion(clave, (fn) => { manejador = fn; }, { sesion: "s2" })((m) => vistos.push(m));
+  manejador(sobre);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(vistos, [], "la sesión no coincide");
+});
+
+test("cifrado: un emisor alterado no verifica el AAD", async () => {
+  const clave = await T.derivarClave("frase-secreta", "demo");
+  let sobre = null;
+  await T.cifrarEnvio(clave, (s) => { sobre = s; }, { emisor: "a", sesion: "s1" })({ hola: 1 });
+  const meta = JSON.parse(sobre);
+  meta.emisor = "b";
+  const vistos = [];
+  let manejador = null;
+  T.cifrarRecepcion(clave, (fn) => { manejador = fn; }, { sesion: "s1" })((m) => vistos.push(m));
+  manejador(JSON.stringify(meta));
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(vistos, [], "el AAD no coincide");
 });

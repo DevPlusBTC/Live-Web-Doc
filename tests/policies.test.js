@@ -160,7 +160,19 @@ test("applyState sin meta conserva las políticas vigentes", () => {
   assert.throws(() => d.insert("v", { id: 3 }), (e) => e.code === "readOnly");
 });
 
-test("applyState notifica las violaciones del estado restaurado en vez de aceptarlas", () => {
+test("applyState es atómico: una política bloqueante rechaza sin tocar el estado", () => {
+  const d = docWith({ v: { unique: ["id"], maxRows: 2 } }, { v: [{ id: 1 }] });
+  const antes = d.collection("v").map((r) => r.id);
+  assert.throws(() => d.applyState({
+    meta: { policies: { v: { unique: ["id"], maxRows: 2 } } },
+    schema: { collections: { v: { key: "id", fields: { id: "number" } } } },
+    data: { v: [{ id: 1 }, { id: 1 }, { id: 2 }, { id: 3 }] },
+    views: []
+  }), (e) => e.code === "unique" || e.code === "maxRows");
+  assert.deepEqual(d.collection("v").map((r) => r.id), antes, "el estado activo no cambió");
+});
+
+test("applyState con atomico:false notifica las violaciones del estado restaurado", () => {
   const d = docWith({ v: { unique: ["id"], maxRows: 2 } }, { v: [{ id: 1 }] });
   const seen = [];
   d.onChange((e) => seen.push(e));
@@ -169,7 +181,7 @@ test("applyState notifica las violaciones del estado restaurado en vez de acepta
     schema: { collections: { v: { key: "id", fields: { id: "number" } } } },
     data: { v: [{ id: 1 }, { id: 1 }, { id: 2 }, { id: 3 }] },
     views: []
-  });
+  }, { atomico: false });
   const codes = seen.filter((e) => e.type === "policy").map((e) => e.code);
   assert.ok(codes.includes("unique"), "unique notificada: " + codes.join(","));
   assert.ok(codes.includes("maxRows"), "maxRows notificada: " + codes.join(","));

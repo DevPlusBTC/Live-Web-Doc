@@ -25,6 +25,9 @@
 })(typeof self !== "undefined" ? self : globalThis, function () {
   "use strict";
 
+  /* Prefijo único: evita repetir la cadena en cada error (presupuesto de tamaño). */
+  function lerr(m) { throw new Error("LWDTransport: " + m); }
+
   var TICK = 1500;
 
   function debounce(fn, ms) {
@@ -63,8 +66,8 @@
     opts = opts || {};
     var send = opts.send;
     var onMessage = opts.onMessage || opts.subscribe;
-    if (typeof send !== "function") throw new Error("LWDTransport: el bus requiere 'send'.");
-    if (typeof onMessage !== "function") throw new Error("LWDTransport: el bus requiere 'onMessage' o 'subscribe'.");
+    if (typeof send !== "function") lerr("el bus requiere 'send'.");
+    if (typeof onMessage !== "function") lerr("el bus requiere 'onMessage' o 'subscribe'.");
 
     var envios = 0, mensajes = 0, parado = false;
     // Anti-eco: no reenviar un estado que el par ya fusionó.
@@ -126,8 +129,8 @@
     var publish = typeof opts.publish === "function" ? opts.publish : null;
     var intervalo = typeof opts.interval === "number" && opts.interval > 0 ? opts.interval : TICK;
 
-    if (!base) throw new Error("LWDTransport: 'baseURL' es obligatoria.");
-    if (!peerIds.length) throw new Error("LWDTransport: 'peers' no puede estar vacío.");
+    if (!base) lerr("'baseURL' es obligatoria.");
+    if (!peerIds.length) lerr("'peers' no puede estar vacío.");
 
     var estado = {
       soportado: !!fetchImpl,
@@ -215,7 +218,7 @@
     var fs = require("fs");
     var path = require("path");
     var dir = opts.dir;
-    if (!dir) throw new Error("LWDTransport: 'dir' es obligatorio.");
+    if (!dir) lerr("'dir' es obligatorio.");
     var peerIds = normalizarPeers(opts.peers, doc);
     var intervalo = typeof opts.interval === "number" && opts.interval > 0 ? opts.interval : TICK;
 
@@ -287,9 +290,19 @@
   var ALG = "AES-GCM";
   var LONGITUD_IV = 12;      /* 96 bits, el recomendado para AES-GCM */
 
+  /* Parámetros de derivación. La sal por defecto es una sal de demostración:
+     para uso real, generate una sal aleatoria por documento/sesión con
+     `salAleatoria()` y compártala con los pares. */
+  var PBKDF2_MIN_ITER = 10000;
+  var PBKDF2_MAX_ITER = 5000000;
+  var PBKDF2_ITER = 120000;
+  var LONGITUD_MINIMA_FRASE = 8;
+  var SAL_DEMO = "livewebdoc";
+  var SOBRE_V = 1;
+
   function subtle() {
     var c = (typeof globalThis !== "undefined" && globalThis.crypto) || null;
-    if (!c || !c.subtle) throw new Error("LWDTransport: el entorno no tiene WebCrypto (crypto.subtle).");
+    if (!c || !c.subtle) lerr("el entorno no tiene WebCrypto (crypto.subtle).");
     return c.subtle;
   }
 
@@ -319,7 +332,7 @@
 
   function aleatorio(n) {
     var c = (typeof globalThis !== "undefined" && globalThis.crypto) || null;
-    if (!c || !c.getRandomValues) throw new Error("LWDTransport: no hay generador de aleatorios.");
+    if (!c || !c.getRandomValues) lerr("no hay generador de aleatorios.");
     return c.getRandomValues(new Uint8Array(n));
   }
 
@@ -330,15 +343,33 @@
    * @param {number} [iteraciones] por defecto 120000.
    * @returns {Promise<CryptoKey>}
    */
-  function derivarClave(passphrase, sal, iteraciones) {
+  function derivarClave(passphrase, sal, iteraciones, opts) {
+    opts = opts || {};
     return Promise.resolve().then(function () {
-      var s = subtle();
-      return s.importKey("raw", aBytes(passphrase || ""), { name: "PBKDF2" }, false, ["deriveKey"]);
-    }).then(function (k) {
-      return subtle().deriveKey(
-        { name: "PBKDF2", salt: aBytes(sal || "livewebdoc"), iterations: iteraciones || 120000, hash: "SHA-256" },
-        k, { name: ALG, length: 256 }, false, ["encrypt", "decrypt"]);
+      var frase = typeof passphrase === "string" ? passphrase : "";
+      var minima = typeof opts.longitudMinima === "number" ? opts.longitudMinima : LONGITUD_MINIMA_FRASE;
+      if (!frase) lerr("la frase no puede estar vacía.");
+      if (frase.length < minima) {
+        lerr("la frase es demasiado corta (mínimo " + minima + " caracteres).");
+      }
+      if (sal === undefined || sal === null) sal = SAL_DEMO;
+      if (typeof sal !== "string" || !sal.length) lerr("la sal no puede estar vacía.");
+      var it = iteraciones || PBKDF2_ITER;
+      if (!(it >= PBKDF2_MIN_ITER && it <= PBKDF2_MAX_ITER)) {
+        lerr("iteraciones PBKDF2 fuera de rango (" + PBKDF2_MIN_ITER + ".." + PBKDF2_MAX_ITER + ").");
+      }
+      return subtle().importKey("raw", aBytes(frase), { name: "PBKDF2" }, false, ["deriveKey"])
+        .then(function (k) {
+          return subtle().deriveKey(
+            { name: "PBKDF2", salt: aBytes(sal), iterations: it, hash: "SHA-256" },
+            k, { name: ALG, length: 256 }, false, ["encrypt", "decrypt"]);
+        });
     });
+  }
+
+  /** Sal aleatoria (base64, 16 bytes) para derivar una clave por documento/sesión. */
+  function salAleatoria() {
+    return b64(aleatorio(16));
   }
 
   /**
@@ -347,11 +378,16 @@
    * `descifrar` falla.
    * @returns {Promise<string>}
    */
-  function cifrar(clave, valor) {
-    /* Autenticado: si el sobre se altera, `descifrar` rechaza. */
+  function cifrar(clave, valor, aad) {
+    /* Autenticado: si el sobre se altera, `descifrar` rechaza. `aad` opcional
+       vincula metadatos (emisor, sesión, número de mensaje) al ciphertext. */
     return Promise.resolve().then(function () {
       var iv = aleatorio(LONGITUD_IV);
-      return subtle().encrypt({ name: ALG, iv: iv }, clave, aBytes(JSON.stringify(valor)))
+      var params = { name: ALG, iv: iv };
+      if (aad !== undefined && aad !== null) {
+        params.additionalData = aBytes(typeof aad === "string" ? aad : JSON.stringify(aad));
+      }
+      return subtle().encrypt(params, clave, aBytes(JSON.stringify(valor)))
         .then(function (buf) {
           var cuerpo = new Uint8Array(buf);
           var sobre = new Uint8Array(LONGITUD_IV + cuerpo.length);
@@ -367,37 +403,98 @@
    * no se sostiene (datos alterados o clave distinta).
    * @returns {Promise<any>}
    */
-  function descifrar(clave, texto) {
+  function descifrar(clave, texto, aad) {
     /* Idem: rechaza en vez de lanzar, para poder encadenarse en un bus. */
     return Promise.resolve().then(function () {
       var todo = unb64(texto);
-      if (todo.length <= LONGITUD_IV) throw new Error("LWDTransport: sobre cifrado truncado.");
+      if (todo.length <= LONGITUD_IV) lerr("sobre cifrado truncado.");
       var iv = todo.subarray(0, LONGITUD_IV);
       var cuerpo = todo.subarray(LONGITUD_IV);
-      return subtle().decrypt({ name: ALG, iv: iv }, clave, cuerpo)
+      var params = { name: ALG, iv: iv };
+      if (aad !== undefined && aad !== null) {
+        params.additionalData = aBytes(typeof aad === "string" ? aad : JSON.stringify(aad));
+      }
+      return subtle().decrypt(params, clave, cuerpo)
         .then(function (buf) { return JSON.parse(aTexto(new Uint8Array(buf))); });
     });
   }
 
-  /** `send` cifrado: enchufable en `busHub({ send })`. */
-  function cifrarEnvio(clave, send) {
+  /* AAD canónico de los metadatos del sobre: el orden de las claves es fijo
+     para que emisor y receptor calculen la misma cadena. */
+  function aadDeMeta(meta) {
+    return JSON.stringify({ v: meta.v, n: meta.n, emisor: meta.emisor || null, sesion: meta.sesion || null });
+  }
+
+  /**
+   * `send` cifrado: enchufable en `busHub({ send })`.
+   * Sin opciones, emite el sobre `base64(iv || cifrado)` de `cifrar`.
+   * Con `{ emisor, sesion }`, envuelve cada mensaje en un sobre versionado con
+   * número de mensaje y los metadatos como AAD (anti-replay).
+   */
+  function cifrarEnvio(clave, send, opts) {
+    opts = opts || {};
+    if (!opts.sesion && !opts.emisor) {
+      return function (mensaje) {
+        return cifrar(clave, mensaje).then(function (sobre) { return send(sobre); });
+      };
+    }
+    var n = typeof opts.contador === "number" ? opts.contador : 0;
+    var base = { v: SOBRE_V, emisor: opts.emisor || null, sesion: opts.sesion || null };
     return function (mensaje) {
-      return cifrar(clave, mensaje).then(function (sobre) { return send(sobre); });
+      var meta = { v: base.v, n: n++, emisor: base.emisor, sesion: base.sesion };
+      return cifrar(clave, mensaje, aadDeMeta(meta)).then(function (datos) {
+        return send(JSON.stringify({
+          v: meta.v, n: meta.n, emisor: meta.emisor, sesion: meta.sesion, datos: datos
+        }));
+      });
     };
   }
 
-  /** `onMessage` con descifrado: enchufable en `busHub({ onMessage })`. */
-  function cifrarRecepcion(clave, onMessage) {
+  /**
+   * `onMessage` con descifrado: enchufable en `busHub({ onMessage })`.
+   * Con `{ sesion, ventana }`, verifica el sobre versionado: descarta repetidos
+   * y mensajes fuera de la ventana anti-replay, y comprueba que los metadatos
+   * (AAD) coinciden con los del sobre.
+   */
+  function cifrarRecepcion(clave, onMessage, opts) {
+    opts = opts || {};
+    if (!opts.sesion && !opts.emisor) {
+      return function (fn) {
+        onMessage(function (sobre) {
+          descifrar(clave, sobre).then(fn, function () { /* sobre ajeno o corrupto: se descarta */ });
+        });
+      };
+    }
+    var ventana = typeof opts.ventana === "number" && opts.ventana > 0 ? opts.ventana : 1000;
+    var vistos = [];
+    var maxN = null;
+    function repetido(n) {
+      if (maxN !== null && n <= maxN - ventana) return true;
+      return vistos.indexOf(n) !== -1;
+    }
+    function registrar(n) {
+      if (maxN === null || n > maxN) maxN = n;
+      vistos.push(n);
+      if (vistos.length > ventana) vistos.splice(0, vistos.length - ventana);
+    }
     return function (fn) {
-      onMessage(function (sobre) {
-        descifrar(clave, sobre).then(fn, function () { /* sobre ajeno o corrupto: se descarta */ });
+      onMessage(function (texto) {
+        var meta;
+        try { meta = JSON.parse(texto); } catch (e) { return; }
+        if (!meta || meta.v !== SOBRE_V || typeof meta.n !== "number" || typeof meta.datos !== "string") return;
+        if (opts.sesion && meta.sesion !== opts.sesion) return;   // de otra sesión
+        if (repetido(meta.n)) return;                             // replay
+        // Se reserva el número al llegar: si la comprobación fuera posterior
+        // al descifrado (asíncrono), varios repetidos concurrentes pasarían.
+        registrar(meta.n);
+        descifrar(clave, meta.datos, aadDeMeta(meta)).then(fn, function () { /* sobre ajeno o corrupto: se descarta */ });
       });
     };
   }
 
   return {
     busHub: busHub, httpHub: httpHub, fileHub: fileHub, normalizarPeers: normalizarPeers,
-    derivarClave: derivarClave, cifrar: cifrar, descifrar: descifrar,
+    derivarClave: derivarClave, salAleatoria: salAleatoria, cifrar: cifrar, descifrar: descifrar,
     cifrarEnvio: cifrarEnvio, cifrarRecepcion: cifrarRecepcion
   };
 });

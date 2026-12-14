@@ -49,6 +49,9 @@
 })(typeof self !== "undefined" ? self : globalThis, function () {
   "use strict";
 
+  /* Prefijo único: evita repetir la cadena en cada error (presupuesto de tamaño). */
+  function err(m) { throw new Error("LWDCodec: " + m); }
+
   var MAGIC = "LWD2C";
   var VERSION = 2;
 
@@ -175,7 +178,7 @@
      buffer corto falla con un error controlado en lugar de un RangeError de
      DataView o un `undefined` colado. */
   Reader.prototype.ensure = function (n) {
-    if (!(n >= 0) || this.pos + n > this.buf.length) throw new Error("LWDCodec: buffer truncado");
+    if (!(n >= 0) || this.pos + n > this.buf.length) err("buffer truncado");
   };
   Reader.prototype.restante = function () { return this.buf.length - this.pos; };
 
@@ -185,14 +188,14 @@
   Reader.prototype.i32 = function () { this.ensure(4); var v = this.view.getInt32(this.pos, true); this.pos += 4; return v; };
   Reader.prototype.f64 = function () { this.ensure(8); var v = this.view.getFloat64(this.pos, true); this.pos += 8; return v; };
   Reader.prototype.bytes = function (n) {
-    if (!(n >= 0)) throw new Error("LWDCodec: longitud negativa");
+    if (!(n >= 0)) err("longitud negativa");
     this.ensure(n);
     var b = this.buf.subarray(this.pos, this.pos + n);
     this.pos += n;
     return b;
   };
   Reader.prototype.ascii = function (n) {
-    if (!(n >= 0)) throw new Error("LWDCodec: longitud negativa");
+    if (!(n >= 0)) err("longitud negativa");
     this.ensure(n);
     var s = utf8Decode(this.buf, this.pos, n);
     this.pos += n;
@@ -206,11 +209,11 @@
       this.ensure(1);
       b = this.buf[this.pos++];
       n++;
-      if (n > 5) throw new Error("LWDCodec: varint demasiado largo");
+      if (n > 5) err("varint demasiado largo");
       result += (b & 0x7F) * Math.pow(2, shift);
       shift += 7;
     } while (b & 0x80);
-    if (result > 4294967295) throw new Error("LWDCodec: varint fuera de rango");
+    if (result > 4294967295) err("varint fuera de rango");
     return result >>> 0;
   };
 
@@ -446,25 +449,25 @@
     var lim = mezclarLimites(limitesExtra);
     var r = new Reader(new Uint8Array(buffer), lim);
     var magic = r.ascii(5);
-    if (magic !== MAGIC) throw new Error("LWDCodec: cabecera desconocida '" + magic + "'");
+    if (magic !== MAGIC) err("cabecera desconocida '" + magic + "'");
     var version = r.u8();
-    if (version !== VERSION) throw new Error("LWDCodec: versión no soportada " + version);
+    if (version !== VERSION) err("versión no soportada " + version);
 
     var nCols = r.u32();
-    if (nCols > lim.colecciones) throw new Error("LWDCodec: demasiadas colecciones (" + nCols + ")");
+    if (nCols > lim.colecciones) err("demasiadas colecciones (" + nCols + ")");
     var out = {};
     for (var c = 0; c < nCols; c++) {
       var nameLen = r.u16();
-      if (nameLen > lim.nombre) throw new Error("LWDCodec: nombre de colección demasiado largo");
+      if (nameLen > lim.nombre) err("nombre de colección demasiado largo");
       var name = r.ascii(nameLen);
       var nRows = r.u32();
-      if (nRows > lim.filas) throw new Error("LWDCodec: demasiadas filas (" + nRows + ")");
+      if (nRows > lim.filas) err("demasiadas filas (" + nRows + ")");
       var nFields = r.u16();
-      if (nFields > lim.campos) throw new Error("LWDCodec: demasiados campos (" + nFields + ")");
+      if (nFields > lim.campos) err("demasiados campos (" + nFields + ")");
       var columns = [];
       for (var f = 0; f < nFields; f++) {
         var fieldLen = r.u16();
-        if (fieldLen > lim.nombre) throw new Error("LWDCodec: nombre de campo demasiado largo");
+        if (fieldLen > lim.nombre) err("nombre de campo demasiado largo");
         var field = r.ascii(fieldLen);
         var type = r.u8();
         var values = new Array(nRows);
@@ -472,28 +475,28 @@
           var enc = r.u8();
           // El bitmap necesita 1 bit por fila: si no cabe en lo que queda del
           // buffer, el contador de filas miente y no se debe reservar nada.
-          if (bitsCount(nRows) > r.restante()) throw new Error("LWDCodec: bitmap no respaldado por el buffer");
+          if (bitsCount(nRows) > r.restante()) err("bitmap no respaldado por el buffer");
           var bitmap = r.bytes(bitsCount(nRows));
           var i, v;
 
           if (enc === E_DICT) {
-            if (type !== T_STRING) throw new Error("LWDCodec: dictionary sobre tipo " + type);
+            if (type !== T_STRING) err("dictionary sobre tipo " + type);
             var nDict = r.u32();
-            if (nDict > lim.diccionario) throw new Error("LWDCodec: diccionario demasiado grande (" + nDict + ")");
+            if (nDict > lim.diccionario) err("diccionario demasiado grande (" + nDict + ")");
             var dict = new Array(nDict);
             for (i = 0; i < nDict; i++) {
               var dl = r.u16();
-              if (dl > lim.valor) throw new Error("LWDCodec: valor de diccionario demasiado largo");
+              if (dl > lim.valor) err("valor de diccionario demasiado largo");
               dict[i] = utf8Decode(r.bytes(dl), 0, dl);
             }
             for (i = 0; i < nRows; i++) {
               if (isNullBit(bitmap, i)) { values[i] = null; continue; }
               var idx = r.varint();
-              if (idx >= nDict) throw new Error("LWDCodec: índice de diccionario fuera de rango");
+              if (idx >= nDict) err("índice de diccionario fuera de rango");
               values[i] = dict[idx];
             }
           } else if (enc === E_DELTA) {
-            if (type !== T_INT32) throw new Error("LWDCodec: delta sobre tipo " + type);
+            if (type !== T_INT32) err("delta sobre tipo " + type);
             var prev = 0;
             for (i = 0; i < nRows; i++) {
               if (isNullBit(bitmap, i)) { values[i] = null; continue; }
@@ -501,9 +504,9 @@
               values[i] = prev;
             }
           } else if (enc === E_RLE) {
-            if (type !== T_BOOL) throw new Error("LWDCodec: rle sobre tipo " + type);
+            if (type !== T_BOOL) err("rle sobre tipo " + type);
             var nRuns = r.u32();
-            if (nRuns > nRows) throw new Error("LWDCodec: demasiados tramos rle (" + nRuns + ")");
+            if (nRuns > nRows) err("demasiados tramos rle (" + nRuns + ")");
             var noNulos = 0;
             for (i = 0; i < nRows; i++) if (!isNullBit(bitmap, i)) noNulos++;
             // Los tramos se validan antes de usarse: valores 0/1, longitud no
@@ -511,13 +514,13 @@
             var runs = new Array(nRuns), cubiertos = 0;
             for (i = 0; i < nRuns; i++) {
               var rv = r.u8();
-              if (rv !== 0 && rv !== 1) throw new Error("LWDCodec: rle con valor distinto de 0/1");
+              if (rv !== 0 && rv !== 1) err("rle con valor distinto de 0/1");
               var rl = r.varint();
-              if (rl === 0) throw new Error("LWDCodec: rle con tramo de longitud 0");
+              if (rl === 0) err("rle con tramo de longitud 0");
               runs[i] = { v: rv === 1, n: rl };
               cubiertos += rl;
             }
-            if (cubiertos !== noNulos) throw new Error("LWDCodec: rle no cubre exactamente los valores no nulos");
+            if (cubiertos !== noNulos) err("rle no cubre exactamente los valores no nulos");
             var ri = 0, pending = 0, runVal = false;
             for (i = 0; i < nRows; i++) {
               if (isNullBit(bitmap, i)) { values[i] = null; continue; }
@@ -536,7 +539,7 @@
               for (i = 0; i < nRows; i++) {
                 if (isNullBit(bitmap, i)) { values[i] = null; continue; }
                 var jlen = r.u32();
-                if (jlen > lim.valor) throw new Error("LWDCodec: valor JSON demasiado largo");
+                if (jlen > lim.valor) err("valor JSON demasiado largo");
                 var js = utf8Decode(r.bytes(jlen), 0, jlen);
                 try { values[i] = JSON.parse(js); } catch (e) { values[i] = js; }
               }
@@ -544,12 +547,12 @@
               for (i = 0; i < nRows; i++) {
                 if (isNullBit(bitmap, i)) { values[i] = null; continue; }
                 var slen = r.u32();
-                if (slen > lim.valor) throw new Error("LWDCodec: valor de texto demasiado largo");
+                if (slen > lim.valor) err("valor de texto demasiado largo");
                 values[i] = utf8Decode(r.bytes(slen), 0, slen);
               }
             }
           } else {
-            throw new Error("LWDCodec: codificación no soportada " + enc);
+            err("codificación no soportada " + enc);
           }
         } else {
           for (var n = 0; n < nRows; n++) values[n] = null;
@@ -564,7 +567,7 @@
       }
       out[name] = rows;
     }
-    if (r.pos !== r.buf.length) throw new Error("LWDCodec: bytes sobrantes");
+    if (r.pos !== r.buf.length) err("bytes sobrantes");
     return out;
   }
 
@@ -662,7 +665,7 @@
     var out = [];
     function bits(n) {
       while (bitcnt < n) {
-        if (pos >= data.length) throw new Error("LWDCodec: deflate truncado");
+        if (pos >= data.length) err("deflate truncado");
         bitbuf += data[pos++] * Math.pow(2, bitcnt);
         bitcnt += 8;
       }
@@ -681,10 +684,10 @@
         first = (first + count) * 2;
         code *= 2;
       }
-      throw new Error("LWDCodec: deflate: código Huffman inválido");
+      err("deflate: código Huffman inválido");
     }
     function need(n) {
-      if (out.length + n > GZIP_MAX) throw new Error("LWDCodec: salida inflada demasiado grande");
+      if (out.length + n > GZIP_MAX) err("salida inflada demasiado grande");
     }
     var lit, dist, i, last, type, s;
     for (;;) {
@@ -692,13 +695,13 @@
       type = bits(2);
       if (type === 0) {
         bitbuf = 0; bitcnt = 0;
-        if (pos + 4 > data.length) throw new Error("LWDCodec: deflate: bloque stored truncado");
+        if (pos + 4 > data.length) err("deflate: bloque stored truncado");
         var len = data[pos] | (data[pos + 1] << 8);
         var nlen = data[pos + 2] | (data[pos + 3] << 8);
         pos += 4;
-        if ((len ^ 0xFFFF) !== nlen) throw new Error("LWDCodec: deflate: NLEN inválido");
+        if ((len ^ 0xFFFF) !== nlen) err("deflate: NLEN inválido");
         need(len);
-        if (pos + len > data.length) throw new Error("LWDCodec: deflate: stored fuera de rango");
+        if (pos + len > data.length) err("deflate: stored fuera de rango");
         for (i = 0; i < len; i++) out.push(data[pos++]);
       } else if (type === 1 || type === 2) {
         if (type === 1) {
@@ -720,7 +723,7 @@
             s = decode(clh);
             if (s < 16) { lens.push(s); k++; }
             else if (s === 16) {
-              if (!k) throw new Error("LWDCodec: deflate: repeat sin anterior");
+              if (!k) err("deflate: repeat sin anterior");
               var r = bits(2) + 3, prev = lens[k - 1];
               for (j = 0; j < r; j++) lens.push(prev);
               k += r;
@@ -734,7 +737,7 @@
               k += r3;
             }
           }
-          if (lens[256] === 0) throw new Error("LWDCodec: deflate: sin código de fin");
+          if (lens[256] === 0) err("deflate: sin código de fin");
           lit = buildHuff(lens.slice(0, hlit));
           dist = buildHuff(lens.slice(hlit));
         }
@@ -743,17 +746,17 @@
           if (s === 256) break;
           if (s < 256) { need(1); out.push(s); continue; }
           var li = s - 257;
-          if (li >= LEN_BASE.length) throw new Error("LWDCodec: deflate: longitud inválida");
+          if (li >= LEN_BASE.length) err("deflate: longitud inválida");
           var length = LEN_BASE[li] + bits(LEN_EXTRA[li]);
           var ds = decode(dist);
-          if (ds >= DIST_BASE.length) throw new Error("LWDCodec: deflate: distancia inválida");
+          if (ds >= DIST_BASE.length) err("deflate: distancia inválida");
           var d = DIST_BASE[ds] + bits(DIST_EXTRA[ds]);
-          if (d > out.length) throw new Error("LWDCodec: deflate: distancia fuera de rango");
+          if (d > out.length) err("deflate: distancia fuera de rango");
           need(length);
           for (i = 0; i < length; i++) out.push(out[out.length - d]);
         }
       } else {
-        throw new Error("LWDCodec: deflate: tipo de bloque inválido");
+        err("deflate: tipo de bloque inválido");
       }
       if (last) break;
     }
@@ -763,28 +766,28 @@
 
   function inflateGzip(input) {
     var u8 = input instanceof Uint8Array ? input : new Uint8Array(input);
-    if (u8.length < 18) throw new Error("LWDCodec: gzip truncado");
-    if (u8[0] !== 0x1F || u8[1] !== 0x8B) throw new Error("LWDCodec: gzip: magic inválido");
-    if (u8[2] !== 8) throw new Error("LWDCodec: gzip: método no soportado");
+    if (u8.length < 18) err("gzip truncado");
+    if (u8[0] !== 0x1F || u8[1] !== 0x8B) err("gzip: magic inválido");
+    if (u8[2] !== 8) err("gzip: método no soportado");
     var flg = u8[3];
     var pos = 10;
     if (flg & 4) {
-      if (pos + 2 > u8.length) throw new Error("LWDCodec: gzip: FEXTRA truncado");
+      if (pos + 2 > u8.length) err("gzip: FEXTRA truncado");
       var xlen = u8[pos] | (u8[pos + 1] << 8);
       pos += 2 + xlen;
     }
     if (flg & 8) { while (pos < u8.length && u8[pos] !== 0) pos++; pos++; }
     if (flg & 16) { while (pos < u8.length && u8[pos] !== 0) pos++; pos++; }
     if (flg & 2) pos += 2;
-    if (pos + 8 > u8.length) throw new Error("LWDCodec: gzip: cola truncada");
+    if (pos + 8 > u8.length) err("gzip: cola truncada");
     var out = inflateRaw(u8, pos);
     var tail = u8.subarray(u8.length - 8);
     // `>>> 0`: el OR de bits de JS es int32 con signo y un CRC con el byte alto
     // >= 0x80 saldría negativo, rompiendo la comparación.
     var wantCrc = (tail[0] | (tail[1] << 8) | (tail[2] << 16) | (tail[3] * 0x1000000)) >>> 0;
     var wantSize = (tail[4] | (tail[5] << 8) | (tail[6] << 16) | (tail[7] * 0x1000000)) >>> 0;
-    if ((out.length % 0x100000000) !== wantSize) throw new Error("LWDCodec: gzip: ISIZE no coincide");
-    if (crc32(out) !== wantCrc) throw new Error("LWDCodec: gzip: CRC32 no coincide");
+    if ((out.length % 0x100000000) !== wantSize) err("gzip: ISIZE no coincide");
+    if (crc32(out) !== wantCrc) err("gzip: CRC32 no coincide");
     return out;
   }
 
