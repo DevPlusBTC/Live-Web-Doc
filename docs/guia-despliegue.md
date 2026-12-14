@@ -60,9 +60,16 @@ necesita `script-src 'unsafe-inline'` (el runtime inline) y `style-src
 ### d) npm
 
 ```bash
-npm install livewebdoc
+# Instalación directa desde el repositorio (verificada):
+npm install github:DevPlusBTC/Live-Web-Doc
 node tools/serve.js node_modules/livewebdoc/examples 8080
+
+# Cuando el paquete esté publicado en el registro:
+npm install livewebdoc
 ```
+
+El paquete se puede instalar desde git sin estar publicado; el `package.json`
+lleva declarados `repository`, `homepage` y `bugs`, así que npmjs enlaza bien.
 
 ## 3. Seguridad
 
