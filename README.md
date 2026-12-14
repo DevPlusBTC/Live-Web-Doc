@@ -91,7 +91,7 @@ node tools/build-lwd.js examples/src/informe.json -o examples/informe.lwd
 # 3) Verificar la entrega
 npm install
 npm test                            # 207 tests
-npm run validate                    # 83 comprobaciones
+npm run validate                    # 84 comprobaciones
 ```
 
 Ejemplos incluidos: `informe`, `catalogo`, `procedencia`, `gobernanza`, `red`
@@ -205,12 +205,12 @@ Toda limitación declarada está comprobada; nada queda como enunciado.
 | Diferenciación JS ↔ Python | **1107 operaciones, 0 diferencias** |
 | Suite propia de Python | 22 casos, OK |
 | Auditoría adversarial (`npm run audit`) | **189 casos, 0 fallos** |
-| Validación integral (`npm run validate`) | **83 comprobaciones, 0 fallos** |
+| Validación integral (`npm run validate`) | **84 comprobaciones, 0 fallos** |
 | Contratos de agente (`agent-check --strict`) | **11/11** documentos conformes |
 | Accesibilidad (`tests/a11y.test.js` + e2e) | **9 casos** + 4 e2e de teclado, semántica y regiones vivas |
 | Benchmarks (`npm run benchmarks`) | 20.000 filas: `.lwd` **143 KB** vs 1.575 KB de HTML estático/JSON embebido |
 | Build de demos | byte-idéntico (dos pasadas) |
-| `npm pack --dry-run` | 161 ficheros · 11,3 MB desempaquetado · 6,6 MB tarball · 0 de `wpt/upstream` |
+| `npm pack --dry-run` | 163 ficheros · 11,3 MB desempaquetado · 6,6 MB tarball · 0 de `wpt/upstream` |
 
 Reproducir:
 
@@ -329,7 +329,7 @@ honesto en [`docs/estado-y-hoja-de-ruta.md`](docs/estado-y-hoja-de-ruta.md).
 El punto de entrada es el [índice de documentación](docs/README.md).
 
 - [Visión](vision.md) · [Especificación v0.2](spec-v0.md)
-- [Guía de despliegue](docs/guia-despliegue.md) · [Publicar un documento](docs/publicar-un-documento.md)
+- [Guía de despliegue](docs/guia-despliegue.md) · [Publicar un documento](docs/publicar-un-documento.md) · [Prácticas recomendadas](docs/practicas-recomendadas.md)
 - [Referencia de la API](docs/api.md) · [Formato `.lwd`](docs/formato-lwd.md)
 - [Adopción y migración](docs/adopcion.md) · [Caso real](docs/caso-sismos.md)
 - [Preguntas frecuentes](docs/preguntas-frecuentes.md) · [Licencias](docs/licencias.md)

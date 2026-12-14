@@ -634,15 +634,19 @@ async function runSuite(browserName, type, urlBase) {
   const demoFiles = fs.readdirSync(dir).filter((f) => f.endsWith(".html") && f !== "index.html");
   const localCtx = await browser.newContext();
   const local = await localCtx.newPage();
-  // Los documentos grandes (sismos) tardan ~10 s y en este sandbox el motor
-  // sufre contención de CPU intermitente (1 de cada 2-3 corridas). No es un
-  // fallo del documento: se reintenta en la misma página antes de fallar.
-  // (Crear un contexto por archivo, en cambio, degrada Firefox en este host.)
+  // Los documentos grandes (sismos) tardan ~10 s y en un host con poca RAM libre
+  // el motor sufre contención de CPU: una carga puede tardar dos minutos y el
+  // `goto` agotar su tiempo. No es un fallo del documento — se reintenta en la
+  // misma página con un tope proporcional al tamaño. (Crear un contexto por
+  // archivo, en cambio, degrada Firefox en este host.)
   for (const f of demoFiles) {
+    const grande = fs.statSync(path.join(dir, f)).size > 1024 * 1024;
+    const intentos = grande ? 4 : 2;
+    const topeGoto = grande ? 180000 : 60000;
     let ok = false;
     let ultimo = null;
-    for (let intento = 0; intento < 3 && !ok; intento++) {
-      await local.goto("file://" + path.join(dir, f), { waitUntil: "domcontentloaded" }).catch(() => {});
+    for (let intento = 0; intento < intentos && !ok; intento++) {
+      await local.goto("file://" + path.join(dir, f), { waitUntil: "domcontentloaded", timeout: topeGoto }).catch(() => {});
       try {
         await local.waitForFunction(() => !!document.lwd, null, { timeout: 180000 });
         // `diferido.html` abre sin filas a propósito: lo que debe demostrar es

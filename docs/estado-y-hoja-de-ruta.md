@@ -29,11 +29,11 @@ Estado al cierre del P0 de producción y del caso de uso real.
 | Diferenciación JS ↔ Python | **1107 operaciones, 0 diferencias** |
 | Suite Python | 22 casos, OK |
 | Auditoría adversarial | **189 casos, 0 fallos** |
-| Validación integral | **83 comprobaciones, 0 fallos** |
+| Validación integral | **84 comprobaciones, 0 fallos** |
 | Contratos de agente | **11/11** documentos conformes |
 | Accesibilidad (`tests/a11y.test.js` + e2e) | **9 casos** + 4 e2e de teclado, semántica y regiones vivas |
 | Build de demos | byte-idéntico (dos pasadas) |
-| `npm pack --dry-run` | 161 ficheros · 11,3 MB desempaquetado · 6,6 MB tarball · 0 de `wpt/upstream` |
+| `npm pack --dry-run` | 163 ficheros · 11,3 MB desempaquetado · 6,6 MB tarball · 0 de `wpt/upstream` |
 
 La auditoría adversarial se ejecuta con `npm run audit` (189 casos, 0 fallos).
 
@@ -43,11 +43,20 @@ La auditoría adversarial se ejecuta con `npm run audit` (189 casos, 0 fallos).
 
 - Revisión de seguridad por un tercero. La spec §17 resume el modelo de
   amenaza, pero una revisión ajena es irremplazable.
+- Registrar el **MIME** en IANA (`D3`): hoy el `.lwd` se sirve como `text/html`,
+  que es lo que funciona; el registro es un trámite.
+
+**Pendiente de cuenta (requiere tus credenciales, no código):**
+
+- Publicación en **npm**. El paquete está listo y verificado
+  (`npm pack` → 163 ficheros); falta la cuenta y el token de publicación. Mientras
+  tanto se instala desde git: `npm install github:DevPlusBTC/Live-Web-Doc`.
+- Publicación en **PyPI** (la segunda implementación es Python puro).
+- **Imagen de social preview** (`assets/social-preview.png`): solo se sube a mano
+  en Settings → *Social preview*; la API no la admite.
 
 **Pendiente de producto/adopción:**
 
-- `D3`: registrar el **MIME** en IANA.
-- Publicación en **PyPI** (npm ya está listo).
 - **Localización** (hoy `lang` y textos de los demos en español/inglés).
 - Matriz **móvil** (Safari iOS, Chrome Android).
 - **Validación de a11y** con un lector de pantalla real (requiere un tercero).
@@ -58,7 +67,9 @@ caché, presupuesto de tamaño en CI, `SECURITY.md` y `CONTRIBUTING.md`, release
 etiquetados, README ilustrado, a11y ampliada (spec §5.1) y pesos documentados.
 Posteriormente: **`D7`** ([prácticas recomendadas](practicas-recomendadas.md)) y
 **benchmarks** comparativos (`tools/benchmarks.js`, resultados en la
-[guía de despliegue](guia-despliegue.md)).
+[guía de despliegue](guia-despliegue.md)). Cierre de **publicación**: metadatos
+del repositorio, **Release `v0.2.0`** y **Discussions** (hechos con token de
+GitHub, 2026-12-13).
 
 ## 4. Decisiones importantes ya tomadas
 

@@ -210,7 +210,7 @@ en primitivas que ya existen en la plataforma web.
 | e2e por motor | 44/44 en Chromium y WebKit (Firefox verificado por scripts) |
 | `tools/agent-check.js --strict` | 11/11 documentos conformes |
 | Auditoría adversarial | 189 casos, 0 fallos |
-| Validación integral | 83 comprobaciones, 0 fallos |
+| Validación integral | 84 comprobaciones, 0 fallos |
 | Escala (1M filas) | 3,1 s en Chromium, documento de 20 KB |
 | Segunda implementación (Python) | 1107 operaciones diferenciadas, 0 diferencias |
 | `wpt/` | 99 pruebas, 0 fallos con los dos harnesses y en los tres motores; diferencial shim↔WPT |

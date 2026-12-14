@@ -196,7 +196,7 @@ reduce el riesgo y el coste de la propuesta.
 | e2e por motor | **44/44 en Chromium y WebKit** (Firefox verificado por scripts) |
 | `agent-check --strict` | 11/11 documentos conformes |
 | Auditoría adversarial | 189 casos, 0 fallos |
-| Validación integral | 83 comprobaciones, 0 fallos |
+| Validación integral | 84 comprobaciones, 0 fallos |
 | Escala (1M filas) | 3,1 s en Chromium, 20 KB de documento |
 | Segunda implementación (Python) | **1107 operaciones diferenciadas, 0 diferencias** |
 | web-platform-tests (`wpt/`) | **99 pruebas, 0 fallos** en Chromium 159, Firefox 159 y WebKit 2.48, con los dos harnesses |
