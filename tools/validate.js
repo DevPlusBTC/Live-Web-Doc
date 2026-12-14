@@ -146,6 +146,28 @@ const menciones = ["tools/audit.js", "tools/agent-check.js", "tools/build-sitema
 const noExisten = menciones.filter((p) => !existe(p));
 ok("ficheros mencionados en el README existen", noExisten.length === 0, noExisten.join(", "));
 
+// El README y los docs viajan en el paquete npm: sus enlaces no pueden
+// apuntar a ficheros excluidos (romperían en `node_modules/livewebdoc`).
+const entradasPaquete = JSON.parse(leer("package.json")).files;
+const incluidoEnPaquete = (f) => entradasPaquete.some((e) => f === e || f.startsWith(e + "/"));
+const fuentesPaquete = ["README.md", "spec-v0.md", "CHANGELOG.md", "LICENSE",
+  ...(existe("docs") ? fs.readdirSync(path.join(RAIZ, "docs")).filter((f) => f.endsWith(".md")).map((f) => "docs/" + f) : []),
+  ...(existe("wpt") ? fs.readdirSync(path.join(RAIZ, "wpt")).filter((f) => f.endsWith(".md")).map((f) => "wpt/" + f) : [])];
+const fueraPaquete = [];
+fuentesPaquete.forEach((d) => {
+  const txt = leer(d);
+  const re = /\[[^\]]*\]\(([^)\s]+)\)/g;
+  let mm;
+  while ((mm = re.exec(txt))) {
+    const dest = mm[1].split("#")[0];
+    if (!dest || /^(https?:|mailto:)/.test(dest)) continue;
+    const resuelto = dest.startsWith("/") ? dest.slice(1) : path.join(path.dirname(d), dest);
+    if (!existe(resuelto)) continue; // lo caza la comprobación de enlaces
+    if (!incluidoEnPaquete(resuelto)) fueraPaquete.push(d + " → " + resuelto);
+  }
+});
+ok("la documentación enlaza solo ficheros que viajan en el paquete", fueraPaquete.length === 0, fueraPaquete.join(", "));
+
 // Sin TODO/FIXME pendientes.
 const pendientes = [];
 ["src", "tools", "tests", "docs"].forEach((dir) => {
@@ -162,7 +184,7 @@ const pendientes = [];
 ok("sin TODO/FIXME pendientes", pendientes.length === 0, pendientes.join(", "));
 
 // Sin bytecode de Python versionado (se genera al ejecutar `lwdpy`).
-const pyc = ejecutar("git ls-files").split("\n").filter((f) => /__pycache__|\.pyc$/.test(f));
+const pyc = ejecutar("git ls-files").out.split("\n").filter((f) => /__pycache__|\.pyc$/.test(f));
 ok("no se versiona bytecode de Python", pyc.length === 0, pyc.slice(0, 5).join(", "));
 
 /* ---------------- 5. demos y contratos ---------------- */

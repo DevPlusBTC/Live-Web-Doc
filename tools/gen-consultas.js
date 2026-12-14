@@ -8,6 +8,11 @@
 const fs = require("fs");
 const path = require("path");
 
+if (["-h", "--ayuda", "--help"].includes(process.argv[2])) {
+  console.log("Uso: node tools/gen-consultas.js\n  Regenera examples/src/consultas.json (no admite opciones).");
+  process.exit(0);
+}
+
 const RAIZ = path.join(__dirname, "..");
 const salida = path.join(RAIZ, "examples", "src", "consultas.json");
 

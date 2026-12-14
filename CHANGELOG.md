@@ -29,7 +29,7 @@ la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompati
 - Red: CRDT local-first, streaming de fuentes vivas y transporte entre máquinas
   (bus, HTTP-polling, carpeta compartida).
 - Auditoría adversarial (`tools/audit*.js`) y validación integral
-  (`tools/validate.js`, 84 comprobaciones).
+  (`tools/validate.js`, 86 comprobaciones).
 - **CI** (`.github/workflows/ci.yml`): en cada push/PR corre la suite Node, la
   suite Python, la diferenciación JS↔Python, la auditoría, los contratos, el
   build idempotente, la validación integral, el presupuesto de tamaño y el e2e
@@ -66,6 +66,16 @@ la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompati
   y Discussions), Release `v0.2.0` y paquete registrado en npm.
 
 ### Corregido
+- **El validador rompía la CI**: la comprobación «no se versiona bytecode de
+  Python» hacía `ejecutar("git ls-files").split(...)`, pero `ejecutar` devuelve
+  un objeto `{ code, out }`; el `TypeError` abortaba `npm run validate` en el
+  step de validación integral (los jobs de navegadores sí pasaban, así que el
+  repositorio parecía verde). Corregido a `.out.split(...)`.
+- **El paquete npm dejaba fuera documentación enlazada**: `vision.md`,
+  `SECURITY.md` y `CONTRIBUTING.md` no estaban en `files`, y el README y
+  `docs/` enlazan a ellos — en `node_modules/livewebdoc` esos enlaces rotaban.
+  Añadidos (157 → 160 ficheros). Nueva comprobación: la documentación sólo
+  enlaza ficheros que viajan en el paquete.
 - **La regeneración del caso real estaba rota**: `unzip -p /dev/stdin` con
   `execFileSync({ input })` falla (pipe no seekable) y el zip de Zenodo lleva un
   directorio raíz con fecha, así que no se encontraba el CSV. En un clon limpio

@@ -15,6 +15,13 @@ const path = require("path");
 const zlib = require("zlib");
 const crypto = require("crypto");
 
+if (process.argv.includes("-h") || process.argv.includes("--ayuda") || process.argv.includes("--help")) {
+  console.log("Uso: node tools/serve.js [directorio] [puerto] [--sin-csp]\n" +
+    "  directorio  por defecto: examples/\n" +
+    "  puerto      por defecto: 8080 (o la variable PORT)\n" +
+    "  --sin-csp   desactiva la cabecera Content-Security-Policy (sólo depuración)");
+  process.exit(0);
+}
 const root = path.resolve(process.argv[2] || path.join(__dirname, "..", "examples"));
 const port = Number(process.argv[3] || process.env.PORT || 8080);
 // Un .lwd ejecuta el runtime inline, así que la CSP necesita 'unsafe-inline'

@@ -1,5 +1,10 @@
 const fs = require("fs");
 
+if (["-h", "--ayuda", "--help"].includes(process.argv[2])) {
+  console.log("Uso: node tools/gen-agente.js\n  Regenera examples/src/agente.json (no admite opciones).");
+  process.exit(0);
+}
+
 const script = [
   '  var c = null;',
   '  function pintaContrato() {',
