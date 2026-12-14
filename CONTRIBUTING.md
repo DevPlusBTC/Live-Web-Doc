@@ -10,7 +10,7 @@ implementarlas.
 ```bash
 npm install
 npm test          # 207 tests (node:test + jsdom)
-npm run validate  # 84 comprobaciones: suites, contratos, enlaces, preview
+npm run validate  # 85 comprobaciones: suites, contratos, enlaces, preview
 ```
 
 Con navegadores reales:

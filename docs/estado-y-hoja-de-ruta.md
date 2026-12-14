@@ -29,11 +29,11 @@ Estado al cierre del P0 de producción y del caso de uso real.
 | Diferenciación JS ↔ Python | **1107 operaciones, 0 diferencias** |
 | Suite Python | 22 casos, OK |
 | Auditoría adversarial | **189 casos, 0 fallos** |
-| Validación integral | **84 comprobaciones, 0 fallos** |
+| Validación integral | **85 comprobaciones, 0 fallos** |
 | Contratos de agente | **11/11** documentos conformes |
 | Accesibilidad (`tests/a11y.test.js` + e2e) | **9 casos** + 4 e2e de teclado, semántica y regiones vivas |
 | Build de demos | byte-idéntico (dos pasadas) |
-| `npm pack --dry-run` | 163 ficheros · 11,3 MB desempaquetado · 6,6 MB tarball · 0 de `wpt/upstream` |
+| `npm pack --dry-run` | 157 ficheros · 11,2 MB desempaquetado · 6,6 MB tarball · 0 de `wpt/upstream` |
 
 La auditoría adversarial se ejecuta con `npm run audit` (189 casos, 0 fallos).
 

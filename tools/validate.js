@@ -161,6 +161,10 @@ const pendientes = [];
 });
 ok("sin TODO/FIXME pendientes", pendientes.length === 0, pendientes.join(", "));
 
+// Sin bytecode de Python versionado (se genera al ejecutar `lwdpy`).
+const pyc = ejecutar("git ls-files").split("\n").filter((f) => /__pycache__|\.pyc$/.test(f));
+ok("no se versiona bytecode de Python", pyc.length === 0, pyc.slice(0, 5).join(", "));
+
 /* ---------------- 5. demos y contratos ---------------- */
 
 console.log("\n— demos y contratos —");

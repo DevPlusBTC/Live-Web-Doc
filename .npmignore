@@ -1,0 +1,14 @@
+# Dependencias y cachés
+node_modules/
+.npm/
+__pycache__/
+*.pyc
+*.pyo
+# Caso real: se regenera con gen:sismos
+datasets/
+# Harness real de WPT: se descarga y verifica por huella
+wpt/upstream/
+# Entornos de desarrollo locales
+.ffdeps/
+.wkdeps/
+*.tgz

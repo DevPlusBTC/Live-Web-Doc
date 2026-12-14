@@ -19,3 +19,7 @@ wpt/upstream/
 # Sistema
 .DS_Store
 *.log
+
+# Bytecode de Python (se genera al ejecutar lwdpy)
+__pycache__/
+*.py[cod]

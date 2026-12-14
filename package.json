@@ -24,6 +24,7 @@
     "gen:consultas": "node tools/gen-consultas.js",
     "audit": "node tools/audit.js && node tools/audit-runtime.js && node tools/audit-codec.js && node tools/audit-net.js",
     "validate": "node tools/validate.js",
+    "prepack": "node tools/limpiar-pyc.js",
     "prepublishOnly": "npm test && npm run validate && npm run cross:check",
     "webkit:check": "node tools/webkit-check.js",
     "browsers": "node tests/browser.test.js",
