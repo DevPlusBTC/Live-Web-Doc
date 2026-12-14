@@ -79,6 +79,74 @@ class TestCodec(unittest.TestCase):
         with self.assertRaises(codec.CodecError):
             codec.decode_columnar(cuerpo)
 
+    # --- Entradas binarias hostiles: paridad con tests/codec.test.js ---
+    CAB = b"LWD2C\x02"
+
+    @staticmethod
+    def _crudo(*partes: bytes) -> bytes:
+        return b"".join(partes)
+
+    @staticmethod
+    def _u32(n: int) -> bytes:
+        return n.to_bytes(4, "little")
+
+    @staticmethod
+    def _u16(n: int) -> bytes:
+        return n.to_bytes(2, "little")
+
+    @staticmethod
+    def _u8(n: int) -> bytes:
+        return bytes([n & 0xFF])
+
+    def test_hostil_buffer_truncado(self):
+        with self.assertRaisesRegex(codec.CodecError, "truncado"):
+            codec.decode_columnar(self._crudo(self.CAB, self._u8(0), self._u8(0)))
+
+    def test_hostil_filas_fuera_de_limite(self):
+        cuerpo = self._crudo(self.CAB, self._u32(1), self._u16(1), b"t", self._u32(5_000_000),
+                             self._u16(1), self._u16(1), b"v", self._u8(0))
+        with self.assertRaisesRegex(codec.CodecError, "filas"):
+            codec.decode_columnar(cuerpo)
+
+    def test_hostil_colecciones_fuera_de_limite(self):
+        with self.assertRaisesRegex(codec.CodecError, "colecciones"):
+            codec.decode_columnar(self._crudo(self.CAB, self._u32(5000)))
+
+    def test_hostil_diccionario_sobredimensionado(self):
+        cuerpo = self._crudo(self.CAB, self._u32(1), self._u16(1), b"t", self._u32(1), self._u16(1),
+                             self._u16(1), b"v", self._u8(4), self._u8(1), self._u8(0), self._u32(5_000_000))
+        with self.assertRaisesRegex(codec.CodecError, "diccionario"):
+            codec.decode_columnar(cuerpo)
+
+    def test_hostil_bitmap_corto(self):
+        cuerpo = self._crudo(self.CAB, self._u32(1), self._u16(1), b"t", self._u32(1000), self._u16(1),
+                             self._u16(1), b"v", self._u8(4), self._u8(0), self._u8(1))
+        with self.assertRaisesRegex(codec.CodecError, "bitmap|truncado"):
+            codec.decode_columnar(cuerpo)
+
+    def test_hostil_varint_largo(self):
+        cuerpo = self._crudo(self.CAB, self._u32(1), self._u16(1), b"t", self._u32(1), self._u16(1),
+                             self._u16(1), b"v", self._u8(4), self._u8(1), self._u8(0),
+                             self._u32(1), self._u16(1), b"x",
+                             self._u8(0x80), self._u8(0x80), self._u8(0x80),
+                             self._u8(0x80), self._u8(0x80), self._u8(0x80))
+        with self.assertRaisesRegex(codec.CodecError, "varint"):
+            codec.decode_columnar(cuerpo)
+
+    def test_hostil_rle_inconsistente(self):
+        cuerpo = self._crudo(self.CAB, self._u32(1), self._u16(1), b"t", self._u32(4), self._u16(1),
+                             self._u16(1), b"v", self._u8(1), self._u8(3), self._u8(0x0F),
+                             self._u32(1), self._u8(1), self._u32(10))
+        with self.assertRaisesRegex(codec.CodecError, "rle"):
+            codec.decode_columnar(cuerpo)
+
+    def test_hostil_bytes_sobrantes(self):
+        valido = self._crudo(self.CAB, self._u32(1), self._u16(1), b"t", self._u32(1), self._u16(1),
+                             self._u16(1), b"a", self._u8(0))
+        self.assertEqual(codec.decode_columnar(valido), {"t": [{"a": None}]})
+        with self.assertRaisesRegex(codec.CodecError, "sobrantes"):
+            codec.decode_columnar(valido + b"\x00")
+
     def test_payload_json(self):
         doc = load_file(os.path.join(FIXTURE, "sintetico-json.lwd"))
         self.assertEqual(len(doc["data"]["mixto"]), 40)

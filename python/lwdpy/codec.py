@@ -24,6 +24,18 @@ VERSION = 2
 T_NULL, T_BOOL, T_INT32, T_FLOAT64, T_STRING, T_JSON = range(6)
 E_PLAIN, E_DICT, E_DELTA, E_RLE = range(4)
 
+# Cotas de decodificación: el archivo declara cuántas filas, colecciones y
+# campos tiene. Sin límites, un buffer pequeño puede ordenar reservar una
+# lista enorme. Las mismas cotas que la implementación de referencia (src/codec.js).
+LIMITES = {
+    "colecciones": 4096,
+    "filas": 2_000_000,
+    "campos": 4096,
+    "nombre": 4096,
+    "diccionario": 1_000_000,
+    "valor": 16 * 1024 * 1024,
+}
+
 
 class CodecError(Exception):
     """El payload no es un documento columnar v2 válido."""
@@ -89,14 +101,16 @@ class _Reader:
     def varint(self) -> int:
         result = 0
         shift = 0
+        n = 0
         while True:
             b = self.u8()
+            n += 1
+            if n > 5:
+                raise CodecError("LWDCodec: varint demasiado largo")
             result |= (b & 0x7F) << shift
             if not (b & 0x80):
                 break
             shift += 7
-            if shift > 63:
-                raise CodecError("LWDCodec: varint demasiado largo")
         return result & 0xFFFFFFFF
 
     def svarint(self) -> int:
@@ -115,9 +129,13 @@ def _is_null_bit(bitmap: bytes, i: int) -> bool:
 
 def _decode_dict(r: _Reader, values: list[Any], bitmap: bytes, n_rows: int) -> None:
     n_dict = r.u32()
+    if n_dict > LIMITES["diccionario"]:
+        raise CodecError(f"LWDCodec: diccionario demasiado grande ({n_dict})")
     dict_entries: list[str] = []
     for _ in range(n_dict):
         dl = r.u16()
+        if dl > LIMITES["valor"]:
+            raise CodecError("LWDCodec: valor de diccionario demasiado largo")
         dict_entries.append(r.ascii(dl))
     for i in range(n_rows):
         if _is_null_bit(bitmap, i):
@@ -141,6 +159,25 @@ def _decode_delta(r: _Reader, values: list[Any], bitmap: bytes, n_rows: int) -> 
 
 def _decode_rle(r: _Reader, values: list[Any], bitmap: bytes, n_rows: int) -> None:
     n_runs = r.u32()
+    if n_runs > n_rows:
+        raise CodecError(f"LWDCodec: demasiados tramos rle ({n_runs})")
+    no_nulos = sum(1 for i in range(n_rows) if not _is_null_bit(bitmap, i))
+    # Los tramos se validan antes de usarse: valores 0/1, longitud no nula y
+    # suma exacta sobre los valores no nulos.
+    runs: list[tuple[bool, int]] = []
+    cubiertos = 0
+    for _ in range(n_runs):
+        rv = r.u8()
+        if rv not in (0, 1):
+            raise CodecError("LWDCodec: rle con valor distinto de 0/1")
+        rl = r.varint()
+        if rl == 0:
+            raise CodecError("LWDCodec: rle con tramo de longitud 0")
+        runs.append((rv == 1, rl))
+        cubiertos += rl
+    if cubiertos != no_nulos:
+        raise CodecError("LWDCodec: rle no cubre exactamente los valores no nulos")
+    ri = 0
     pending = 0
     run_val = False
     for i in range(n_rows):
@@ -148,11 +185,8 @@ def _decode_rle(r: _Reader, values: list[Any], bitmap: bytes, n_rows: int) -> No
             values[i] = None
             continue
         if pending == 0:
-            if n_runs == 0:
-                raise CodecError("LWDCodec: rle truncado")
-            run_val = r.u8() == 1
-            pending = r.varint()
-            n_runs -= 1
+            run_val, pending = runs[ri]
+            ri += 1
         values[i] = run_val
         pending -= 1
 
@@ -173,6 +207,8 @@ def _decode_plain(r: _Reader, typ: int, values: list[Any], bitmap: bytes, n_rows
                 values[i] = None
                 continue
             jlen = r.u32()
+            if jlen > LIMITES["valor"]:
+                raise CodecError("LWDCodec: valor JSON demasiado largo")
             js = r.ascii(jlen)
             try:
                 values[i] = json.loads(js)
@@ -184,6 +220,8 @@ def _decode_plain(r: _Reader, typ: int, values: list[Any], bitmap: bytes, n_rows
                 values[i] = None
                 continue
             slen = r.u32()
+            if slen > LIMITES["valor"]:
+                raise CodecError("LWDCodec: valor de texto demasiado largo")
             values[i] = r.ascii(slen)
 
 
@@ -197,18 +235,32 @@ def decode_columnar(buf: bytes) -> dict[str, list[dict[str, Any]]]:
         raise CodecError(f"LWDCodec: versión no soportada {version}")
 
     n_cols = r.u32()
+    if n_cols > LIMITES["colecciones"]:
+        raise CodecError(f"LWDCodec: demasiadas colecciones ({n_cols})")
     out: dict[str, list[dict[str, Any]]] = {}
     for _ in range(n_cols):
-        name = r.ascii(r.u16())
+        name_len = r.u16()
+        if name_len > LIMITES["nombre"]:
+            raise CodecError("LWDCodec: nombre de colección demasiado largo")
+        name = r.ascii(name_len)
         n_rows = r.u32()
+        if n_rows > LIMITES["filas"]:
+            raise CodecError(f"LWDCodec: demasiadas filas ({n_rows})")
         n_fields = r.u16()
+        if n_fields > LIMITES["campos"]:
+            raise CodecError(f"LWDCodec: demasiados campos ({n_fields})")
         columns: list[tuple[str, list[Any]]] = []
         for _ in range(n_fields):
-            field = r.ascii(r.u16())
+            field_len = r.u16()
+            if field_len > LIMITES["nombre"]:
+                raise CodecError("LWDCodec: nombre de campo demasiado largo")
+            field = r.ascii(field_len)
             typ = r.u8()
             values: list[Any] = [None] * n_rows
             if typ != T_NULL:
                 enc = r.u8()
+                if _bits_count(n_rows) > r.n - r.pos:
+                    raise CodecError("LWDCodec: bitmap no respaldado por el buffer")
                 bitmap = r.bytes(_bits_count(n_rows))
                 if enc == E_DICT:
                     if typ != T_STRING:
@@ -228,6 +280,8 @@ def decode_columnar(buf: bytes) -> dict[str, list[dict[str, Any]]]:
                     raise CodecError(f"LWDCodec: codificación no soportada {enc}")
             columns.append((field, values))
         out[name] = [{f: vals[i] for f, vals in columns} for i in range(n_rows)]
+    if r.pos != r.n:
+        raise CodecError("LWDCodec: bytes sobrantes")
     return out
 
 

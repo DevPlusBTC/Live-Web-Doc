@@ -219,3 +219,74 @@ test("codec: unpack con gzip rechaza igual de uniforme", async () => {
   const malo = Buffer.from("XXXXX\x02\x00\x00\x00\x00").toString("base64");
   await assert.rejects(() => LWDCodec.unpack(malo, { gzip: true }));
 });
+
+/* Entradas binarias hostiles: el archivo declara cuántas filas, colecciones,
+   campos y diccionario tiene. El decodificador debe rechazar lo que no pueda
+   respaldar con el buffer real — error controlado, sin reservar memoria ni
+   buclear según lo que declare el archivo. */
+function crudo(...partes) {
+  const total = partes.reduce((n, p) => n + p.length, 0);
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const p of partes) { out.set(p, off); off += p.length; }
+  return out.buffer;
+}
+function aU32(n) { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n, true); return b; }
+function aU16(n) { const b = new Uint8Array(2); new DataView(b.buffer).setUint16(0, n, true); return b; }
+function aU8(n) { return new Uint8Array([n & 0xff]); }
+function aAscii(s) { return new Uint8Array(Array.from(s, (c) => c.charCodeAt(0))); }
+const CAB = new Uint8Array([...aAscii("LWD2C"), ...aU8(2)]);
+
+test("hostil: un buffer truncado se rechaza con error controlado", () => {
+  assert.throws(() => LWDCodec.decodeColumnar(crudo(CAB, aU8(0), aU8(0))), /truncado/);
+});
+
+test("hostil: nRows enorme no reserva memoria ni buclea", () => {
+  const buf = crudo(CAB, aU32(1), aU16(1), aAscii("t"), aU32(5000000),
+    aU16(1), aU16(1), aAscii("v"), aU8(0)); // T_NULL: sin payload que lo respalde
+  assert.throws(() => LWDCodec.decodeColumnar(buf), /filas|límite|truncado/);
+});
+
+test("hostil: número de colecciones fuera de límite se rechaza", () => {
+  assert.throws(() => LWDCodec.decodeColumnar(crudo(CAB, aU32(5000))), /colecciones|límite/);
+});
+
+test("hostil: diccionario sobredimensionado se rechaza", () => {
+  const buf = crudo(CAB, aU32(1), aU16(1), aAscii("t"), aU32(1), aU16(1),
+    aU16(1), aAscii("v"), aU8(4), aU8(1), aU8(0x00), aU32(5000000));
+  assert.throws(() => LWDCodec.decodeColumnar(buf), /diccionario|límite/);
+});
+
+test("hostil: bitmap más corto que lo declarado se rechaza", () => {
+  const buf = crudo(CAB, aU32(1), aU16(1), aAscii("t"), aU32(1000), aU16(1),
+    aU16(1), aAscii("v"), aU8(4), aU8(0), aU8(0x01));
+  assert.throws(() => LWDCodec.decodeColumnar(buf), /bitmap|truncado/);
+});
+
+test("hostil: varint de más de cinco bytes se rechaza", () => {
+  const buf = crudo(CAB, aU32(1), aU16(1), aAscii("t"), aU32(1), aU16(1),
+    aU16(1), aAscii("v"), aU8(4), aU8(1), aU8(0x00),
+    aU32(1), aU16(1), aAscii("x"),
+    aU8(0x80), aU8(0x80), aU8(0x80), aU8(0x80), aU8(0x80), aU8(0x80));
+  assert.throws(() => LWDCodec.decodeColumnar(buf), /varint/);
+});
+
+test("hostil: rle con tramos que no cubren los valores se rechaza", () => {
+  // 4 filas no nulas y un único tramo de longitud 10: sobran valores.
+  const buf = crudo(CAB, aU32(1), aU16(1), aAscii("t"), aU32(4), aU16(1),
+    aU16(1), aAscii("v"), aU8(1), aU8(3), aU8(0x0f),
+    aU32(1), aU8(1), aU32(10));
+  assert.throws(() => LWDCodec.decodeColumnar(buf), /rle/);
+});
+
+test("hostil: rle con valor distinto de 0/1 se rechaza", () => {
+  const buf = crudo(CAB, aU32(1), aU16(1), aAscii("t"), aU32(1), aU16(1),
+    aU16(1), aAscii("v"), aU8(1), aU8(3), aU8(0x00),
+    aU32(1), aU8(2), aU32(1));
+  assert.throws(() => LWDCodec.decodeColumnar(buf), /rle/);
+});
+
+test("hostil: bytes sobrantes al final se rechazan", () => {
+  const completo = new Uint8Array(LWDCodec.encodeColumnar({ t: [{ a: 1 }] }));
+  assert.throws(() => LWDCodec.decodeColumnar(crudo(completo, aU8(0))), /sobrantes/);
+});

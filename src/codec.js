@@ -64,6 +64,26 @@
   var E_DELTA = 2;
   var E_RLE = 3;
 
+  /* Límites de decodificación. El archivo declara cuántas filas, colecciones,
+     campos y entradas de diccionario tiene; sin cotas, un buffer pequeño puede
+     ordenar reservar una matriz enorme o buclear indefinidamente. Son límites
+     generosos para documentos reales (el caso CSN tiene 118.004 filas) y se
+     pueden ajustar con `decodeColumnar(buffer, limites)`. */
+  var LIMITES = {
+    colecciones: 4096,
+    filas: 2000000,
+    campos: 4096,
+    nombre: 4096,        // bytes
+    diccionario: 1000000, // entradas
+    valor: 16 * 1024 * 1024 // bytes por valor individual
+  };
+  function mezclarLimites(extra) {
+    var l = {};
+    for (var k in LIMITES) l[k] = LIMITES[k];
+    if (extra) for (var k2 in extra) if (typeof extra[k2] === "number") l[k2] = extra[k2];
+    return l;
+  }
+
   /** A partir de esta cantidad de valores merece la pena comparar codificaciones. */
   var ADAPTIVE_MIN = 16;
 
@@ -144,31 +164,53 @@
 
   /* ---------------- Lectura ---------------- */
 
-  function Reader(buf) {
+  function Reader(buf, limites) {
     this.buf = buf;
     this.pos = 0;
     this.view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    this.limites = limites;
   }
 
-  Reader.prototype.u8 = function () { return this.buf[this.pos++]; };
-  Reader.prototype.u16 = function () { var v = this.view.getUint16(this.pos, true); this.pos += 2; return v; };
-  Reader.prototype.u32 = function () { var v = this.view.getUint32(this.pos, true); this.pos += 4; return v; };
-  Reader.prototype.i32 = function () { var v = this.view.getInt32(this.pos, true); this.pos += 4; return v; };
-  Reader.prototype.f64 = function () { var v = this.view.getFloat64(this.pos, true); this.pos += 8; return v; };
-  Reader.prototype.bytes = function (n) { var b = this.buf.subarray(this.pos, this.pos + n); this.pos += n; return b; };
+  /* Comprobación central de límites: toda lectura pasa por aquí, de modo que un
+     buffer corto falla con un error controlado en lugar de un RangeError de
+     DataView o un `undefined` colado. */
+  Reader.prototype.ensure = function (n) {
+    if (!(n >= 0) || this.pos + n > this.buf.length) throw new Error("LWDCodec: buffer truncado");
+  };
+  Reader.prototype.restante = function () { return this.buf.length - this.pos; };
+
+  Reader.prototype.u8 = function () { this.ensure(1); return this.buf[this.pos++]; };
+  Reader.prototype.u16 = function () { this.ensure(2); var v = this.view.getUint16(this.pos, true); this.pos += 2; return v; };
+  Reader.prototype.u32 = function () { this.ensure(4); var v = this.view.getUint32(this.pos, true); this.pos += 4; return v; };
+  Reader.prototype.i32 = function () { this.ensure(4); var v = this.view.getInt32(this.pos, true); this.pos += 4; return v; };
+  Reader.prototype.f64 = function () { this.ensure(8); var v = this.view.getFloat64(this.pos, true); this.pos += 8; return v; };
+  Reader.prototype.bytes = function (n) {
+    if (!(n >= 0)) throw new Error("LWDCodec: longitud negativa");
+    this.ensure(n);
+    var b = this.buf.subarray(this.pos, this.pos + n);
+    this.pos += n;
+    return b;
+  };
   Reader.prototype.ascii = function (n) {
+    if (!(n >= 0)) throw new Error("LWDCodec: longitud negativa");
+    this.ensure(n);
     var s = utf8Decode(this.buf, this.pos, n);
     this.pos += n;
     return s;
   };
 
+  /* u32 empaquetado en como mucho 5 bytes; el sexto se rechaza. */
   Reader.prototype.varint = function () {
-    var result = 0, shift = 0, b;
+    var result = 0, shift = 0, b, n = 0;
     do {
+      this.ensure(1);
       b = this.buf[this.pos++];
-      result |= (b & 0x7F) << shift;
+      n++;
+      if (n > 5) throw new Error("LWDCodec: varint demasiado largo");
+      result += (b & 0x7F) * Math.pow(2, shift);
       shift += 7;
     } while (b & 0x80);
+    if (result > 4294967295) throw new Error("LWDCodec: varint fuera de rango");
     return result >>> 0;
   };
 
@@ -400,35 +442,48 @@
 
   /* ---------------- Decodificación ---------------- */
 
-  function decodeColumnar(buffer) {
-    var r = new Reader(new Uint8Array(buffer));
+  function decodeColumnar(buffer, limitesExtra) {
+    var lim = mezclarLimites(limitesExtra);
+    var r = new Reader(new Uint8Array(buffer), lim);
     var magic = r.ascii(5);
     if (magic !== MAGIC) throw new Error("LWDCodec: cabecera desconocida '" + magic + "'");
     var version = r.u8();
     if (version !== VERSION) throw new Error("LWDCodec: versión no soportada " + version);
 
     var nCols = r.u32();
+    if (nCols > lim.colecciones) throw new Error("LWDCodec: demasiadas colecciones (" + nCols + ")");
     var out = {};
     for (var c = 0; c < nCols; c++) {
-      var name = r.ascii(r.u16());
+      var nameLen = r.u16();
+      if (nameLen > lim.nombre) throw new Error("LWDCodec: nombre de colección demasiado largo");
+      var name = r.ascii(nameLen);
       var nRows = r.u32();
+      if (nRows > lim.filas) throw new Error("LWDCodec: demasiadas filas (" + nRows + ")");
       var nFields = r.u16();
+      if (nFields > lim.campos) throw new Error("LWDCodec: demasiados campos (" + nFields + ")");
       var columns = [];
       for (var f = 0; f < nFields; f++) {
-        var field = r.ascii(r.u16());
+        var fieldLen = r.u16();
+        if (fieldLen > lim.nombre) throw new Error("LWDCodec: nombre de campo demasiado largo");
+        var field = r.ascii(fieldLen);
         var type = r.u8();
         var values = new Array(nRows);
         if (type !== T_NULL) {
           var enc = r.u8();
+          // El bitmap necesita 1 bit por fila: si no cabe en lo que queda del
+          // buffer, el contador de filas miente y no se debe reservar nada.
+          if (bitsCount(nRows) > r.restante()) throw new Error("LWDCodec: bitmap no respaldado por el buffer");
           var bitmap = r.bytes(bitsCount(nRows));
           var i, v;
 
           if (enc === E_DICT) {
             if (type !== T_STRING) throw new Error("LWDCodec: dictionary sobre tipo " + type);
             var nDict = r.u32();
+            if (nDict > lim.diccionario) throw new Error("LWDCodec: diccionario demasiado grande (" + nDict + ")");
             var dict = new Array(nDict);
             for (i = 0; i < nDict; i++) {
               var dl = r.u16();
+              if (dl > lim.valor) throw new Error("LWDCodec: valor de diccionario demasiado largo");
               dict[i] = utf8Decode(r.bytes(dl), 0, dl);
             }
             for (i = 0; i < nRows; i++) {
@@ -448,15 +503,25 @@
           } else if (enc === E_RLE) {
             if (type !== T_BOOL) throw new Error("LWDCodec: rle sobre tipo " + type);
             var nRuns = r.u32();
-            var pending = 0, runVal = false;
+            if (nRuns > nRows) throw new Error("LWDCodec: demasiados tramos rle (" + nRuns + ")");
+            var noNulos = 0;
+            for (i = 0; i < nRows; i++) if (!isNullBit(bitmap, i)) noNulos++;
+            // Los tramos se validan antes de usarse: valores 0/1, longitud no
+            // nula y suma exacta sobre los valores no nulos.
+            var runs = new Array(nRuns), cubiertos = 0;
+            for (i = 0; i < nRuns; i++) {
+              var rv = r.u8();
+              if (rv !== 0 && rv !== 1) throw new Error("LWDCodec: rle con valor distinto de 0/1");
+              var rl = r.varint();
+              if (rl === 0) throw new Error("LWDCodec: rle con tramo de longitud 0");
+              runs[i] = { v: rv === 1, n: rl };
+              cubiertos += rl;
+            }
+            if (cubiertos !== noNulos) throw new Error("LWDCodec: rle no cubre exactamente los valores no nulos");
+            var ri = 0, pending = 0, runVal = false;
             for (i = 0; i < nRows; i++) {
               if (isNullBit(bitmap, i)) { values[i] = null; continue; }
-              if (pending === 0) {
-                if (nRuns === 0) throw new Error("LWDCodec: rle truncado");
-                runVal = r.u8() === 1;
-                pending = r.varint();
-                nRuns--;
-              }
+              if (pending === 0) { runVal = runs[ri].v; pending = runs[ri].n; ri++; }
               values[i] = runVal;
               pending--;
             }
@@ -471,6 +536,7 @@
               for (i = 0; i < nRows; i++) {
                 if (isNullBit(bitmap, i)) { values[i] = null; continue; }
                 var jlen = r.u32();
+                if (jlen > lim.valor) throw new Error("LWDCodec: valor JSON demasiado largo");
                 var js = utf8Decode(r.bytes(jlen), 0, jlen);
                 try { values[i] = JSON.parse(js); } catch (e) { values[i] = js; }
               }
@@ -478,6 +544,7 @@
               for (i = 0; i < nRows; i++) {
                 if (isNullBit(bitmap, i)) { values[i] = null; continue; }
                 var slen = r.u32();
+                if (slen > lim.valor) throw new Error("LWDCodec: valor de texto demasiado largo");
                 values[i] = utf8Decode(r.bytes(slen), 0, slen);
               }
             }
@@ -497,6 +564,7 @@
       }
       out[name] = rows;
     }
+    if (r.pos !== r.buf.length) throw new Error("LWDCodec: bytes sobrantes");
     return out;
   }
 
@@ -821,6 +889,7 @@
     STATE_MAGIC: STATE_MAGIC,
     MAGIC: MAGIC,
     VERSION: VERSION,
+    LIMITES: LIMITES,
     ENCODINGS: { PLAIN: E_PLAIN, DICT: E_DICT, DELTA: E_DELTA, RLE: E_RLE }
   };
 });

@@ -17,7 +17,9 @@ async function caso(nombre, fn) {
   try { await fn(); } catch (e) { fallos += 1; console.log("FALLO  " + nombre + "\n        " + (e && e.message)); }
 }
 function volcar(bytes, i, valor) {
-  const c = Uint8Array.from(bytes);
+  // `bytes` es un ArrayBuffer: hay que envolverlo, no iterarlo (iterando se
+  // obtainía un buffer vacío y la prueba pasaba por un motivo distinto).
+  const c = new Uint8Array(bytes);
   c[i] = valor;
   return c;
 }
