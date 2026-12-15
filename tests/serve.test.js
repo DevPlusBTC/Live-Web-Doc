@@ -11,17 +11,21 @@ const path = require("node:path");
 const { spawn } = require("node:child_process");
 
 const RAIZ = path.join(__dirname, "..");
-const PUERTO = 8600 + Math.floor(Math.random() * 400);
+/* Puerto efímero: el SO asigna uno libre, así dos ficheros de test que corren
+ * en paralelo no pueden elegir el mismo y romperse. */
+let PUERTO = 0;
 
 function arrancar() {
   return new Promise((resolve, reject) => {
     const p = spawn(process.execPath,
-      [path.join(RAIZ, "tools", "serve.js"), path.join(RAIZ, "examples"), String(PUERTO)],
+      [path.join(RAIZ, "tools", "serve.js"), path.join(RAIZ, "examples"), "0"],
       { stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     p.stdout.on("data", (d) => {
       out += d;
-      if (/LiveWebDoc server/.test(out)) resolve(p);
+      // serve.js informa del puerto real cuando se pide `0`.
+      const m = /LiveWebDoc server: http:\/\/[^/]+:(\d+)\//.exec(out);
+      if (m) { PUERTO = Number(m[1]); resolve(p); }
     });
     p.on("error", reject);
     setTimeout(() => reject(new Error("el servidor no arrancó")), 8000);
@@ -68,7 +72,7 @@ test("serve.js: ETag + Last-Modified y revalidación 304", async () => {
 function arrancarCon(envExtra) {
   return new Promise((resolve, reject) => {
     const p = spawn(process.execPath,
-      [path.join(RAIZ, "tools", "serve.js"), path.join(RAIZ, "examples"), String(PUERTO)],
+      [path.join(RAIZ, "tools", "serve.js"), path.join(RAIZ, "examples"), "0"],
       {
         stdio: ["ignore", "pipe", "pipe"],
         env: Object.assign({}, process.env, envExtra)
@@ -76,7 +80,8 @@ function arrancarCon(envExtra) {
     let out = "";
     p.stdout.on("data", (d) => {
       out += d;
-      if (/LiveWebDoc server/.test(out)) resolve({ p, out });
+      const m = /LiveWebDoc server: http:\/\/[^/]+:(\d+)\//.exec(out);
+      if (m) { PUERTO = Number(m[1]); resolve({ p, out }); }
     });
     p.on("error", reject);
     setTimeout(() => reject(new Error("el servidor no arrancó")), 8000);

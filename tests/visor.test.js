@@ -16,17 +16,23 @@ const path = require("node:path");
 const { spawn } = require("node:child_process");
 
 const RAIZ = path.join(__dirname, "..");
-const PUERTO = 8800 + Math.floor(Math.random() * 300);
+/* Puerto efímero: el SO asigna uno libre, para que ficheros de test que corren
+ * en paralelo no puedan elegir el mismo. */
+let PUERTO = 0;
 
 function arrancar(conClave) {
   return new Promise((resolve, reject) => {
     const env = Object.assign({}, process.env);
     if (conClave) env.LWD_VISOR_KEY = "prueba-de-visor";
     const p = spawn(process.execPath,
-      [path.join(RAIZ, "tools", "serve.js"), path.join(RAIZ, "examples"), String(PUERTO)],
+      [path.join(RAIZ, "tools", "serve.js"), path.join(RAIZ, "examples"), "0"],
       { stdio: ["ignore", "pipe", "pipe"], env });
     let out = "";
-    p.stdout.on("data", (d) => { out += d; if (/LiveWebDoc server/.test(out)) resolve({ p, out }); });
+    p.stdout.on("data", (d) => {
+      out += d;
+      const m = /LiveWebDoc server: http:\/\/[^/]+:(\d+)\//.exec(out);
+      if (m) { PUERTO = Number(m[1]); resolve({ p, out }); }
+    });
     p.on("error", reject);
     setTimeout(() => reject(new Error("el servidor no arrancó")), 8000);
   });

@@ -265,5 +265,8 @@ const server = http.createServer((req, res) => {
 // Para exponerlo en red (con proxy inverso, TLS y autenticación) usa HOST.
 const HOST = process.env.HOST || "127.0.0.1";
 server.listen(port, HOST, () => {
-  console.log(`LiveWebDoc server: http://${HOST}:${port}/ sirviendo ${root}`);
+  // Con `port=0` el SO asigna uno libre: se informa del real, para que los
+  // tests puedan enchufar sin escoger puertos y sin colisiones.
+  const real = server.address().port;
+  console.log(`LiveWebDoc server: http://${HOST}:${real}/ sirviendo ${root}`);
 });
