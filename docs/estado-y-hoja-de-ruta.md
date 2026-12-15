@@ -22,27 +22,54 @@ Estado al cierre del P0 de producción y del caso de uso real.
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | **207 tests, 0 fallos** (1 omitido en local; 3 en CI sin la caché del caso real) |
+| `npm test` | **250 tests, 0 fallos** (2 omitidos: e2e del visor sin servidor y un test de entorno) |
 | e2e Chromium 159 / Firefox 159 / WebKit 2.48 | **44/44** en Chromium y WebKit; Firefox verificado por scripts (sin RAM en el sandbox) |
 | `web-platform-tests` (`wpt/`) | **99 pruebas, 0 fallos** con los dos harnesses y en los tres motores |
 | Diferencial shim ↔ harness real de WPT | **25 casos, acuerdo** en los tres motores |
 | Diferenciación JS ↔ Python | **1107 operaciones, 0 diferencias** |
-| Suite Python | 22 casos, OK |
+| Suite Python | 33 casos, OK |
 | Auditoría adversarial | **189 casos, 0 fallos** |
-| Validación integral | **86 comprobaciones, 0 fallos** |
+| Validación integral | **92 comprobaciones, 0 fallos** |
 | Contratos de agente | **11/11** documentos conformes |
 | Accesibilidad (`tests/a11y.test.js` + e2e) | **9 casos** + 4 e2e de teclado, semántica y regiones vivas |
 | Build de demos | byte-idéntico (dos pasadas) |
 | `npm pack --dry-run` | 160 ficheros · 11,2 MB desempaquetado · 6,6 MB tarball · 0 de `wpt/upstream` |
+| **Auditoría externa consolidada** | **10 de 10 hallazgos cerrados** (ver §2.1) |
+| **CI** | **#30 `dac5a65`, 4/4 SUCCESS** |
 
 La auditoría adversarial se ejecuta con `npm run audit` (189 casos, 0 fallos).
 
+### 2.1 Auditoría externa consolidada (2026-12-14)
+
+Los diez hallazgos de la auditoría externa están **cerrados** con pruebas de
+regresión que fallan antes de la corrección:
+
+| Hallazgo | Estado | Corrección |
+|---|---|---|
+| AUD-001 firma no cubre el documento | ✅ | modo `--document-manifest` (esquema, datos, procedencia, agente, vistas y runtime); rechazo de bloques duplicados |
+| AUD-002 el documento no confiable ejecuta código | ✅ | modelo de amenazas + **visor aislado** (`/visor.html`, `iframe sandbox` sin `allow-same-origin`) |
+| AUD-003 sobre sin identidad ni anti-replay | ✅ | sobre versionado `{v,n,emisor,sesion,datos}`, AAD, sal aleatoria y ventana anti-replay |
+| AUD-004 decodificador confiado | ✅ | cotas, `Reader.ensure`, `varint` ≤ 5 B, rechazo de bytes sobrantes |
+| AUD-005 restauración ambigua | ✅ | `applyState` atómico; `PolicyError` sin tocar el estado activo |
+| AUD-006 identidad con `JSON.stringify` | ✅ | `stateSignature()` canónica, idéntica en JS y Python |
+| AUD-007 servidor en todas las interfaces | ✅ | `127.0.0.1` por defecto; `HOST` para exponer |
+| AUD-008 documentación contradictoria | ✅ | matriz única de capacidades (spec §17.2) |
+| AUD-009 `body` sin sanitizar | ✅ | `body` declarado HTML de confianza; contenido no confiable por `data` + vistas |
+| AUD-010 CI con `npm install` | ✅ | `npm ci` en los dos jobs |
+
 ## 3. Pendiente (honestamente)
+
+**Pendiente de token (lo dijo y no llegó):**
+
+- **Actualizar la Release `v0.2.0`**: el cuerpo queda viejo (6 ms, 83
+  comprobaciones) y apunta a `aefaf84`; el tag ya es `dac5a65`. Requiere el
+  token de GitHub.
 
 **Externo (requiere a terceros):**
 
 - Revisión de seguridad por un tercero. La spec §17 resume el modelo de
-  amenaza, pero una revisión ajena es irremplazable.
+  amenaza y la auditoría externa consolidada está cerrada, pero una revisión
+  ajena es irremplazable.
 - Registrar el **MIME** en IANA (`D3`): hoy el `.lwd` se sirve como `text/html`,
   que es lo que funciona; el registro es un trámite.
 
