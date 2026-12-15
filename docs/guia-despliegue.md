@@ -78,20 +78,29 @@ npmjs enlaza bien.
 ## 3. Seguridad
 
 - **Un `.lwd` es código**: ejecuta el runtime inline y el HTML de `body`. Trátalo
-  como un `.html`: no lo abras desde fuentes no confiables.
+  como un `.html`: no lo abras desde fuentes no confiables. Quien construye el
+  documento es responsable de que `body` sea HTML de confianza.
 - **No se inyecta HTML desde los datos**: el render usa `createElement` +
-  `textContent`. Un valor `<script>` se muestra como texto.
-- **La CSP del servidor** es la que protege en producción; no la omitas.
+  `textContent`. Un valor `<script>` se muestra como texto. `body` sí es HTML.
+- **La CSP va embebida en el documento** y `serve.js` la envía además como
+  cabecera. **No es una sandbox** (necesita `script-src 'unsafe-inline'`): no
+  la omitas, pero no promises lo que no da.
 - **La procedencia es autodeclarada**: describe el origen, no es garantía
   criptográfica. La huella del contrato (`document.lwd.contractFingerprint()`)
   detecta manipulaciones *después* de recibirlo.
-- La spec resume el modelo de amenaza en §17 ([`../spec-v0.md`](../spec-v0.md)).
+- **El cifrado es opcional**: `cifrarEnvio`/`cifrarRecepcion` (AES-GCM-256,
+  anti-replay) hay que usarlos en el adaptador elegido; no se activan solos.
+- **Firmar no es acreditar identidad**: la clave pública va en el documento,
+  así que para afirmar quién publica hay que verificar con una clave obtenida
+  por un canal externo (`--clave pub.json`).
+- La spec resume el modelo de amenaza en §17 y la matriz de capacidades en
+  §17.2 ([`../spec-v0.md`](../spec-v0.md)).
 
 ## 4. Rendimiento (medido, no prometido de más)
 
 | Concepto | Peso / tiempo |
 |---|---|
-| Runtime inline minificado | **60,3 KB** (codec 13,4 · core 27,3 · runtime 8,5 · transporte 6,5 · stream 2,4 · persist 2,3) |
+| Runtime inline minificado | **63,8 KB** (codec 14,2 · core 28,7 · runtime 8,6 · transporte 7,7 · stream 2,4 · persist 2,3) |
 | Documento pequeño típico | 64–68 KB |
 | Caso real (118.004 filas) | **3,36 MB** · gzip 2,47 MB · brotli 2,46 MB |
 | Apertura del caso real, Chromium (HTTP) | 12,2 s |

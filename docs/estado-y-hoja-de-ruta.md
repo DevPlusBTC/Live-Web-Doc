@@ -88,9 +88,10 @@ pública es 0.2** (no hay migración desde ninguna versión anterior).
 ## 5. Riesgos
 
 - Un `.lwd` es **código**: hay que tratarlo como un `.html` y servirlo con CSP.
-- **La integridad es optativa.** La firma cubre los datos (se emite con
-  `tools/integridad.js`), pero un documento que no la lleve no es inválido: la
-  procedencia sigue siendo autodeclarada.
+- **La integridad es optativa.** La firma cubre los datos (modo `data-only`) o
+  el documento completo (`--document-manifest`, con esquema, vistas y runtime),
+  pero un documento que no la lleve no es inválido: la procedencia sigue siendo
+  autodeclarada y la clave incrustada no acredita la identidad del publicador.
 - **Escala**: el documento se descarga entero; no es streaming de colecciones
   enormes.
 - **Adopción temprana**: la spec es v0.2; puede cambiar.

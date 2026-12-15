@@ -44,7 +44,9 @@ Un `.lwd` ejecuta el runtime inline y el HTML de `body`. Hay que tratarlo como u
 - **No infieras lo que no está en las vistas.** `interaction.avoid` existe para
   declararlo; si el dato no está, la respuesta es «no está».
 - **La procedencia es autodeclarada.** Si necesitas una garantía, firma los datos
-  (`tools/integridad.js`) y di que van firmados.
+  (`tools/integridad.js`, o `--document-manifest` para cubrir también las vistas
+  y el runtime) y di que van firmados; para acreditar quién publica, comparte la
+  clave pública por un canal externo.
 
 ## 4. Versionado
 

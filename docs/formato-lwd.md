@@ -15,7 +15,7 @@ servidor, base de datos ni dependencias.
   <title>…</title>
   <script type="application/ld+json">{ … } JSON-LD del documento … </script>
   <style>…</style>
-  <script>/* runtime inline (60,3 KB minificado) */</script>
+  <script>/* runtime inline (63,8 KB minificado) */</script>
 </head>
 <body>
   <lwd-schema>…</lwd-schema>
@@ -130,8 +130,9 @@ columnar **no siempre gana**; paga el esquema y el alineamiento. No se promete
 
 - El documento es código; no es a prueba de manipulación (la procedencia es
   autodeclarada; la huella del contrato detecta cambios tras la entrega).
-- En `file://` no se aplican las cabeceras de seguridad del servidor.
+- En `file://` no se aplican las **cabeceras HTTP** del servidor, pero la CSP del documento va embebida en `<meta>` y sí se aplica.
 - Un `.lwd` grande tarda lo que tarde su descarga; el motor en sí es rápido
   (~0,1 s para 118.004 filas).
-- El transporte de demostración no cifra; para cifrar, termina el transporte
-  (p. ej. sobre HTTPS/WSS).
+- El transporte no cifra por defecto: `src/transport.js` ofrece `cifrarEnvio`/`cifrarRecepcion`
+  (AES-GCM-256 + anti-replay) y hay que usarlos en el adaptador que elijas;
+  también puedes terminar el transporte en HTTPS/WSS.

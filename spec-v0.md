@@ -284,6 +284,8 @@ del texto atenuado es ≥ 4,5:1 en modo claro y oscuro.
 | `backend()` | Almacén usado (`indexeddb` o `memory`) |
 | `capabilities()` | Informe del entorno (compresión, IndexedDB, `crypto.subtle`, contexto seguro) |
 | `contractHash()` / `contractFingerprint()` | Huella del contrato (FNV-1a síncrono / SHA-256 si hay `crypto.subtle`) |
+| `stateSignature()` | Firma canónica del estado replicado (protocolo + datos; idéntica en JS y Python) |
+| `stateDigest()` | `{ firma, revision }` del estado local (para deduplicación/anti-eco) |
 | `renderAll()` | Re-renderiza todas las vistas |
 
 Eventos: `lwd:ready` (documento listo) y `lwd:policy` (violación de una política, con `code` y `collection`).
@@ -433,7 +435,7 @@ Decodificación completa (base64 + gunzip + decodificar): **4,4 ms** (mediana de
 5). El documento `.lwd` completo de la demo pasa de `956,2 KB` (JSON legible) a
 `108,5 KB` (**88,7 %** de ahorro).
 
-> **Coste asumido:** el runtime va inline en el `.lwd` (autocontenido) y v2 lo ha engordado en ~7,7 KB. En documentos con muchos datos la ganancia es muy superior; en documentos diminutos el formato de datos es irrelevante frente al runtime. El runtime inline se **minifica en build-time** con `terser` (≈60,3 KB por documento en las demos; sin `terser` el build sigue funcionando sin minificar y lo avisa). La siguiente palanca de peso es **compartir el runtime por origen** (un `.js` externo cacheable), que rompería la autocontención de un solo archivo y queda fuera del alcance de v0.2.
+> **Coste asumido:** el runtime va inline en el `.lwd` (autocontenido) y v2 lo ha engordado en ~3,5 KB (el transporte cifrado y la firma canónica). En documentos con muchos datos la ganancia es muy superior; en documentos diminutos el formato de datos es irrelevante frente al runtime. El runtime inline se **minifica en build-time** con `terser` (≈63,8 KB por documento en las demos; sin `terser` el build sigue funcionando sin minificar y lo avisa). La siguiente palanca de peso es **compartir el runtime por origen** (un `.js` externo cacheable), que rompería la autocontención de un solo archivo y queda fuera del alcance de v0.2.
 
 ## 12. Persistencia e intercambio
 
@@ -468,7 +470,7 @@ El identificador por defecto es `meta.name`. No se exige COOP/COEP ni Workers. L
   adaptador de red o desde un CSV (`tools/diferido.js`); `insert` acepta una fila
   o un lote, y el lote pasa una sola vez por la gobernanza y la invalidación.
 
-> **Decisión sobre Apache Arrow IPC:** no se implementa. Medido en la misma demo de 5000 filas, `columnar v2 + gzip` queda en **31,7 KB** frente a los **45,5 KB** de Arrow IPC+gzip, y el runtime propio pesa **122,0 KB** sin minificar (60,3 KB minificado) frente a los **8,3 MB** de `apache-arrow`. El formato IPC de Arrow se basa en FlatBuffers, lo que añadiría una superficie de parseo grande sin ganar en tamaño. El formato de intercambio externo es **CSV/JSON**; el binario columnar v2 es el formato de empaquetado interno.
+> **Decisión sobre Apache Arrow IPC:** no se implementa. Medido en la misma demo de 5000 filas, `columnar v2 + gzip` queda en **31,7 KB** frente a los **45,5 KB** de Arrow IPC+gzip, y el runtime propio pesa **141,9 KB** sin minificar (63,8 KB minificado) frente a los **8,3 MB** de `apache-arrow`. El formato IPC de Arrow se basa en FlatBuffers, lo que añadiría una superficie de parseo grande sin ganar en tamaño. El formato de intercambio externo es **CSV/JSON**; el binario columnar v2 es el formato de empaquetado interno.
 
 ## 13. Ejemplos
 
@@ -481,6 +483,19 @@ El identificador por defecto es `meta.name`. No se exige COOP/COEP ni Workers. L
 - `examples/red.lwd` — fusión CRDT, streaming y sincronización entre pestañas.
 - `examples/agente.lwd` — contrato de agente declarativo, consultador y verificación de integridad.
 - `examples/consultas.lwd` — operadores, `distinct`, agregados y vistas encadenadas con linaje.
+
+## 13.0 Empaquetado y contenido confiable
+
+El empaquetador (`tools/build-lwd.js`) recibe un JSON con `meta`, `schema`,
+`data`, `provenance`, `views` y `body`. **`body` es HTML ejecutable de
+confianza**: se incorpora tal cual y se ejecuta como el resto del documento. No
+lo uses para contenido de terceros ni para nada que no controlarse.
+
+Para contenido no confiable, la vía segura es la **estructura de datos**: pon los
+valores en `data` y deja que una vista los pinte. El render usa `createElement` +
+`textContent`, de modo que un valor `<script>` se muestra como texto. No hay una
+API de «HTML sanitizado»: el modelo es que el HTML lo escribe el autor del
+documento y los valores van por datos.
 
 ## 13.1 Red local: CRDT y streaming
 
@@ -534,12 +549,17 @@ cliente; no hay broker, ni cuenta, ni sesión.
   `LWDTransport.derivarClave` / `cifrar` / `descifrar` cifran el estado **antes de
   salir** (AES-GCM-256, clave PBKDF2-SHA256), con `cifrarEnvio` y
   `cifrarRecepcion` listos para enchufar en el bus. El sobre es autenticado.
+- `stateSignature()` / `stateDigest()`: identidad **canónica** del estado
+  replicado (protocolo + datos, claves ordenadas, sin estampas CRDT, `nodeId`
+  ni revisión local). Es la misma en JS y Python, por lo que dos réplicas
+  convergentes firman igual; `stateDigest()` añade la revisión para
+  deduplicación/anti-eco. **No** es autenticación del emisor.
 - `export()` y `snapshot()` incluyen `crdt` y `nodeId`; el runtime reconstruye
   las estampas y adelanta el reloj al cargar.
 
-El runtime inline crece con la red, el transporte y el cifrado: **60,3 KB**
-minificados (`codec` 13,4 + `persist` 2,3 + `core` 27,3 + `stream` 2,4 +
-`transport` 6,5 + `lwd` 8,4). Es el precio de la autonomía: la alternativa es un
+El runtime inline crece con la red, el transporte, el cifrado y la firma
+canónica: **63,8 KB** minificados (`codec` 14,2 + `persist` 2,3 + `core` 28,7 +
+`stream` 2,4 + `transport` 7,7 + `lwd` 8,6). Es el precio de la autonomía: la alternativa es un
 servidor al que pagar y escalar.
 
 ## 14. Conformidad y tests
@@ -636,7 +656,7 @@ navegador: compone primitivas existentes.
 - Sin IndexedDB, la persistencia degrada a memoria (no sobrevive a la recarga).
 - `crypto.subtle` solo existe en contexto seguro; si falta, la huella usa FNV-1a.
 - **Build:** el empaquetador minifica el runtime inline con `terser`, que es **dependencia de desarrollo** (`devDependencies`). Sin ella, el build sigue funcionando con el runtime sin minificar y lo avisa por consola. El `.lwd` generado no depende de nada.
-- **Peso del runtime:** el 89 % de un documento pequeño es runtime inline (60,3 KB minificados con la red y el transporte), que es la factura del autocontenido. Es la **firma de compromiso** de "un solo archivo": la alternativa (runtime externo cacheado) reduce el documento a ~5 KB pero pierde la apertura con doble clic.
+- **Peso del runtime:** el 89 % de un documento pequeño es runtime inline (63,8 KB minificados con la red, el transporte y la firma), que es la factura del autocontenido. Es la **firma de compromiso** de "un solo archivo": la alternativa (runtime externo cacheado) reduce el documento a ~5 KB pero pierde la apertura con doble clic.
 - **Transporte:** al servirse por HTTP, gzip deja un `.lwd` de 66,1 KB en 21,1 KB (−68 %) y brotli en 18,5 KB (−72 %). `tools/serve.js` los sirve comprimidos. No aplica a `file://`.
 
 ## 16.1 Escala, compatibilidad y accesibilidad verificadas
@@ -654,19 +674,41 @@ navegador: compone primitivas existentes.
 
 ## 17. Seguridad y privacidad
 
-> Cabeceras recomendadas en `tools/serve.js`; el render y el códec se validan
-> como se describe a continuación.
+### 17.1 Modelo de amenazas
+
+**Un `.lwd` es un documento HTML ejecutable.** Ejecuta el runtime inline y el
+HTML de `body`, igual que un `.html`. **No debe abrirse desde fuentes no
+confiables.** Las políticas de gobernanza se ejecutan en el mismo hilo y no son
+una sandbox: son reglas de integridad de los datos, no un límite frente a
+código malicioso dentro del documento. La CSP no neutraliza el script inline
+(necesario para el runtime) y, por tanto, **no es una sandbox**: su función es
+restringir el origen de los recursos subidos y las navegaciones.
+
+### 17.2 Matriz de capacidades
+
+| Capacidad | Documento (abierto con doble clic, `file://`) | Servidor `tools/serve.js` |
+|---|---|---|
+| CSP | **Sí**, embebida en `<meta http-equiv>` | **Sí**, como cabecera HTTP |
+| Directivas | `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'` | la misma + `frame-ancestors 'none'` |
+| Límites de `<meta>` | no admite `frame-ancestors` ni `report-uri` | sin límite (cabecera) |
+| Cifrado | **API disponible**, no activada por defecto | el cifrado de la conexión (TLS) corresponde al proxy inverso |
+| Transporte | bus, HTTP-polling y carpeta: el cifrado es por adaptador (`cifrarEnvio`/`cifrarRecepcion`) | estático; no aplica |
+| Integridad | hash de contrato (`contractHash`), firma ECDSA (`integridad.js`), identidad de publicador (clave externa) | ETag SHA-1 + revalidación 304 |
+| Gobernanza | reglas de integridad, no sandbox | — |
+
+### 17.3 Propiedades verificadas
 
 - Los datos viven en memoria y en el archivo local; no se envían a ningún servidor.
 - El archivo autocontenido **contiene los datos**: se debe avisar al compartirlo.
 - El contrato de agente no incluye valores, solo descripciones.
 - No se exige COOP/COEP ni Workers para la funcionalidad básica.
-- **Un `.lwd` es código**: ejecuta el runtime inline y el HTML de `body`. Igual que un `.html`, no debe abrirse desde fuentes no confiables. La procedencia declarada describe el origen de los datos, pero no es una garantía criptográfica.
-- **Los valores de datos no generan HTML**: todo el render de vistas usa `createElement` + `textContent` (no `innerHTML`, `insertAdjacentHTML` ni `document.write`), de modo que un valor como `<script>…</script>` se muestra como texto. No hay vías de evaluación (`eval`, `new Function`) y las vistas son declarativas (tipo de render acotado: tabla, lista, KPI, JSON).
-- **La gobernanza se aplica en todas las escrituras públicas**: `insert`, `update`, `remove`, `setData` y `fromCSV`. `setData` también exige unicidad en toda la colección, no solo tipos y obligatorios. Al restaurar un estado (`applyState` / `loadState`), las políticas viajan con el estado y se reaplican; si el estado restaurado las viola, se **notifica** por `onChange` (`type: "policy"`) en lugar de aceptarse en silencio.
-- Las políticas se ejecutan en el mismo hilo del runtime, sin sandbox adicional; son reglas de integridad, no un límite de seguridad frente a código malicioso.
+- La procedencia declarada describe el origen de los datos, pero no es una garantía criptográfica.
+- **Los valores de datos no generan HTML**: todo el render de vistas usa `createElement` + `textContent` (no `innerHTML`, `insertAdjacentHTML` ni `document.write`), de modo que un valor como `<script>…</script>` se muestra como texto. No hay vías de evaluación (`eval`, `new Function`) y las vistas son declarativas (tipo de render acotado: tabla, lista, KPI, JSON). **`body` sí es HTML**: el empaquetador lo incorpora tal cual y el autor del documento es responsable de que sea contenido confiable.
+- **La gobernanza se aplica en todas las escrituras públicas**: `insert`, `update`, `remove`, `setData` y `fromCSV`. `setData` también exige unicidad en toda la colección, no solo tipos y obligatorios. Al restaurar un estado (`applyState`), las políticas bloqueantes (`required`, `unique`, `maxRows`, `type`) se validan sobre una copia; si fallan, la restauración es **atómica** y el estado activo no se toca (`PolicyError`). Las políticas informativas (`retención`, `readOnly`, `immutable`) se reportan por `onChange` (`type: "policy"`).
 - **Integridad del contrato:** `contractHash()` (FNV-1a64) y `contractFingerprint()` (SHA-256 si hay `crypto.subtle`) permiten detectar manipulaciones del esquema, las vistas o las políticas.
-- **Integridad de los datos:** `tools/integridad.js` firma el bloque `<lwd-data>` con ECDSA P-256 y incrusta en el `<head>` la huella SHA-256, la clave pública y la firma. La verificación no necesita servidor: `node tools/integridad.js --verificar --doc doc.lwd`. Es optativa; un documento sin firmar sigue siendo válido.
-- **Cifrado en tránsito:** `src/transport.js` cifra el estado antes de salir y lo descifra al llegar (AES-GCM-256 sobre PBKDF2-SHA256), de modo que el transporte da igual (bus, HTTP-polling, carpeta). El sobre es autenticado: si se altera, el descifrado rechaza.
-- **Códec:** el decodificador valida la cabecera, la versión, la codificación de cada columna y los índices de diccionario; ante datos corruptos lanza un error explícito en lugar de leer basura.
+- **Integridad del documento:** `tools/integridad.js` firma con ECDSA P-256 en dos modos. `data-only` (por defecto) firma el bloque `<lwd-data>`; `document-manifest` firma un manifiesto canónico que cubre el esquema, los datos, la procedencia, el contrato de agente, las vistas y el runtime inline, y rechaza bloques duplicados. Incrusta la huella SHA-256, la clave pública y la firma en el `<head>`. La verificación no necesita servidor: `node tools/integridad.js --verificar --doc doc.lwd`. Es optativa; un documento sin firmar sigue siendo válido.
+- **Identidad de publicador:** la clave pública va incrustada en el documento, pero **quien firma el documento también incrusta la clave**: aceptarla por defecto solo verifica que los datos coinciden con una clave que el propio documento incluye, no la identidad del publicador. Para afirmar identidad, verifica con una clave pública obtenida por un canal externo y confiable (`--clave pub.json`).
+- **Cifrado en tránsito:** `src/transport.js` cifra el estado antes de salir y lo descifra al llegar (AES-GCM-256 sobre PBKDF2-SHA256, sal aleatoria, ≥ 8 caracteres de frase, ≥ 10 000 iteraciones). El sobre `{v, n, emisor, sesion, datos}` lleva AAD y contador anti-replay con ventana. **No está activado por defecto**: hay que llamar a `cifrarEnvio`/`cifrarRecepcion` en el adaptador que se use.
+- **Códec:** el decodificador valida la cabecera, la versión, las cotas (colecciones, filas, campos, nombres, diccionario, valores), la codificación de cada columna, los índices de diccionario y los tramos RLE, y rechaza bytes sobrantes; ante datos corruptos lanza un error explícito en lugar de leer basura ni reservar memoria sin cota.
+- **Identidad del estado replicado:** `stateSignature()` es una serialización canónica (protocolo + datos, claves ordenadas, sin estampas CRDT, `nodeId` ni revisión) idéntica en JS y Python. Sirve para el anti-eco y la deduplicación; **no** es autenticación del emisor.
 - **Sin prototype pollution:** `deepClone` y el merge de `update` usan `Object.defineProperty`, de modo que una clave `__proto__` presente en los datos se guarda como propiedad propia y no modifica el prototipo de los objetos clonados.

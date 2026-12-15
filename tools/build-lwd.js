@@ -12,7 +12,8 @@
  * para depuración.
  *
  * El runtime inline se **minifica** cuando `terser` está instalado (dependencia
- * de desarrollo, sólo para el build): los 4 módulos pasan de ~74 KB a ~41 KB.
+ * de desarrollo, sólo para el build): los 6 módulos pasan de ~141,9 KB a
+ * ~63,8 KB.
  * Sin terser, el build sigue funcionando con el runtime sin minificar (avisa por
  * consola). `--no-minify` lo fuerza. El documento generado no depende de nada.
  *
@@ -28,6 +29,12 @@
  *
  * Genera un HTML autocontenido con el runtime (src/core.js + src/lwd.js) inline,
  * listo para abrir con doble clic (file://) sin servidor.
+ *
+ * SEGURIDAD (LWD-AUD-009): `body` es **HTML ejecutable de confianza** y se
+ * incorpora tal cual, sin sanitizar, igual que el resto del documento. No uses
+ * `body` para contenido de terceros. Para contenido no confiable, ponlo en
+ * `data` y deja que el render lo pinte con `createElement` + `textContent`
+ * (las vistas nunca generan HTML desde los valores).
  */
 "use strict";
 

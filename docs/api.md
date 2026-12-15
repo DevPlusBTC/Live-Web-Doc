@@ -118,6 +118,8 @@ región viva declarada por el autor (`role="status"`, `role="alert"`,
 | `agentContract()` | contrato para agentes (descripción, no instrucciones) |
 | `contractHash()` | `{ algorithm: "fnv1a64", hex }` |
 | `contractFingerprint()` | promesa → `{ algorithm: "sha-256", hex }` |
+| `stateSignature()` | firma canónica del estado (protocolo + datos) |
+| `stateDigest()` | `{ firma, revision }` del estado local |
 | `capabilities()` | `{ compression, indexedDB, persistBackend, … }` |
 | `backend()` | backend de persistencia activo |
 
@@ -129,16 +131,25 @@ documento. Véase [`agent-contract.md`](agent-contract.md) y
 ### Integridad verificable
 
 `contractFingerprint()` es la huella del **contrato**. Para los **datos** está
-`tools/integridad.js`, que firma el bloque `<lwd-data>` e incrusta la huella, la
-clave pública y la firma en el `<head>` del propio documento:
+`tools/integridad.js`, con dos modos:
 
 ```bash
 node tools/integridad.js --generar                    # par de claves JWK
 node tools/integridad.js --firmar --doc doc.lwd --clave priv.json
+node tools/integridad.js --firmar --doc doc.lwd --clave priv.json --document-manifest
 node tools/integridad.js --verificar --doc doc.lwd     # íntegro / COMPROMETIDO
 ```
 
-La verificación no necesita servidor ni clave externa: todo va en el documento.
+`data-only` (por defecto) firma el bloque `<lwd-data>`. `--document-manifest`
+firma un manifiesto canónico que cubre esquema, datos, procedencia, contrato de
+agente, vistas y runtime inline, y rechaza bloques duplicados. La verificación no
+necesita servidor; la clave pública va incrustada en el `<head>`.
+
+**Verificar con la clave incrustada no acredita la identidad del publicador**
+(quien firma también incrusta la clave): sólo demuestra que los datos no
+cambiaron. Para afirmar identidad, verifica con una clave obtenida por un canal
+externo y confiable: `--verificar --doc doc.lwd --clave pub.json`.
+
 La firma es optativa (un `.lwd` sin firmar sigue siendo válido), y la procedencia
 sigue siendo autodeclarada.
 

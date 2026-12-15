@@ -85,6 +85,8 @@ await document.lwd.contractFingerprint();  // SHA-256 si hay contexto seguro
 ```
 
 Si la huella no coincide con la esperada, el contrato fue alterado: **no confíes**.
+Para el documento completo (datos, vistas y runtime) están `tools/integridad.js`
+y su modo `--document-manifest`.
 
 ## 5. Herramientas de línea de comandos
 

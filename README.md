@@ -146,17 +146,23 @@ AES-GCM es autenticado: si el sobre se altera en tránsito, el descifrado rechaz
 
 ### Integridad verificable sin servidor
 
-`tools/integridad.js` firma el bloque de datos (ECDSA P-256) e incrusta la huella,
-la clave pública y la firma en el `<head>`. Cualquiera puede comprobar el
-documento sin servidor ni clave externa:
+`tools/integridad.js` firma con ECDSA P-256 e incrusta la huella, la clave
+pública y la firma en el `<head>`. Hay dos modos: `data-only` (firma el bloque
+`<lwd-data>`) y `--document-manifest` (firma un manifiesto que cubre esquema,
+datos, procedencia, contrato de agente, vistas y runtime inline, y rechaza
+bloques duplicados).
 
 ```bash
 node tools/integridad.js --generar                   # par de claves
 node tools/integridad.js --firmar --doc doc.lwd --clave priv.json
+node tools/integridad.js --firmar --doc doc.lwd --clave priv.json --document-manifest
 node tools/integridad.js --verificar --doc doc.lwd    # íntegro / COMPROMETIDO
 ```
 
-Es optativo: un `.lwd` sin firmar sigue siendo válido.
+Es optativo: un `.lwd` sin firmar sigue siendo válido. Verificar con la clave
+incrustada solo demuestra que los datos no cambiaron; para **acreditar la
+identidad del publicador** hay que pasar una clave obtenida por un canal externo
+(`--verificar --doc doc.lwd --clave pub.json`).
 
 ### Carga diferida y descarga parcial
 
@@ -187,8 +193,8 @@ Medido con 5.000 filas × 7 columnas (Node 20):
 ### Peso
 
 El runtime viaja inline (autocontenido) y el build lo minifica con `terser`
-(sólo dependencia de desarrollo): **60,3 KB** (codec 13,4 · core 27,3 ·
-runtime 8,5 · transporte 6,5 · stream 2,4 · persist 2,3). Un documento pequeño
+(sólo dependencia de desarrollo): **63,8 KB** (codec 14,2 · core 28,7 ·
+runtime 8,6 · transporte 7,7 · stream 2,4 · persist 2,3). Un documento pequeño
 queda en 64–68 KB; el caso real (118.004 filas) en **3.368,4 KB** (gzip
 2.471,6 · brotli 2.457,5).
 
@@ -269,9 +275,11 @@ Dos cosas a tener en cuenta al escribir tests para WPT:
 4. **Un `.lwd` es código.** Ejecuta el runtime inline y el HTML de `body`: se
    abre como un `.html`, no desde fuentes no confiables.
 5. **Integridad verificable por el lector.** `tools/integridad.js` firma el
-   bloque de datos y incrusta la huella, la clave pública y la firma en el
-   `<head>`; `node tools/integridad.js --verificar --doc doc.lwd` lo comprueba sin
-   servidor. La procedencia sigue siendo autodeclarada.
+   documento (`data-only` o `document-manifest`) e incrusta la huella, la clave
+   pública y la firma en el `<head>`; `node tools/integridad.js --verificar --doc
+   doc.lwd` lo comprueba sin servidor. La procedencia sigue siendo
+   autodeclarada, y la clave incrustada no acredita por sí sola la identidad del
+   publicador.
 6. **El documento es autocontenido.** No requiere *streaming* de colecciones
    enormes: las vistas usan `offset`/`limit` y el códec columnar mantiene los
    documentos manejables.
