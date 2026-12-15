@@ -48,6 +48,7 @@
   "use strict";
   var marco = document.getElementById("marco");
   var campo = document.getElementById("doc");
+  var aviso = document.querySelector(".aviso");
 
   function abrir() {
     // Sólo nombre de fichero dentro de la carpeta de demos: sin rutas.
@@ -56,9 +57,22 @@
       campo.value = "informe.lwd";
       nombre = "informe.lwd";
     }
-    // `?visor=1` pide al servidor que relaje el enmarcado de este documento
-    // (el sandbox ya lo confina: sin allow-same-origin es origen opaco).
-    marco.src = encodeURI(nombre) + "?visor=1";
+    // Capacidad HMAC firmada con LWD_VISOR_KEY: sin ella el servidor no relaja
+    // el enmarcado, y `?visor=1` por sí solo ya no basta (AUD-011). Si el
+    // servidor no tiene LWD_VISOR_KEY, el visor no puede abrir el documento:
+    // se dice en la barra en vez de fallar en silencio.
+    fetch("visor-clave")
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (k) {
+        if (!k) {
+          aviso.textContent = "El servidor no tiene LWD_VISOR_KEY: no puede relajar el enmarcado. " +
+            "Arráncalo con LWD_VISOR_KEY=<secreto> para usar el visor.";
+          return;
+        }
+        aviso.textContent = "";
+        marco.src = encodeURI(nombre) + "?clave-visor=" + k.clave;
+      })
+      .catch(function () { aviso.textContent = "No se pudo obtener la clave del visor."; });
   }
 
   document.getElementById("abrir").addEventListener("click", abrir);

@@ -19,6 +19,7 @@ LiveWebDoc. Todo lo que hay en este directorio forma parte de la entrega.
 | Estandarizarlo | [Propuesta](proposal.md) · [Carta WG](wg-charter.md) · [Carta CG](wicg-charter.md) |
 | Saber licencias | [Licencias](licencias.md) |
 | Saber dónde vamos | [Estado y hoja de ruta](estado-y-hoja-de-ruta.md) |
+| Comprobar que las correcciones fallan antes y pasan después | [Registro de verificación](registro-de-verificacion.md) |
 | Resolver una duda concreta | [Preguntas frecuentes](preguntas-frecuentes.md) |
 
 ## Documentación por público

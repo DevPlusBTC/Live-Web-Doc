@@ -15,7 +15,7 @@ servidor, base de datos ni dependencias.
   <title>…</title>
   <script type="application/ld+json">{ … } JSON-LD del documento … </script>
   <style>…</style>
-  <script>/* runtime inline (63,8 KB minificado) */</script>
+  <script>/* runtime inline (64,1 KB minificado) */</script>
 </head>
 <body>
   <lwd-schema>…</lwd-schema>
@@ -135,4 +135,5 @@ columnar **no siempre gana**; paga el esquema y el alineamiento. No se promete
   (~0,1 s para 118.004 filas).
 - El transporte no cifra por defecto: `src/transport.js` ofrece `cifrarEnvio`/`cifrarRecepcion`
   (AES-GCM-256 + anti-replay) y hay que usarlos en el adaptador que elijas;
-  también puedes terminar el transporte en HTTPS/WSS.
+  también puedes terminar el transporte en HTTPS/WSS. La **sal es obligatoria**
+  (sin sal por defecto) y el `emisor` va ligado al `nodeId` del documento.

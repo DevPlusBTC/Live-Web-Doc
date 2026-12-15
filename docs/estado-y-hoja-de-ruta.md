@@ -22,12 +22,13 @@ Estado al cierre del P0 de producción y del caso de uso real.
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | **250 tests, 0 fallos** (2 omitidos: e2e del visor sin servidor y un test de entorno) |
+| `npm test` | **258 tests, 0 fallos** (2 omitidos: e2e del visor sin servidor y un test de entorno) |
 | e2e Chromium 159 / Firefox 159 / WebKit 2.48 | **44/44** en Chromium y WebKit; Firefox verificado por scripts (sin RAM en el sandbox) |
 | `web-platform-tests` (`wpt/`) | **99 pruebas, 0 fallos** con los dos harnesses y en los tres motores |
 | Diferencial shim ↔ harness real de WPT | **25 casos, acuerdo** en los tres motores |
 | Diferenciación JS ↔ Python | **1107 operaciones, 0 diferencias** |
-| Suite Python | 33 casos, OK |
+| Suite Python | 36 casos, OK |
+| Vectores de códec JS↔referencia | **20 811 / 20 811 conformes** (corpus versionado) |
 | Auditoría adversarial | **189 casos, 0 fallos** |
 | Validación integral | **92 comprobaciones, 0 fallos** |
 | Contratos de agente | **11/11** documentos conformes |
@@ -35,9 +36,28 @@ Estado al cierre del P0 de producción y del caso de uso real.
 | Build de demos | byte-idéntico (dos pasadas) |
 | `npm pack --dry-run` | 160 ficheros · 11,2 MB desempaquetado · 6,6 MB tarball · 0 de `wpt/upstream` |
 | **Auditoría externa consolidada** | **10 de 10 hallazgos cerrados** (ver §2.1) |
+| **Segunda auditoría (AUD-011)** | **H1–H7 cerrados + CI endurecido + vectores** (ver §2.2 y `docs/registro-de-verificacion.md`) |
 | **CI** | **#30 `dac5a65`, 4/4 SUCCESS** |
 
 La auditoría adversarial se ejecuta con `npm run audit` (189 casos, 0 fallos).
+
+### 2.2 Segunda auditoría externa (2026-12-15, AUD-011)
+
+Siete fallos reales (H1–H7) y dos mejoras de higiene. Todos cerrados con prueba
+de regresión que falla antes de la corrección; el detalle por hallazgo está en
+`docs/registro-de-verificacion.md`.
+
+| Hallazgo | Estado | Corrección |
+|---|---|---|
+| H1 `?visor=1` relaja el enmarcado sin autorización | ✅ | clave de un solo uso con token HMAC (`LWD_VISOR_KEY`), extremo `/visor-clave`, comparación en tiempo constante |
+| H2 sin presupuesto agregado de celdas | ✅ | `celdas = 5 M` por colección, validado antes de reservar columnas (JS y Python) |
+| H3 `varint` discrepaba entre JS y Python | ✅ | ambos rechazan `> 0xFFFFFFFF`; corpus de 20 811 vectores como referencia |
+| H4 booleano PLAIN inválido → `false` | ✅ | sólo `0`/`1` son válidos, en ambos runtimes |
+| H5 delta sin rango `int32` | ✅ | cota tras cada `svarint()` |
+| H6 el manifiesto no cubría el `body` | ✅ | manifiesto `v:2` con huella del `body` y los `<style>` |
+| H7 sal fija y emisor autodeclarado | ✅ | sal obligatoria; emisor por defecto = `nodeId`, verificado por el receptor |
+| CI Node 20 (deprecado) y acciones sin fijar | ✅ | Node 22 LTS, acciones a SHA, `npm audit --audit-level=high` |
+| Fuzzing del códec | ✅ | corpus versionado + runner JS↔referencia + tests en ambos runtimes |
 
 ### 2.1 Auditoría externa consolidada (2026-12-14)
 

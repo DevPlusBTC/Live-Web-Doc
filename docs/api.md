@@ -192,7 +192,8 @@ en tránsito el descifrado rechaza.
 ```js
 const T = document.LWDTransport;              // o require('./src/transport.js')
 
-const clave = await T.derivarClave("frase compartida", "demo");
+const sal = T.salAleatoria();          // sin valor por defecto: obligatoria
+const clave = await T.derivarClave("frase compartida", sal);
 const sobre  = await T.cifrar(clave, { mensaje: "sólo lo lee quien tenga la frase" });
 const claro  = await T.descifrar(clave, sobre);   // { mensaje: "…" }
 

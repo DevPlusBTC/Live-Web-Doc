@@ -155,7 +155,9 @@ const sandboxAttr = /<iframe\b[^>]*\bsandbox="([^"]*)"/.exec(visor);
 ok("el visor usa sandbox sin allow-same-origin",
   !!sandboxAttr && /allow-scripts/.test(sandboxAttr[1]) && !/allow-same-origin/.test(sandboxAttr[1]),
   sandboxAttr ? sandboxAttr[1] : "sin atributo sandbox");
-ok("el servidor sirve el visor y relaja el enmarcado", /visor\.html/.test(leer("tools/serve.js")) && /visor=1/.test(leer("tools/serve.js")));
+ok("el servidor sirve el visor y el enmarcado exige clave",
+  /visor\.html/.test(leer("tools/serve.js")) && /clave-visor=/.test(leer("tools/serve.js")) &&
+  /LWD_VISOR_KEY/.test(leer("tools/serve.js")));
 ok("la identidad de estado es canónica en JS y Python",
   /stateSignature/.test(core) && /def state_signature/.test(leer("python/lwdpy/engine.py")));
 
@@ -184,7 +186,7 @@ ok("los .lwd declaran la versión 0.2", metaV === "0.2", "meta=" + metaV);
 /* ---------------- 4. enlaces y referencias ---------------- */
 
 console.log("\n— enlaces y referencias —");
-const docs = ["README.md", "spec-v0.md", "vision.md", "docs/README.md", "docs/agent-contract.md", "docs/agent-skill.md", "docs/practicas-recomendadas.md"];
+const docs = ["README.md", "spec-v0.md", "vision.md", "docs/README.md", "docs/agent-contract.md", "docs/agent-skill.md", "docs/practicas-recomendadas.md", "docs/registro-de-verificacion.md", "docs/estado-y-hoja-de-ruta.md"];
 const rotos2 = [];
 docs.forEach((d) => {
   const txt = leer(d);

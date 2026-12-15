@@ -28,21 +28,26 @@ jobs:
     name: Tests, auditoría y validación
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       # La implementación Python es stdlib pura: no hay requirements.txt,
       # así que `cache: pip` hacía fallar el "Post Run" del action.
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
 
       - name: Instalar dependencias
         run: npm ci
+
+      # AUD-011: las dependencias se auditan en cada ejecución; una
+      # vulnerabilidad conocida en el árbol de desarrollo rompe el commit.
+      - name: Auditoría de dependencias
+        run: npm audit --audit-level=high
 
       # Este job ejecuta `npm run wpt` y `validate`, y el guardián del runner
       # WPT corre en Chromium: sin navegador, ambos pasos fallan.
@@ -57,6 +62,10 @@ jobs:
 
       - name: Diferenciación JS ↔ Python
         run: npm run cross:check
+
+      # Corpus versionado de vectores: conformidad JS↔Python del varint.
+      - name: Vectores de códec (JS↔referencia)
+        run: node tools/vector-codec.js
 
       - name: web-platform-tests (Chromium)
         run: npm run wpt
@@ -90,7 +99,7 @@ jobs:
 
       - name: Validación integral (con el preview)
         run: |
-          node tools/serve.js examples 8080 &
+          LWD_VISOR_KEY=validacion node tools/serve.js examples 8080 &
           for i in $(seq 1 40); do
             curl -sf -o /dev/null http://127.0.0.1:8080/informe.html && break
             sleep 1
@@ -105,11 +114,11 @@ jobs:
       matrix:
         browser: [chromium, firefox, webkit]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Instalar dependencias
@@ -131,7 +140,7 @@ jobs:
 
       - name: e2e completo (con el preview)
         run: |
-          node tools/serve.js examples 8080 &
+          LWD_VISOR_KEY=validacion node tools/serve.js examples 8080 &
           SERVIDOR=$!
           for i in $(seq 1 40); do
             curl -sf -o /dev/null http://127.0.0.1:8080/informe.html && break

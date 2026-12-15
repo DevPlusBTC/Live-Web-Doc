@@ -94,6 +94,25 @@ test("integridad: el modo document-manifest detecta un runtime alterado", async 
   assert.equal(r.ok, false, "inyectar en el runtime debe detectarse");
 });
 
+test("integridad: el manifiesto detecta una presentación alterada (AUD-011)", async () => {
+  // H6: antes el manifiesto no cubría el `body` ni los `<style>`, de modo que
+  // el texto y el estilo podían sustituirse manteniendo íntegro el dato firmado.
+  const par = await I.generarClaves();
+  const html = await I.firmar(await documento(), par.privateKey, "document-manifest");
+  const m = I.manifiestoDeDocumento(html);
+  assert.equal(m.v, 2, "versión de manifiesto con cobertura del body");
+  assert.ok(m.body, "el manifiesto incluye el body");
+  assert.ok(m.estilos.length >= 1, "el manifiesto incluye los <style>");
+
+  const texto = html.replace("<div id=\"w\"></div>", "<div id=\"w\">TEXTO FALSIFICADO</div>");
+  assert.notEqual(texto, html, "el texto debe ser alterable");
+  assert.equal((await I.verificar(texto)).ok, false, "un body alterado debe detectarse");
+
+  const estilo = html.replace("<style>", "<style>/*inyectado*/");
+  assert.notEqual(estilo, html);
+  assert.equal((await I.verificar(estilo)).ok, false, "un <style> alterado debe detectarse");
+});
+
 test("integridad: el modo data-only no detecta un runtime alterado", async () => {
   const par = await I.generarClaves();
   const html = await I.firmar(await documento(), par.privateKey);

@@ -34,6 +34,9 @@ LIMITES = {
     "nombre": 4096,
     "diccionario": 1_000_000,
     "valor": 16 * 1024 * 1024,
+    # Presupuesto agregado: celdas (filas × campos) por colección. Sin él, los
+    # límites por campo no impiden la expansión. Se valida ANTES de reservar.
+    "celdas": 5_000_000,
 }
 
 
@@ -99,6 +102,13 @@ class _Reader:
             raise CodecError("LWDCodec: UTF-8 inválido") from exc
 
     def varint(self) -> int:
+        """u32 empaquetado en como mucho 5 bytes (idéntico a la referencia JS).
+
+        El rango válido es 0..0xFFFFFFFF: un quinto byte con bits por encima del
+        rango se rechaza, **no** se trunca (antes se aplicaba ``& 0xFFFFFFFF`` y
+        dos implementaciones discrepaban). La codificación no canónica de 5
+        bytes con el bit alto a 0 se acepta: es la que produce el codificador.
+        """
         result = 0
         shift = 0
         n = 0
@@ -111,7 +121,9 @@ class _Reader:
             if not (b & 0x80):
                 break
             shift += 7
-        return result & 0xFFFFFFFF
+        if result > 0xFFFFFFFF:
+            raise CodecError("LWDCodec: varint fuera de rango")
+        return result
 
     def svarint(self) -> int:
         # zigzag: 0→0, 1→-1, 2→1, 3→-2, …
@@ -148,12 +160,15 @@ def _decode_dict(r: _Reader, values: list[Any], bitmap: bytes, n_rows: int) -> N
 
 
 def _decode_delta(r: _Reader, values: list[Any], bitmap: bytes, n_rows: int) -> None:
+    # El tipo es int32: la suma acumulada no puede salirse del rango.
     prev = 0
     for i in range(n_rows):
         if _is_null_bit(bitmap, i):
             values[i] = None
             continue
         prev += r.svarint()
+        if prev < -2147483648 or prev > 2147483647:
+            raise CodecError("LWDCodec: delta fuera de rango int32")
         values[i] = prev
 
 
@@ -194,7 +209,13 @@ def _decode_rle(r: _Reader, values: list[Any], bitmap: bytes, n_rows: int) -> No
 def _decode_plain(r: _Reader, typ: int, values: list[Any], bitmap: bytes, n_rows: int) -> None:
     if typ == T_BOOL:
         for i in range(n_rows):
-            values[i] = None if _is_null_bit(bitmap, i) else (r.u8() == 1)
+            if _is_null_bit(bitmap, i):
+                values[i] = None
+                continue
+            b = r.u8()
+            if b not in (0, 1):
+                raise CodecError("LWDCodec: booleano PLAIN inválido (byte %d)" % b)
+            values[i] = b == 1
     elif typ == T_INT32:
         for i in range(n_rows):
             values[i] = None if _is_null_bit(bitmap, i) else r.i32()
@@ -249,6 +270,9 @@ def decode_columnar(buf: bytes) -> dict[str, list[dict[str, Any]]]:
         n_fields = r.u16()
         if n_fields > LIMITES["campos"]:
             raise CodecError(f"LWDCodec: demasiados campos ({n_fields})")
+        # Presupuesto agregado filas×campos, antes de leer nombres ni reservar.
+        if n_rows > 0 and n_fields > LIMITES["celdas"] // n_rows:
+            raise CodecError("LWDCodec: colección supera el presupuesto de celdas")
         columns: list[tuple[str, list[Any]]] = []
         for _ in range(n_fields):
             field_len = r.u16()
@@ -303,3 +327,8 @@ def decode_json_payload(text: str) -> dict[str, list[dict[str, Any]]]:
     if not isinstance(obj, dict):
         raise CodecError("LWDCodec: el payload JSON no es un objeto")
     return obj
+
+
+def probar_varint(data: bytes) -> int:
+    """Decodifica un varint aislado: helper de conformidad JS↔Python."""
+    return _Reader(bytes(data)).varint()

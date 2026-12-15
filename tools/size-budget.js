@@ -19,7 +19,11 @@ const FUENTES = [
   ["transport", "src/transport.js"],
   ["runtime", "src/lwd.js"]
 ];
-const PRESUPUESTO_POR_DEFECTO = 64 * 1024; // 64 KB (margen para el cifrado integrado)
+/* 64 KB no dejaba margen para el anti-replay y la verificación de emisor
+ * exigidos por la auditoría (AUD-011): el runtime real son 64,1 KB. El
+ * presupuesto es una alarma, no una cifra sagrada; se sube a 65 KB con el
+ * desglose medible en lugar de recortar defensas. */
+const PRESUPUESTO_POR_DEFECTO = 65 * 1024;
 
 let presupuesto = PRESUPUESTO_POR_DEFECTO;
 for (const a of process.argv.slice(2)) {

@@ -263,6 +263,15 @@ test("hostil: bitmap más corto que lo declarado se rechaza", () => {
   assert.throws(() => LWDCodec.decodeColumnar(buf), /bitmap|truncado/);
 });
 
+test("hostil: la suma filas×campos se rechaza antes de reservar columnas", () => {
+  // 4096 campos (límite por campo) × 2000000 filas (límite por filas) pasa
+  // las cotas sueltas pero son 8.192 M de celdas: sin presupuesto agregado
+  // reservaba un `new Array(nRows)` por cada campo. AUD-011.
+  const nRows = 2000000;
+  const buf = crudo(CAB, aU32(1), aU16(1), aAscii("t"), aU32(nRows), aU16(4096));
+  assert.throws(() => LWDCodec.decodeColumnar(buf), /celdas/);
+});
+
 test("hostil: varint de más de cinco bytes se rechaza", () => {
   const buf = crudo(CAB, aU32(1), aU16(1), aAscii("t"), aU32(1), aU16(1),
     aU16(1), aAscii("v"), aU8(4), aU8(1), aU8(0x00),

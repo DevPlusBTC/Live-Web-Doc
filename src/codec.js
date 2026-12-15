@@ -78,7 +78,11 @@
     campos: 4096,
     nombre: 4096,        // bytes
     diccionario: 1000000, // entradas
-    valor: 16 * 1024 * 1024 // bytes por valor individual
+    valor: 16 * 1024 * 1024, // bytes por valor individual
+    /* Presupuesto agregado: celdas (filas × campos) por colección. Sin él, los
+     * límites por campo no impiden la expansión (p. ej. 4096 campos × 2 M de
+     * filas). Se valida ANTES de reservar cada columna. */
+    celdas: 5000000
   };
   function mezclarLimites(extra) {
     var l = {};
@@ -464,6 +468,12 @@
       if (nRows > lim.filas) err("demasiadas filas (" + nRows + ")");
       var nFields = r.u16();
       if (nFields > lim.campos) err("demasiados campos (" + nFields + ")");
+      // Presupuesto agregado filas×campos: se valida antes de leer nombres ni
+      // de reservar columnas. Sin él, las cotas por campo no impiden la
+      // expansión (p. ej. 4096 campos × 2 M de filas).
+      if (nRows > 0 && nFields > lim.celdas / nRows) {
+        err("colección supera el presupuesto de celdas");
+      }
       var columns = [];
       for (var f = 0; f < nFields; f++) {
         var fieldLen = r.u16();
@@ -501,6 +511,8 @@
             for (i = 0; i < nRows; i++) {
               if (isNullBit(bitmap, i)) { values[i] = null; continue; }
               prev += r.svarint();
+              // El tipo es int32: la suma acumulada no puede salirse del rango.
+              if (prev < -2147483648 || prev > 2147483647) err("delta fuera de rango int32");
               values[i] = prev;
             }
           } else if (enc === E_RLE) {
@@ -530,7 +542,12 @@
             }
           } else if (enc === E_PLAIN) {
             if (type === T_BOOL) {
-              for (i = 0; i < nRows; i++) values[i] = isNullBit(bitmap, i) ? null : (r.u8() === 1);
+              for (i = 0; i < nRows; i++) {
+                if (isNullBit(bitmap, i)) { values[i] = null; continue; }
+                var b = r.u8();
+                if (b !== 0 && b !== 1) err("booleano PLAIN inválido (byte " + b + ")");
+                values[i] = b === 1;
+              }
             } else if (type === T_INT32) {
               for (i = 0; i < nRows; i++) values[i] = isNullBit(bitmap, i) ? null : r.i32();
             } else if (type === T_FLOAT64) {

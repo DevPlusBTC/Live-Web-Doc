@@ -297,6 +297,34 @@ test("cifrado: política de frase, sal e iteraciones", async () => {
   assert.ok(clave, "los parámetros válidos derivan clave");
 });
 
+test("cifrado: la sal es obligatoria (AUD-011)", async () => {
+  // Sin sal por defecto: una sal fija y pública no añade secreto al KDF.
+  await assert.rejects(() => T.derivarClave("frase-secreta"), /sal/);
+  await assert.rejects(() => T.derivarClave("frase-secreta", null), /sal/);
+  // Dos sales dan claves distintas (la sal es lo que impide tablas arcoíris).
+  const a = await T.cifrar(await T.derivarClave("frase-secreta", "sal-a"), { x: 1 });
+  const b = await T.cifrar(await T.derivarClave("frase-secreta", "sal-b"), { x: 1 });
+  assert.notEqual(a, b, "la sal cambia el sobre");
+});
+
+test("cifrado: el emisor se toma del nodeId y se verifica (AUD-011)", async () => {
+  const clave = await T.derivarClave("frase-secreta", "demo");
+  let sobre = null;
+  await T.cifrarEnvio(clave, (s) => { sobre = s; }, { nodeId: "nodo-a", sesion: "s1" })({ hola: 1 });
+  const meta = JSON.parse(sobre);
+  assert.equal(meta.emisor, "nodo-a", "sin emisor declarado se usa el nodeId");
+
+  // El receptor con el mismo nodeId lo acepta; con otro, lo descarta.
+  const vistosA = [], vistosB = [];
+  let mA = null, mB = null;
+  T.cifrarRecepcion(clave, (fn) => { mA = fn; }, { nodeId: "nodo-a", sesion: "s1" })((m) => vistosA.push(m));
+  T.cifrarRecepcion(clave, (fn) => { mB = fn; }, { nodeId: "nodo-b", sesion: "s1" })((m) => vistosB.push(m));
+  mA(sobre); mB(sobre);
+  await new Promise((r) => setTimeout(r, 40));
+  assert.deepEqual(vistosA, [{ hola: 1 }], "el nodeId coincide");
+  assert.deepEqual(vistosB, [], "un emisor ajeno al nodeId se descarta");
+});
+
 test("cifrado: salAleatoria distinta en cada llamada", () => {
   const a = T.salAleatoria(), b = T.salAleatoria();
   assert.notEqual(a, b, "las sales no se repiten");

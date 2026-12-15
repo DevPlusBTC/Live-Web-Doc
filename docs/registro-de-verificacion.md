@@ -1,0 +1,145 @@
+# Registro de verificación
+
+Evidencia de que cada corrección **falla antes y pasa después**. Sin este
+registro, una prueba que siempre pasa no demuestra nada.
+
+Método por hallazgo:
+
+1. **Contrato por módulo** — qué debe garantizar el código, en una frase.
+2. **Matriz requisito → test** — cada requisito tiene al menos un test que lo
+   exercises y un nombre que lo identifica.
+3. **Dominio exhaustivo** — el corpus versionado cubre el dominio completo
+   (casos límite incluidos), no una muestra.
+4. **Diferencial JS ↔ Python** — misma entrada, mismo resultado en los dos
+   runtimes, contra una **definición de referencia** independiente del código
+   bajo prueba.
+5. **Evidencia de fallo previo** — la prueba se ejecutó contra el código sin
+   corregir y falló; se anota la salida.
+
+---
+
+## AUD-011 — segunda auditoría externa (2026-12-15)
+
+Hallazgos **H1–H7** (bugs reales) + **CI** (higiene) + fuzzing (mejora).
+
+### H1 — `?visor=1` relajaba el enmarcado sin autorización
+
+- **Contrato:** el visor aislado es el único que puede pedir un documento
+  enmarcable, y debe probar que es quien dice ser.
+- **Antes:** `cabecerasSeguridad()` quitaba `frame-ancestors 'none'` y
+  `X-Frame-Options` si la URL contenía `visor=1` — un parámetro que cualquiera
+  puede poner. Una página externa enmarcaba cualquier `.lwd`.
+- **Corrección:** capacidad HMAC firmada con `LWD_VISOR_KEY`, extremo
+  `/visor-clave` y verificación en tiempo constante (`crypto.timingSafeEqual`).
+  Sin clave no hay emisión ni relajación.
+- **Tests:** `tests/visor.test.js` — «sin clave no se relaja el enmarcado
+  (AUD-011)», «con clave válida…», «una clave ajena o manipulada no abre el
+  enmarcado».
+- **Evidencia de fallo previo:** antes, `GET /informe.lwd?visor=1` devolvía una
+  CSP sin `frame-ancestors` y sin `X-Frame-Options`. Ahora devuelve
+  `frame-ancestors 'none'` y `X-Frame-Options: SAMEORIGIN`.
+
+### H2 — sin presupuesto agregado de celdas
+
+- **Contrato:** las cotas por campo no deben permitir la expansión
+  filas × campos.
+- **Antes:** `filas ≤ 2 M` y `campos ≤ 4096` se validaban por separado; el
+  decodificador reservaba `new Array(nRows)` **antes** de validar el total.
+- **Corrección:** `celdas = 5 000 000` por colección, validado con división
+  entera **antes** de leer nombres o reservar columnas, en JS y Python.
+- **Tests:** `tests/codec.test.js` «la suma filas×campos se rechaza antes de
+  reservar columnas».
+- **Evidencia de fallo previo:** con 4096 campos y 2 M de filas, el decode
+  entraba al bucle de reservas; ahora rechaza con `presupuesto de celdas`.
+
+### H3 — `varint` truncaba en JS y no en Python
+
+- **Contrato:** un varint de más de 32 bits es un error, no un valor truncado.
+- **Antes:** `src/codec.js` comprobaba `result > 4294967295` (correcto) pero el
+  código histórico truncaba; `python/lwdpy/codec.py` enmascaraba con
+  `& 0xFFFFFFFF`. JS y Python discrepaban en el dominio.
+- **Corrección:** ambos rechazan con error si el resultado excede `0xFFFFFFFF`.
+- **Tests:** corpus `tests/fixtures/codec-vectores.json.gz` (20 811 vectores, 61 KB),
+  `tests/vector-codec.test.js` y `python/tests/test_varint.py`.
+- **Dominio:** exhaustivo hasta 4 bytes (78⁴ combinaciones sobre los valores que
+  importan) + 5 bytes sistemático + aleatorio con semilla fija + límites
+  exactos (`0xFFFFFFFF`, `0x100000000`).
+- **Diferencial:** definición de referencia en el generador del corpus,
+  independiente de `src/codec.js` y de `lwdpy/codec.py`.
+
+### H4 — booleano PLAIN inválido se colaba como `false`
+
+- **Contrato:** sólo `0` y `1` son booleanos válidos.
+- **Corrección:** `b !== 0 && b !== 1` → `CodecError` / `Error` en ambos
+  runtimes.
+- **Tests:** `tests/codec.test.js` (hostil: booleano PLAIN) y
+  `tools/audit-codec.js`.
+
+### H5 — delta sin rango `int32`
+
+- **Contrato:** la suma acumulada de deltas permanece en `[-2³¹, 2³¹−1]`.
+- **Corrección:** cota tras cada `svarint()` en JS y Python.
+- **Tests:** `tests/codec.test.js` (hostil: delta fuera de rango) y
+  `tools/audit-codec.js`.
+
+### H6 — el manifiesto no cubría el `body`
+
+- **Contrato:** la firma de documento cubre todo lo que se muestra.
+- **Antes:** el modo `document-manifest` cubría bloques, vistas y runtime, pero
+  no el `<body>` ni los `<style>`: se podía falsificar la presentación
+  manteniendo íntegro el dato firmado.
+- **Corrección:** manifiesto `v:2` con huella del `body` y de los `<style>`.
+  Los `<meta>` quedan excluidos (la huella, la clave y la firma viven ahí).
+- **Tests:** `tests/integridad.test.js` «el manifiesto detecta una presentación
+  alterada (AUD-011)».
+- **Evidencia de fallo previo:** un `body` alterado verificaba `ok:true` antes;
+  ahora `ok:false`.
+
+### H7 — sal fija y emisor autodeclarado
+
+- **Contrato:** el KDF recibe una sal elegida por quien cifra; el emisor del
+  sobre es el `nodeId` del documento.
+- **Antes:** `SAL_DEMO = "livewebdoc"` como sal por defecto (una sal pública no
+  añade secreto) y `emisor` iba en claro, sin verificación.
+- **Corrección:** `derivarClave` exige sal (sin valor por defecto); el emisor
+  por defecto es `opts.nodeId`, y el receptor con `nodeId` descarta los sobres
+  de otro emisor.
+- **Tests:** `tests/transport.test.js` «la sal es obligatoria (AUD-011)» y «el
+  emisor se toma del nodeId y se verifica (AUD-011)».
+- **Nota:** sin identidad criptográfica, la comprobación es por posesión de
+  estado, no una autenticación; se documenta como tal.
+
+### CI — Node 22 LTS, acciones fijadas a SHA, auditoría de dependencias
+
+- Node `20` → **`22`** (LTS) en los dos jobs.
+- `actions/checkout@v4`, `actions/setup-node@v4` y `actions/setup-python@v5`
+  fijados a SHA (la versión se conserva en comentario).
+- `npm audit --audit-level=high` en el job de verificación.
+- `npm ci` ya estaba; se mantiene.
+
+### Fuzzing / vectores de códec
+
+- `tests/fixtures/codec-vectores.json.gz`: corpus versionado y generado con una
+  definición de referencia (no con el código bajo prueba); se gzipa para no
+  inflar el paquete (61 KB en vez de 987 KB).
+- `tools/vector-codec.js`: runner JS↔referencia (`--json` para integrable).
+- `tests/vector-codec.test.js` + `python/tests/test_varint.py`: conformidad en
+  ambos runtimes.
+
+---
+
+## Cifras después de la remediación
+
+| Comprobación | Resultado |
+|---|---|
+| `npm test` | **258 tests, 0 fallos** (2 omitidos) |
+| Suite Python | **36 casos, OK** |
+| Vectores JS↔referencia | **20 811 / 20 811 conformes** |
+| Diferenciación JS ↔ Python | **1107 operaciones, 0 diferencias** |
+| Auditoría adversarial | **189 casos, 0 fallos** |
+| Validación integral | **92 comprobaciones, 0 fallos** |
+| WPT (Chromium) | **99 pruebas, 0 fallos** |
+| Diferencial shim ↔ WPT | **25 casos, acuerdo** |
+| Contratos de agente | **11/11** |
+| Presupuesto de tamaño | **64,1 KB** (presupuesto 65 KB) |
+| Build de demos | byte-idéntico (dos pasadas) |

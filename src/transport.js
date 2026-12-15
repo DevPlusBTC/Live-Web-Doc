@@ -292,14 +292,12 @@
   var ALG = "AES-GCM";
   var LONGITUD_IV = 12;      /* 96 bits, el recomendado para AES-GCM */
 
-  /* Parámetros de derivación. La sal por defecto es una sal de demostración:
-     para uso real, generate una sal aleatoria por documento/sesión con
-     `salAleatoria()` y compártala con los pares. */
+  /* Parámetros de derivación. La sal NO tiene valor por defecto: una sal fija
+     y pública no añade secreto al KDF. */
   var PBKDF2_MIN_ITER = 10000;
   var PBKDF2_MAX_ITER = 5000000;
   var PBKDF2_ITER = 120000;
   var LONGITUD_MINIMA_FRASE = 8;
-  var SAL_DEMO = "livewebdoc";
   var SOBRE_V = 1;
 
   function subtle() {
@@ -354,8 +352,9 @@
       if (frase.length < minima) {
         lerr("la frase es demasiado corta (mínimo " + minima + " caracteres).");
       }
-      if (sal === undefined || sal === null) sal = SAL_DEMO;
-      if (typeof sal !== "string" || !sal.length) lerr("la sal no puede estar vacía.");
+      if (typeof sal !== "string" || !sal.length) {
+        lerr("la sal es obligatoria: sin valor por defecto, una sal fija y pública no añade secreto.");
+      }
       var it = iteraciones || PBKDF2_ITER;
       if (!(it >= PBKDF2_MIN_ITER && it <= PBKDF2_MAX_ITER)) {
         lerr("iteraciones PBKDF2 fuera de rango (" + PBKDF2_MIN_ITER + ".." + PBKDF2_MAX_ITER + ").");
@@ -441,7 +440,8 @@
       };
     }
     var n = typeof opts.contador === "number" ? opts.contador : 0;
-    var base = { v: SOBRE_V, emisor: opts.emisor || null, sesion: opts.sesion || null };
+    // Sin emisor declarado se toma el nodeId: sin identidad no hay autenticación.
+    var base = { v: SOBRE_V, emisor: opts.emisor || opts.nodeId || null, sesion: opts.sesion || null };
     return function (mensaje) {
       var meta = { v: base.v, n: n++, emisor: base.emisor, sesion: base.sesion };
       return cifrar(clave, mensaje, aadDeMeta(meta)).then(function (datos) {
@@ -485,6 +485,8 @@
         try { meta = JSON.parse(texto); } catch (e) { return; }
         if (!meta || meta.v !== SOBRE_V || typeof meta.n !== "number" || typeof meta.datos !== "string") return;
         if (opts.sesion && meta.sesion !== opts.sesion) return;   // de otra sesión
+        // AUD-011: `emisor` iba en claro; se exige que coincida con el nodeId.
+        if (opts.nodeId && meta.emisor && meta.emisor !== opts.nodeId) return;
         if (repetido(meta.n)) return;                             // replay
         // Se reserva el número al llegar: si la comprobación fuera posterior
         // al descifrado (asíncrono), varios repetidos concurrentes pasarían.

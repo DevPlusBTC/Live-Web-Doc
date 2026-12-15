@@ -74,6 +74,11 @@ function runtimeDe(html) {
     .join("\n");
 }
 
+/** Bloques `<style>` inline: también se ejecutan (inyección CSS). */
+function estilosDe(html) {
+  return html.match(/<style\b[^>]*>[\s\S]*?<\/style>/g) || [];
+}
+
 /** Serialización canónica: claves ordenadas, sin espacios. */
 function canonico(valor) {
   if (Array.isArray(valor)) return "[" + valor.map(canonico).join(",") + "]";
@@ -95,12 +100,21 @@ function manifiestoDeDocumento(html) {
       throw new Error("el documento tiene el bloque <" + nombre + "> duplicado: es ambiguo.");
     }
   });
-  const out = { v: 1, formato: "livewebdoc", bloques: {}, vistas: [], runtime: null };
+  /* AUD-011 (H6): el manifiesto no cubría el `body` — un atacante podía
+   * sustituir la presentación (texto, estilo, markup) dejando intacto el
+   * `<lwd-data>` firmado. Ahora se cubren también los `<style>` inline y el
+   * `body` entero. Los `<meta>` van en el `<head>` y se excluyen: la huella,
+   * la clave y la propia firma viven ahí y la firmarían. */
+  const estilos = estilosDe(html);
+  const mBody = /<body\b[^>]*>[\s\S]*<\/body>/i.exec(html);
+  const out = { v: 2, formato: "livewebdoc", bloques: {}, vistas: [], runtime: null, estilos: [], body: null };
   BLOQUES_UNICOS.forEach((nombre) => {
     if (bloques[nombre].length) out.bloques[nombre] = sha256Hex(bloques[nombre][0]);
   });
   out.vistas = bloques["lwd-view"].map(sha256Hex);
   out.runtime = sha256Hex(runtimeDe(html));
+  out.estilos = estilos.map(sha256Hex);
+  if (mBody) out.body = sha256Hex(mBody[0]);
   return out;
 }
 

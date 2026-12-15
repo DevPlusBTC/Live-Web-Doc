@@ -90,6 +90,9 @@ npmjs enlaza bien.
   detecta manipulaciones *después* de recibirlo.
 - **El cifrado es opcional**: `cifrarEnvio`/`cifrarRecepcion` (AES-GCM-256,
   anti-replay) hay que usarlos en el adaptador elegido; no se activan solos.
+  La **sal es obligatoria** (`derivarClave` ya no tiene sal por defecto) y el
+  `emisor` del sobre se toma del `nodeId` del documento; un receptor con
+  `nodeId` propio descarta los sobres de otro emisor.
 - **Firmar no es acreditar identidad**: la clave pública va en el documento,
   así que para afirmar quién publica hay que verificar con una clave obtenida
   por un canal externo (`--clave pub.json`).
@@ -104,7 +107,7 @@ npmjs enlaza bien.
 
 | Concepto | Peso / tiempo |
 |---|---|
-| Runtime inline minificado | **63,8 KB** (codec 14,2 · core 28,7 · runtime 8,6 · transporte 7,7 · stream 2,4 · persist 2,3) |
+| Runtime inline minificado | **64,1 KB** (codec 14,4 · core 28,7 · runtime 8,6 · transporte 7,8 · stream 2,4 · persist 2,3) |
 | Documento pequeño típico | 64–68 KB |
 | Caso real (118.004 filas) | **3,36 MB** · gzip 2,47 MB · brotli 2,46 MB |
 | Apertura del caso real, Chromium (HTTP) | 12,2 s |
