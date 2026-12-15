@@ -117,6 +117,22 @@ Hallazgos **H1–H7** (bugs reales) + **CI** (higiene) + fuzzing (mejora).
 - `npm audit --audit-level=high` en el job de verificación.
 - `npm ci` ya estaba; se mantiene.
 
+Pasar a Node 22 destapó dos fallos que Node 20 ocultaba; ambos se corrigieron
+y se verificaron en los dos runtimes:
+
+1. **Puertos al azar en los tests de servidor.** `serve.test.js`,
+   `visor.test.js` y `security.test.js` elegían puerto en rangos solapados, y
+   `arrancarCon` reutilizaba un puerto obsoleto. Con la concurrencia de un
+   runner de 4 vCPU, el servidor no llegaba a escuchar y `npm test` fallaba a
+   los 8 s. `serve.js` ahora informa del puerto real cuando se pide `0`, y los
+   tres ficheros de test lo usan. Verificado 4 ejecuciones consecutivas con
+   `--test-concurrency=4`: 259 pass, 0 fail.
+2. **`audit-codec` comprobaba el mensaje de error.** Con Node 22 un gzip con la
+   magic corrompida se rechaza con un `TypeError` de mensaje vacío (vía
+   `DecompressionStream`); Node 20 lo reportaba como `Error` con texto. La
+   aserción era `msg.length > 0`, así que el caso fallaba solo en Node 22. El
+   contrato es «`unpack` rechaza», que es lo que se comprueba ahora.
+
 ### Fuzzing / vectores de códec
 
 - `tests/fixtures/codec-vectores.json.gz`: corpus versionado y generado con una
