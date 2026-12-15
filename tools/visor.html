@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visor aislado · LiveWebDoc</title>
+<!--
+  Visor aislado de documentos `.lwd` (LWD-AUD-002).
+
+  Un `.lwd` es HTML ejecutable: si el documento NO es de confianza, no lo abras
+  directamente. Ábrelo **dentro de este visor**, que lo carga en un iframe con
+  `sandbox="allow-scripts"` y **sin** `allow-same-origin`. Sin esa bandera el
+  navegador asigna al iframe un origen opaco y único: el documento puede
+  ejecutar su runtime inline, pero no puede tocar el almacenamiento, las
+  cookies ni el DOM del origen que lo sirve.
+
+  Uso: /visor.html?doc=informe.lwd  (el parámetro se valida contra la carpeta).
+  Requiere servidor HTTP (no funciona en file://: el iframe no podría cargar el
+  documento con origen opaco).
+-->
+<style>
+  :root { color-scheme: light dark; }
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; font: 14px/1.5 system-ui, sans-serif; }
+  header { padding: .75rem 1rem; border-bottom: 1px solid #8884; background: #8881; }
+  header strong { font-weight: 650; }
+  header .aviso { opacity: .8; }
+  #marco { flex: 1; border: 0; width: 100%; background: #fff; }
+  .barra { display: flex; gap: .5rem; align-items: center; }
+  input { flex: 1; padding: .4rem .5rem; font: inherit; }
+</style>
+</head>
+<body>
+<header>
+  <div class="barra">
+    <strong>Visor aislado</strong>
+    <input id="doc" aria-label="Documento" value="informe.lwd" size="40">
+    <button id="abrir">Abrir</button>
+  </div>
+  <div class="aviso">
+    El documento se ejecuta en un <code>iframe sandbox</code> sin
+    <code>allow-same-origin</code>: no accede a este origen.
+  </div>
+</header>
+<iframe id="marco" title="Documento en sandbox" sandbox="allow-scripts"></iframe>
+<script>
+(function () {
+  "use strict";
+  var marco = document.getElementById("marco");
+  var campo = document.getElementById("doc");
+
+  function abrir() {
+    // Sólo nombre de fichero dentro de la carpeta de demos: sin rutas.
+    var nombre = campo.value.trim().split("/").pop();
+    if (!/^[A-Za-z0-9._-]+\.lwd$/.test(nombre)) {
+      campo.value = "informe.lwd";
+      nombre = "informe.lwd";
+    }
+    // `?visor=1` pide al servidor que relaje el enmarcado de este documento
+    // (el sandbox ya lo confina: sin allow-same-origin es origen opaco).
+    marco.src = encodeURI(nombre) + "?visor=1";
+  }
+
+  document.getElementById("abrir").addEventListener("click", abrir);
+  campo.addEventListener("keydown", function (e) { if (e.key === "Enter") abrir(); });
+  var inicial = new URLSearchParams(location.search).get("doc");
+  if (inicial) campo.value = inicial;
+  abrir();
+})();
+</script>
+</body>
+</html>

@@ -696,7 +696,20 @@ restringir el origen de los recursos subidos y las navegaciones.
 | Integridad | hash de contrato (`contractHash`), firma ECDSA (`integridad.js`), identidad de publicador (clave externa) | ETag SHA-1 + revalidación 304 |
 | Gobernanza | reglas de integridad, no sandbox | — |
 
-### 17.3 Propiedades verificadas
+### 17.3 Visor aislado para documentos no confiables
+
+Abrir un `.lwd` recibido de una fuente no confiable ejecuta su HTML. Para ese
+caso, `tools/visor.html` (que `tools/serve.js` expone en `/visor.html`) carga el
+documento en un `iframe sandbox="allow-scripts"` **sin `allow-same-origin`**. Sin
+esa bandera el navegador asigna al iframe un **origen opaco**: el runtime inline
+se ejecuta, pero el documento no puede leer el DOM del visor, ni su
+almacenamiento, ni sus cookies. El servidor, al recibir el documento con
+`?visor=1`, omite `frame-ancestors`/`X-Frame-Options` para permitir el enmarcado
+(el sandbox sigue confinando). El visor requiere HTTP (en `file://` el iframe no
+podría cargar el documento con origen opaco). Verificado en Chromium: el
+documento arranca dentro del sandbox y `parent.document` lanza.
+
+### 17.4 Propiedades verificadas
 
 - Los datos viven en memoria y en el archivo local; no se envían a ningún servidor.
 - El archivo autocontenido **contiene los datos**: se debe avisar al compartirlo.

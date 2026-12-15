@@ -41,14 +41,19 @@ const CSP = [
   "frame-ancestors 'none'"
 ].join("; ");
 
-function cabecerasSeguridad() {
+/* Cabeceras de seguridad. `paraVisor` relaja el enmarcado: el visor aislado
+ * (tools/visor.html) carga el documento en un iframe con sandbox y origen
+ * opaco, y `frame-ancestors 'none'` / `X-Frame-Options` lo bloquearían. Sigue
+ * sin haber `allow-same-origin`, que es lo que confina al documento. */
+function cabecerasSeguridad(paraVisor) {
   if (SIN_CSP) return {};
-  return {
-    "Content-Security-Policy": CSP,
-    "X-Frame-Options": "SAMEORIGIN",
+  const h = {
+    "Content-Security-Policy": paraVisor ? CSP.replace("; frame-ancestors 'none'", "") : CSP,
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer"
   };
+  if (!paraVisor) h["X-Frame-Options"] = "SAMEORIGIN";
+  return h;
 }
 
 const MIME = {
@@ -146,6 +151,26 @@ function servirProxy(nombre, req, res) {
   });
 }
 
+/* El visor aislado vive en tools/, no en la carpeta de demos. */
+function servirVisor(req, res) {
+  const archivo = path.join(__dirname, "visor.html");
+  fs.readFile(archivo, (err, data) => {
+    if (err) {
+      res.writeHead(404, Object.assign({ "Content-Type": "text/plain; charset=utf-8" }, cabecerasSeguridad()));
+      return res.end("404 — no encontrado");
+    }
+    // El visor enmarca el documento: necesita `frame-src 'self'` (la CSP base
+    // es `default-src 'none'` y bloquearía el iframe).
+    const h = cabecerasSeguridad();
+    h["Content-Security-Policy"] = CSP + "; frame-src 'self'";
+    res.writeHead(200, Object.assign({
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-cache, must-revalidate"
+    }, h));
+    res.end(data);
+  });
+}
+
 const server = http.createServer((req, res) => {
   let urlPath;
   try {
@@ -155,8 +180,10 @@ const server = http.createServer((req, res) => {
     return res.end("Bad request");
   }
   if (PROXY[urlPath]) return servirProxy(urlPath, req, res);
+  if (urlPath === "/visor.html" || urlPath === "/visor") return servirVisor(req, res);
   if (urlPath === "/") urlPath = "/index.html";
 
+  const paraVisor = String(req.url || "").indexOf("visor=1") !== -1;
   const file = path.join(root, path.normalize(urlPath));
   if (!file.startsWith(root + path.sep) && file !== root) {
     res.writeHead(403, cabecerasSeguridad());
@@ -165,7 +192,7 @@ const server = http.createServer((req, res) => {
 
   fs.readFile(file, (err, data) => {
     if (err) {
-      res.writeHead(404, Object.assign({ "Content-Type": "text/plain; charset=utf-8" }, cabecerasSeguridad()));
+      res.writeHead(404, Object.assign({ "Content-Type": "text/plain; charset=utf-8" }, cabecerasSeguridad(paraVisor)));
       return res.end("404 — no encontrado");
     }
     const ext = path.extname(file).toLowerCase();
@@ -182,7 +209,7 @@ const server = http.createServer((req, res) => {
       "Last-Modified": mtime,
       "ETag": etag,
       "Vary": "Accept-Encoding"
-    }, cabecerasSeguridad());
+    }, cabecerasSeguridad(paraVisor));
     if (coincideEtag(req.headers["if-none-match"], etag)) {
       res.writeHead(304, base);
       return res.end();

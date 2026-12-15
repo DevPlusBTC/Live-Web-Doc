@@ -93,6 +93,10 @@ npmjs enlaza bien.
 - **Firmar no es acreditar identidad**: la clave pública va en el documento,
   así que para afirmar quién publica hay que verificar con una clave obtenida
   por un canal externo (`--clave pub.json`).
+- **Para abrir un documento no confiable**, no lo sirvas suelto: usa el visor
+  aislado (`/visor.html?doc=informe.lwd`), que lo enmarca en un
+  `iframe sandbox="allow-scripts"` sin `allow-same-origin` (origen opaco: el
+  runtime corre, pero no accede a este origen). Requiere HTTP.
 - La spec resume el modelo de amenaza en §17 y la matriz de capacidades en
   §17.2 ([`../spec-v0.md`](../spec-v0.md)).
 

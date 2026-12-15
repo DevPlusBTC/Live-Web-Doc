@@ -133,6 +133,47 @@ la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompati
 - **Integridad verificable**: `tools/integridad.js` firma el bloque `<lwd-data>`
   con ECDSA P-256 e incrusta la huella en `<meta name="livewebdoc-data-sha256">`.
 
+### Auditoría externa consolidada (2026-12-14)
+
+Los diez hallazgos de la auditoría externa quedan cerrados con pruebas de
+regresión que fallan antes de la corrección:
+
+- **AUD-001 — la firma no cubría el documento completo.** Nuevo modo
+  `--document-manifest`: firma un manifiesto canónico con huellas de esquema,
+  datos, procedencia, contrato de agente, vistas y runtime inline, y rechaza
+  bloques duplicados. `data-only` sigue firmando sólo los datos. La verificación
+  con la clave incrustada ya se documenta como **no** acreditación de la
+  identidad del publicador (para eso hace falta una clave externa).
+- **AUD-002 — el documento no confiable ejecuta código.** El modelo de amenazas
+  y la matriz de capacidades (spec §17) declaran que un `.lwd` es HTML
+  ejecutable y que la CSP no es una sandbox. Nuevo **visor aislado**
+  (`tools/visor.html`, `/visor.html`): carga el documento en un
+  `iframe sandbox="allow-scripts"` sin `allow-same-origin` (origen opaco). El
+  servidor omite `frame-ancestors`/`X-Frame-Options` al pedirlo con `?visor=1`.
+  Verificado en Chromium: el documento arranca y no puede leer el DOM del visor.
+- **AUD-003 — sobre sin identidad del emisor ni anti-replay.** `derivarClave`
+  valida frase (no vacía, ≥ 8), sal no vacía e iteraciones en rango; nueva
+  `salAleatoria()`; `cifrar`/`descifran` con AAD; `cifrarEnvio`/`cifrarRecepcion`
+  con sobre versionado `{v, n, emisor, sesion, datos}` y anti-replay (reserva
+  síncrona del número: varios repetidos concurrentes ya no pasan).
+- **AUD-004 — el decodificador confiaba en longitudes del archivo.** Cotas
+  (`LIMITES`), `Reader.ensure`, `varint` ≤ 5 bytes y rechazo de bytes sobrantes.
+  Alineado en Python; `tools/audit-codec.js` (33 casos).
+- **AUD-005 — restauración y políticas ambiguas.** `applyState` es **atómico**
+  por defecto: valida el candidato con retención incluida y, si viola
+  `required`/`unique`/`maxRows`/`type`, lanza `PolicyError` sin tocar el estado
+  activo. `{atomico: false}` conserva el aviso por evento.
+- **AUD-006 — identidad de estado con `JSON.stringify`.** `stateSignature()` es
+  una serialización canónica (protocolo + datos, claves ordenadas, sin estampas
+  CRDT, `nodeId` ni revisión local), idéntica en JS y Python. Los adaptadores de
+  red la usan para el anti-eco.
+- **AUD-007/010 — servidor y CI.** `serve.js` escucha en `127.0.0.1` por defecto
+  (`HOST` para exponer) y la CI usa `npm ci`.
+- **AUD-008/009 — documentación y `body`.** Matriz única de capacidades de
+  seguridad (spec §17.2) y `body` declarado HTML ejecutable de confianza: el
+  contenido no confiable va por `data` + vistas (`textContent`), nunca por
+  `body`.
+
 ### Compatibilidad
 - **e2e 44/44** en Chromium 159 y WebKit 2.48 (Safari 27.2); Firefox 159
   verificado por scripts (el sandbox no tiene RAM para la suite completa; la CI

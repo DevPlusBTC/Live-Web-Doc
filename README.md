@@ -307,6 +307,13 @@ Dos cosas a tener en cuenta al escribir tests para WPT:
   `prefers-reduced-motion` (spec §5.1). Contraste del texto atenuado ≥ 4,5:1 en
   modo claro y oscuro; `lang`, `<title>`, `viewport` y `color-scheme` en todo
   documento. Verificado con 9 casos y e2e de teclado.
+- **Un `.lwd` es código.** Ejecuta el runtime inline y el HTML de `body`, como
+  un `.html`: no lo abras desde fuentes no confiables. La CSP va embebida en el
+  documento (también en `file://`) y el servidor la envía como cabecera, pero
+  **no es una sandbox**.
+- **Visor aislado para documentos recibidos:** `tools/visor.html` (en
+  `/visor.html`) carga el `.lwd` en un `iframe sandbox="allow-scripts"` sin
+  `allow-same-origin`, de modo que el documento no toca el origen que lo sirve.
 - **Versiones con soporte y cómo reportar una vulnerabilidad:** [`SECURITY.md`](SECURITY.md).
 
 ## Caso de uso real
