@@ -74,6 +74,41 @@ test("integridad: verificar con la clave pública pasada por argumento", async (
   assert.equal((await I.verificar(sinMeta, par.publicKey)).ok, true, "con la clave sí");
 });
 
+test("integridad: el modo document-manifest detecta una vista alterada", async () => {
+  const par = await I.generarClaves();
+  const html = await I.firmar(await documento(), par.privateKey, "document-manifest");
+  assert.equal((await I.verificar(html)).ok, true);
+  // La firma del manifiesto cubre las vistas: tocar una no pasa.
+  const alterado = html.replace(/<lwd-view\b[^>]*>/, "<lwd-view style=\"display:none\">");
+  assert.notEqual(alterado, html, "la vista debe ser alterable");
+  const r = await I.verificar(alterado);
+  assert.equal(r.ok, false, "una vista alterada debe detectarse");
+});
+
+test("integridad: el modo document-manifest detecta un runtime alterado", async () => {
+  const par = await I.generarClaves();
+  const html = await I.firmar(await documento(), par.privateKey, "document-manifest");
+  const alterado = html.replace("<script>", "<script>/*inyectado*/");
+  assert.notEqual(alterado, html, "el runtime debe ser alterable");
+  const r = await I.verificar(alterado);
+  assert.equal(r.ok, false, "inyectar en el runtime debe detectarse");
+});
+
+test("integridad: el modo data-only no detecta un runtime alterado", async () => {
+  const par = await I.generarClaves();
+  const html = await I.firmar(await documento(), par.privateKey);
+  const alterado = html.replace("<script>", "<script>/*inyectado*/");
+  assert.notEqual(alterado, html, "el runtime debe ser alterable");
+  // La firma cubre sólo los datos: el runtime alterado sigue pasando.
+  assert.equal((await I.verificar(alterado)).ok, true);
+});
+
+test("integridad: un bloque duplicado es ambiguo y se rechaza", async () => {
+  const html = await documento();
+  const dup = html.replace("</head>", "<lwd-data>{}</lwd-data></head>");
+  assert.throws(() => I.manifiestoDeDocumento(dup), /duplicado/);
+});
+
 test("integridad: un documento sin firma lo dice con claridad", async () => {
   const r = await I.verificar(await documento());
   assert.equal(r.ok, false);

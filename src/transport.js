@@ -72,14 +72,14 @@
     var envios = 0, mensajes = 0, parado = false;
     // Anti-eco: no reenviar un estado que el par ya fusionó.
     var firmaRecibida = null;
-    function firma(st) { return JSON.stringify(st.data); }
+    function firma(st) { return doc.stateSignature(st); }
 
     function emitir() {
       if (parado) return;
       var st = doc.snapshot();
-      var f = firma(st);
-      if (f === firmaRecibida) return;
-      firmaRecibida = f;
+      var dg = doc.stateDigest();
+      if (dg.firma === firmaRecibida) return;   // los pares ya tienen este estado
+      firmaRecibida = dg.firma;
       envios += 1;
       try { send({ kind: "lwd", tipo: "state", nodeId: doc.nodeId, state: st }); }
       catch (e) { /* bus roto: el siguiente ciclo reintenta */ }
@@ -146,13 +146,14 @@
     function urlDe(id) { return base + "/lwd-" + encodeURIComponent(id) + ".lwd.json"; }
 
     var firmaRecibida = null;
-    function firma(st) { return JSON.stringify(st.data); }
+    function firma(st) { return doc.stateSignature(st); }
 
     function emitir() {
       if (!publish || estado.parado) return;
       var st = doc.snapshot();
-      if (firma(st) === firmaRecibida) return;   // los pares ya tienen este estado
-      firmaRecibida = firma(st);
+      var dg = doc.stateDigest();
+      if (dg.firma === firmaRecibida) return;   // los pares ya tienen este estado
+      firmaRecibida = dg.firma;
       estado.envios += 1;
       try {
         var r = publish(st);
@@ -229,8 +230,9 @@
     function emitir() {
       if (estado.parado) return;
       var st = doc.snapshot();
-      if (firma(st) === firmaRecibida) return;   // los pares ya tienen este estado
-      firmaRecibida = firma(st);
+      var dg = doc.stateDigest();
+      if (dg.firma === firmaRecibida) return;   // los pares ya tienen este estado
+      firmaRecibida = dg.firma;
       estado.envios += 1;
       try {
         fs.mkdirSync(dir, { recursive: true });
@@ -254,7 +256,7 @@
 
     var aplicandoRemoto = false;
     var firmaRecibida = null;
-    function firma(st) { return JSON.stringify(st.data); }
+    function firma(st) { return doc.stateSignature(st); }
     var emitirDebounced = debounce(emitir, opts.debounce || 100);
     var off = doc.onCollectionChange(function () {
       if (aplicandoRemoto) return;      // síncrono: un remoto no re-programa el envío

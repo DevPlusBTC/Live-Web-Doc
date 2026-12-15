@@ -50,7 +50,9 @@
     // `debounce` posterior a cada fusión remota dispara un bucle infinito
     // A→B→A… (verificado: 11 envíos en 2 s entre nodos ya convergentes).
     var firmaRecibida = null;
-    function firma(st) { return JSON.stringify(st.data); }
+    /* Firma canónica del estado: reutiliza la del núcleo, que ordena las
+     * claves y excluye las estampas CRDT (LWD-AUD-006). */
+    function firma(st) { return doc.stateSignature(st); }
 
     /* ---------------- 1. Suscripción empujada ---------------- */
 
@@ -113,9 +115,9 @@
     function enviarEstado() {
       if (!canal || aplicandoRemoto) return;
       var st = doc.snapshot();
-      var f = firma(st);
-      if (f === firmaRecibida) return;      // el par ya tiene este estado
-      firmaRecibida = f;
+      var dg = doc.stateDigest();
+      if (dg.firma === firmaRecibida) return;      // el par ya tiene este estado
+      firmaRecibida = dg.firma;
       envios++;
       try {
         canal.postMessage({ kind: "lwd", tipo: "state", nodeId: doc.nodeId, state: st });

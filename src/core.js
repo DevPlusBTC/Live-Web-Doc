@@ -21,6 +21,9 @@
 
   var FORMAT = "livewebdoc";
   var VERSION = "0.2";
+  /* Versión del protocolo de replicación. Cambia cuando cambia la forma de
+   * serializar o fusionar el estado; la firma canónica la incluye. */
+  var PROTOCOLO = 1;
 
   /* Versionado del documento (P0): el runtime es la versión de la spec que
    * implementa. Un documento con versión mayor no se puede garantizar, así que
@@ -83,6 +86,45 @@
     }
     return JSON.stringify(v);
   }
+
+  /* Serialización canónica de una fila: ordena las claves y elimina las
+   * estampas CRDT (no son datos, son historia) y los campos marcados para
+   * no exportar. Sin esto, dos estados con el mismo contenido pero distinto
+   * orden de propiedades producían firmas distintas (LWD-AUD-006). */
+  /* Fila canónica: claves ordenadas y sin estampas CRDT (historia, no datos). */
+  function filaCanonica(f) {
+    if (!isPlainObject(f)) return f;
+    var o = {};
+    Object.keys(f).sort().forEach(function (k) { o[k] = f[k]; });
+    delete o.crdt;
+    return o;
+  }
+
+  /**
+   * Firma canónica del estado replicado (LWD-AUD-006). Identifica el contenido
+   * de los datos (colecciones, filas, valores) y el protocolo; excluye las
+   * estampas CRDT, el `nodeId` y la revisión local, que dependen del historial
+   * de cada réplica. Dos copias del mismo estado firman igual sea cual sea el
+   * orden de las propiedades. Sirve para el anti-eco; **no** es autenticación.
+   * @returns {string} firma canónica en UTF-8.
+   */
+  LiveWebDoc.prototype.stateSignature = function (otro) {
+    var fuente = arguments.length && otro ? otro : this;
+    var pol = fuente._policies || {}, data = {};
+    Object.keys(fuente.data).sort().forEach(function (n) {
+      var ex = pol[n] && pol[n].noExport;
+      data[n] = { excluida: !!ex, filas: (fuente.data[n] || []).map(filaCanonica) };
+    });
+    return stableStringify({ protocolo: PROTOCOLO, data: data });
+  };
+
+  /** Huella del mensaje: firma del contenido + revisión local (metadata aparte). */
+  LiveWebDoc.prototype.stateDigest = function () {
+    return { firma: this.stateSignature(), revision: this._revision };
+  };
+
+  /** Revisión local: se transporta aparte de la firma (depende del historial). */
+  LiveWebDoc.prototype.stateRevision = function () { return this._revision; };
 
   /* ------------------------------------------------------------------ *
    *  CRDT: reloj lógico + últimas-escrituras por campo (Ola 3)

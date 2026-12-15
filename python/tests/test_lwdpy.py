@@ -305,6 +305,28 @@ class TestGobernanza(unittest.TestCase):
         self.assertNotIn("b", exp["data"])
         self.assertEqual(exp["excludedFromExport"], ["b"])
 
+    def test_state_signature_es_contenido_no_historial(self):
+        a = Document({"data": {"v": [{"id": 1, "n": "a"}, {"id": 2, "n": "b"}]},
+                      "meta": {"name": "firma"}})
+        b = Document({"data": {"v": [{"n": "a", "id": 1}, {"n": "b", "id": 2}]},
+                      "meta": {"name": "firma"}})
+        self.assertEqual(a.state_signature(), b.state_signature())
+        self.assertIn('"excluida":false', a.state_signature())
+        self.assertNotIn("nodeId", a.state_signature())
+        self.assertNotIn("revision", a.state_signature())
+
+    def test_state_signature_cambia_con_el_contenido(self):
+        a = Document({"data": {"v": [{"id": 1, "n": "a"}]}})
+        b = Document({"data": {"v": [{"id": 1, "n": "b"}]}})
+        self.assertNotEqual(a.state_signature(), b.state_signature())
+
+    def test_state_signature_noexport(self):
+        d = Document({"data": {"v": [{"id": 1, "secreto": "xyz"}]},
+                      "meta": {"policies": {"v": {"noExport": True}}}})
+        firma = d.state_signature()
+        self.assertIn('"excluida":true', firma)
+        self.assertIn("xyz", firma)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -351,6 +351,8 @@
       capabilities: capabilities,
       contractHash: function () { return doc.contractHash(); },
       contractFingerprint: function () { return doc.contractFingerprint(); },
+      // Firma canónica del estado replicado (identidad interoperable, AUD-006).
+      stateSignature: function () { return doc.stateSignature(); },
       renderAll: renderAll,
       subscribe: function (c, fn) { return needHub().subscribe(c, fn); },
       stream: function (c, o) { return needHub().stream(c, o); },

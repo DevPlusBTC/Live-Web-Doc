@@ -925,6 +925,41 @@ class Document:
     def serialize(self) -> str:
         return _dumps(self.export())
 
+    # ---------------- identidad del estado replicado ----------------
+
+    def state_signature(self, otro: Any = None) -> str:
+        """Firma canónica del estado (LWD-AUD-006).
+
+        Identifica el contenido de los datos (colecciones, filas, valores) y el
+        protocolo; excluye las estampas CRDT, el ``nodeId`` y la revisión local,
+        que dependen del historial de cada réplica. Dos copias del mismo estado
+        firman igual sea cual sea el orden de las propiedades.
+        """
+        fuente = self if otro is None else otro
+        policies = getattr(fuente, "policies_map", {}) or {}
+        data: dict[str, Any] = {}
+        for name in sorted(fuente.data.keys()):
+            pol = policies.get(name) or {}
+            excluir = bool(pol.get("noExport"))
+            filas = []
+            for fila in fuente.data.get(name) or []:
+                if not isinstance(fila, dict):
+                    filas.append(fila)
+                    continue
+                fila_c = {}
+                for k in sorted(fila.keys()):
+                    if excluir and k == "crdt":
+                        continue
+                    fila_c[k] = fila[k]
+                filas.append(fila_c)
+            data[name] = {"excluida": excluir, "filas": filas}
+        sobre = {"protocolo": 1, "data": data}
+        return stable_stringify(sobre)
+
+    def state_revision(self) -> int:
+        """Revisión local: metadata aparte de la identidad del estado."""
+        return int(getattr(self, "_revision", 0) or 0)
+
     def to_csv(self, name: str) -> str:
         rows = self.data.get(name) or []
         fields = list(((self.schema.get("collections") or {}).get(name) or {}).get("fields", {}).keys())

@@ -32,8 +32,13 @@ const subtle = webcrypto.subtle;
 const NAMES = {
   sha: "livewebdoc-data-sha256",
   key: "livewebdoc-key",
-  signature: "livewebdoc-signature"
+  signature: "livewebdoc-signature",
+  manifest: "livewebdoc-manifest",
+  manifestSha: "livewebdoc-manifest-sha256"
 };
+
+/* Bloques que deben aparecer como mucho una vez: duplicarlos es ambiguo. */
+const BLOQUES_UNICOS = ["lwd-schema", "lwd-data", "lwd-provenance", "lwd-agent"];
 
 /* ---------------- bloque de datos ---------------- */
 
@@ -46,6 +51,57 @@ function extraerBloqueDatos(html) {
 
 function sha256Hex(texto) {
   return crypto.createHash("sha256").update(Buffer.from(texto, "utf8")).digest("hex");
+}
+
+/* ---------------- manifiesto del documento completo ---------------- */
+
+/** Coincidencias de cada bloque, en orden. `<lwd-view>` puede repetirse. */
+function bloquesDe(html) {
+  const out = {};
+  BLOQUES_UNICOS.forEach((nombre) => {
+    const re = new RegExp("<" + nombre + "\\b[^>]*>[\\s\\S]*?<\\/" + nombre + ">", "g");
+    out[nombre] = html.match(re) || [];
+  });
+  out["lwd-view"] = html.match(/<lwd-view\b[^>]*>[\s\S]*?<\/lwd-view>/g) || [];
+  return out;
+}
+
+/** El runtime inline: los `<script>` sin `src`, que es lo que ejecuta el documento. */
+function runtimeDe(html) {
+  const scripts = html.match(/<script\b(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/g) || [];
+  return scripts
+    .map((s) => s.replace(/^<script\b[^>]*>/, "").replace(/<\/script>$/, ""))
+    .join("\n");
+}
+
+/** Serialización canónica: claves ordenadas, sin espacios. */
+function canonico(valor) {
+  if (Array.isArray(valor)) return "[" + valor.map(canonico).join(",") + "]";
+  if (valor && typeof valor === "object") {
+    return "{" + Object.keys(valor).sort()
+      .map((k) => JSON.stringify(k) + ":" + canonico(valor[k])).join(",") + "}";
+  }
+  return JSON.stringify(valor);
+}
+
+/**
+ * Manifiesto del documento: huellas de cada bloque, de las vistas y del runtime.
+ * Es lo que se firma en el modo `document-manifest`.
+ */
+function manifiestoDeDocumento(html) {
+  const bloques = bloquesDe(html);
+  BLOQUES_UNICOS.forEach((nombre) => {
+    if (bloques[nombre].length > 1) {
+      throw new Error("el documento tiene el bloque <" + nombre + "> duplicado: es ambiguo.");
+    }
+  });
+  const out = { v: 1, formato: "livewebdoc", bloques: {}, vistas: [], runtime: null };
+  BLOQUES_UNICOS.forEach((nombre) => {
+    if (bloques[nombre].length) out.bloques[nombre] = sha256Hex(bloques[nombre][0]);
+  });
+  out.vistas = bloques["lwd-view"].map(sha256Hex);
+  out.runtime = sha256Hex(runtimeDe(html));
+  return out;
 }
 
 /* ---------------- claves y firma (ECDSA P-256) ---------------- */
@@ -88,16 +144,28 @@ function publicaDePrivada(priv) {
   return { kty: priv.kty || "EC", crv: priv.crv, x: priv.x, y: priv.y };
 }
 
-async function firmar(html, clavePrivada) {
+async function firmar(html, clavePrivada, modo) {
+  const modoFinal = modo || "data-only";
+  if (modoFinal !== "data-only" && modoFinal !== "document-manifest") {
+    throw new Error("modo de firma desconocido: " + modoFinal + " (data-only | document-manifest).");
+  }
   const bloque = extraerBloqueDatos(html);
   const huella = sha256Hex(bloque);
   const clave = await importarPrivada(clavePrivada);
-  const firma = await subtle.sign({ name: "ECDSA", hash: "SHA-256" }, clave, Buffer.from(bloque, "utf8"));
   const metas = [
     `<meta name="${NAMES.sha}" content="${huella}">`,
-    `<meta name="${NAMES.key}" content='${JSON.stringify(publicaDePrivada(clavePrivada))}'>`,
-    `<meta name="${NAMES.signature}" content="${aBase64(firma)}">`
+    `<meta name="${NAMES.key}" content='${JSON.stringify(publicaDePrivada(clavePrivada))}'>`
   ];
+  if (modoFinal === "data-only") {
+    const firma = await subtle.sign({ name: "ECDSA", hash: "SHA-256" }, clave, Buffer.from(bloque, "utf8"));
+    metas.push(`<meta name="${NAMES.signature}" content="${aBase64(firma)}">`);
+  } else {
+    const manifiesto = JSON.stringify(manifiestoDeDocumento(html));
+    const firma = await subtle.sign({ name: "ECDSA", hash: "SHA-256" }, clave, Buffer.from(manifiesto, "utf8"));
+    metas.push(`<meta name="${NAMES.manifest}" content='${manifiesto}'>`);
+    metas.push(`<meta name="${NAMES.manifestSha}" content="${sha256Hex(manifiesto)}">`);
+    metas.push(`<meta name="${NAMES.signature}" content="${aBase64(firma)}">`);
+  }
   return insertarMetas(html, metas);
 }
 
@@ -120,8 +188,21 @@ async function verificar(html, clavePublica) {
     return { ok: false, motivo: "la huella incrustada no coincide con los datos.", huella: huella };
   }
   const clave = await importarPublica(claveJwk);
-  const ok = await subtle.verify({ name: "ECDSA", hash: "SHA-256" }, clave,
-    deBase64(mFirma), Buffer.from(bloque, "utf8"));
+  const verificarSobre = (bytes) => subtle.verify({ name: "ECDSA", hash: "SHA-256" }, clave,
+    deBase64(mFirma), bytes);
+  /* Modo manifiesto: la firma cubre el documento completo (bloques, vistas y
+   * runtime inline). Los meta van en el <head> y no entran en el manifiesto. */
+  if (meta(html, NAMES.manifest)) {
+    const manifiesto = JSON.stringify(manifiestoDeDocumento(html));
+    const ok = await verificarSobre(Buffer.from(manifiesto, "utf8"));
+    return {
+      ok: ok,
+      motivo: ok ? "el documento completo coincide con la firma." : "la firma no es válida para este documento.",
+      huella: huella,
+      manifiesto: manifiesto
+    };
+  }
+  const ok = await verificarSobre(Buffer.from(bloque, "utf8"));
   return { ok: ok, motivo: ok ? "los datos coinciden con la firma." : "la firma no es válida para estos datos.", huella: huella };
 }
 
@@ -139,6 +220,7 @@ function insertarMetas(html, metas) {
 
 module.exports = {
   extraerBloqueDatos: extraerBloqueDatos, huellaDatos: huellaDatos,
+  manifiestoDeDocumento: manifiestoDeDocumento,
   generarClaves: generarClaves, firmar: firmar, verificar: verificar,
   sha256Hex: sha256Hex
 };
@@ -165,7 +247,8 @@ if (require.main === module) {
       const clave = leerJson(valor("--clave"));
       if (!doc || !clave) throw new Error("uso: --firmar --doc <doc.lwd> --clave <priv.json>");
       const html = fs.readFileSync(doc, "utf8");
-      const firmado = await firmar(html, clave);
+      const modo = args.includes("--document-manifest") ? "document-manifest" : "data-only";
+      const firmado = await firmar(html, clave, modo);
       fs.writeFileSync(doc, firmado, "utf8");
       console.log("firmado: " + doc + " (huella " + huellaDatos(html) + ")");
       return;
@@ -179,7 +262,7 @@ if (require.main === module) {
       console.log((r.ok ? "íntegro" : "COMPROMETIDO") + " · " + r.motivo + " · huella " + r.huella);
       process.exit(r.ok ? 0 : 1);
     }
-    console.log("uso: node tools/integridad.js --generar | --firmar --doc <doc> --clave <priv.json> | --verificar --doc <doc> [--clave <pub.json>]");
+    console.log("uso: node tools/integridad.js --generar | --firmar --doc <doc> --clave <priv.json> [--document-manifest] | --verificar --doc <doc> [--clave <pub.json>]");
     process.exit(modo ? 1 : 0);
   })().catch((e) => { console.error("error: " + e.message); process.exit(1); });
 }
