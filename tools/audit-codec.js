@@ -102,10 +102,16 @@ const SCHEMA = { collections: { v: { key: "id", fields: { id: "integer", s: "str
   await caso("gzip corrupto lanza", async () => {
     const b64 = await C.pack(DATOS, { schema: SCHEMA, gzip: true });
     const bytes = C.base64ToBytes(b64);
-    const corrupto = C.bytesToBase64(volcar(bytes, 12, 0xff));
-    let msg = "";
-    try { await C.unpack(corrupto, { gzip: true }); } catch (e) { msg = e.message; }
-    ok("gzip corrupto lanza", msg.length > 0, msg.slice(0, 80));
+    // Corromper la MAGIC (bytes 0-1) es independiente de la versión de zlib:
+    // volcar un byte del cuerpo del deflate depende de cómo comprima cada
+    // zlib, y en Node 22 ese volteo seguía descomprimiendo.
+    const corrupto = C.bytesToBase64(volcar(bytes, 0, 0x00));
+    // El contrato es «rechaza»: el mensaje y el tipo de error dependen del
+    // runtime (Node 20 lo reporta como Error con texto, Node 22 como un
+    // TypeError con mensaje vacío vía DecompressionStream).
+    let rechazo = false;
+    try { await C.unpack(corrupto, { gzip: true }); } catch (e) { rechazo = true; }
+    ok("gzip corrupto lanza", rechazo);
   });
 
   await caso("inflador: interop con zlib y CRC", async () => {
