@@ -153,7 +153,7 @@ y se verificaron en los dos runtimes:
 | Vectores JS↔referencia | **20 811 / 20 811 conformes** |
 | Diferenciación JS ↔ Python | **1107 operaciones, 0 diferencias** |
 | Auditoría adversarial | **189 casos, 0 fallos** |
-| Validación integral | **92 comprobaciones, 0 fallos** |
+| Validación integral | **94 comprobaciones, 0 fallos** |
 | WPT (Chromium) | **99 pruebas, 0 fallos** |
 | Diferencial shim ↔ WPT | **25 casos, acuerdo** |
 | Contratos de agente | **11/11** |

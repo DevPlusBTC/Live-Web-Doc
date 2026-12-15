@@ -59,7 +59,7 @@ necesita `script-src 'unsafe-inline'` (el runtime inline) y `style-src
 
 ### d) npm
 
-El paquete está registrado en npm (`livewebdoc@0.2.0`). npm retiene la primera
+El paquete está registrado en npm (`livewebdoc@0.2.1`). npm retiene la primera
 versión de un paquete nuevo en un *stage* hasta que un mantenedor la aprueba con
 2FA; mientras tanto, la vía verificada es instalar directamente desde git:
 

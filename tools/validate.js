@@ -449,6 +449,15 @@ ok("la spec distingue bloques obligatorios de opcionales",
 ok("la spec no asigna el agente a dos niveles de una vez",
   !/módulo de agente \(§9\)/.test(spec) &&
   /Recomendado:\*\* `<lwd-provenance>`/.test(spec));
+// La versión de paquete/runtime (0.2.1) es distinta de la versión de formato
+// de documento (0.2, congelada en la spec): no deben mezclarse.
+const pyv = /__version__ = "([^"]+)"/.exec(leer("python/lwdpy/__init__.py"));
+const changelogUltimo = /## \[([0-9.]+)\]/.exec(leer("CHANGELOG.md"));
+ok("la versión de paquete y la de Python coinciden",
+  pkg.version === (pyv && pyv[1]), pkg.version + " vs " + (pyv && pyv[1]));
+ok("el CHANGELOG arranca con la versión del paquete",
+  changelogUltimo && changelogUltimo[1] === pkg.version,
+  changelogUltimo ? changelogUltimo[1] : "sin sección");
 // La única versión pública es 0.2: no debe volver a aparecer una 0.1.
 ok("el CHANGELOG no tiene sección 0.1", !/## \[0\.1\]/.test(leer("CHANGELOG.md")));
 ok("ningún documento publica la versión 0.1",

@@ -30,7 +30,7 @@ Estado al cierre del P0 de producción y del caso de uso real.
 | Suite Python | 36 casos, OK |
 | Vectores de códec JS↔referencia | **20 811 / 20 811 conformes** (corpus versionado) |
 | Auditoría adversarial | **189 casos, 0 fallos** |
-| Validación integral | **92 comprobaciones, 0 fallos** |
+| Validación integral | **94 comprobaciones, 0 fallos** |
 | Contratos de agente | **11/11** documentos conformes |
 | Accesibilidad (`tests/a11y.test.js` + e2e) | **9 casos** + 4 e2e de teclado, semántica y regiones vivas |
 | Build de demos | byte-idéntico (dos pasadas) |
@@ -79,11 +79,12 @@ regresión que fallan antes de la corrección:
 
 ## 3. Pendiente (honestamente)
 
-**Pendiente de token (lo dijo y no llegó):**
+**Pendiente de token (requiere el token de GitHub):**
 
-- **Actualizar la Release `v0.2.0`**: el cuerpo queda viejo (6 ms, 83
-  comprobaciones) y apunta a `aefaf84`; el tag ya es `dac5a65`. Requiere el
-  token de GitHub.
+- **Release `v0.2.1`**: el tag se creó por SSH, pero la Release (el cuerpo y la
+  aprobación) se hace con la API. `privado/release-v0.2.1.md` lleva el cuerpo
+  listo. `v0.2.0` queda marcada como **publicada con fallos conocidos** (AUD-011);
+  su cuerpo también queda viejo (6 ms, 83 comprobaciones).
 
 **Externo (requiere a terceros):**
 

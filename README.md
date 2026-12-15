@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/DevPlusBTC/Live-Web-Doc/actions"><img src="https://github.com/DevPlusBTC/Live-Web-Doc/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="spec-v0.md"><img src="https://img.shields.io/badge/versi%C3%B3n-0.2.0-2563EB" alt="versión 0.2.0"></a>
+  <a href="spec-v0.md"><img src="https://img.shields.io/badge/versi%C3%B3n-0.2.1-2563EB" alt="versión 0.2.1"></a>
   <a href="spec-v0.md"><img src="https://img.shields.io/badge/spec-v0.2-0B1220" alt="spec v0.2"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT%20%2F%20CC--BY-34A853" alt="Licencia MIT / CC-BY"></a>
   <a href="https://github.com/DevPlusBTC/Live-Web-Doc/actions"><img src="https://img.shields.io/badge/tests-207%20passing-0F9D58" alt="207 tests"></a>

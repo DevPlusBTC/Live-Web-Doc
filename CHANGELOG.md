@@ -4,6 +4,51 @@ Formato inspirado en [Keep a Changelog](https://keepachangelog.com/). Versionado
 semántico: la **versión de documento** (`meta.version`) evoluciona con la spec;
 la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompatible.
 
+## [0.2.1] — 2026-12-15
+
+Revisión de seguridad: cierra los siete fallos de la **segunda auditoría
+externa (AUD-011)** y endurece la CI. El formato de documento (`meta.version`)
+sigue en **0.2**; no cambia el binario (`LWD2C`).
+
+### Corregido
+- **H1 — el visor ya no se activa con `?visor=1`.** Ese parámetro quitaba
+  `frame-ancestors` y `X-Frame-Options` a cualquier documento servido, de modo
+  que una página externa podía enmarcarlo. Ahora hace falta una capacidad HMAC
+  firmada con `LWD_VISOR_KEY` (extremo `/visor-clave`, comparación en tiempo
+  constante). Sin la variable no se emite nada.
+- **H2 — presupuesto agregado de celdas** (`5 M` por colección), validado antes
+  de leer nombres o reservar columnas: las cotas sueltas de filas y campos no
+  impedían la expansión. En JS y Python.
+- **H3 — `varint` discrepaba entre JS y Python.** Ahora ambos rechazan un
+  resultado mayor de `0xFFFFFFFF` en lugar de truncarlo. Con corpus versionado
+  de **20 811 vectores** (`tests/fixtures/codec-vectores.json.gz`) como
+  referencia independiente y tests en JS y Python.
+- **H4 — booleano PLAIN inválido** se colaba como `false`; sólo `0`/`1` son
+  válidos.
+- **H5 — delta sin rango `int32`**: cota tras cada `svarint()`.
+- **H6 — la firma no cubría la presentación.** El modo `document-manifest` pasa
+  a manifiesto `v:2` con huella del `<body>` y de los `<style>`: antes se podía
+  falsificar el texto y el estilo manteniendo íntegro el dato firmado.
+- **H7 — sal fija y emisor autodeclarado.** `derivarClave` ya no tiene sal por
+  defecto (una sal pública no añade secreto) y el `emisor` del sobre se toma
+  del `nodeId`; el receptor descarta los sobres de otro emisor.
+
+### Mejorado
+- **CI en Node 22 LTS**, acciones de GitHub fijadas a SHA y
+  `npm audit --audit-level=high` en cada ejecución.
+- **Tests deterministas**: `serve.js` informa del puerto real cuando se pide `0`
+  y los tests de servidor lo usan (la concurrencia de la CI hacía que dos
+  ficheros de test pudieran elegir el mismo puerto).
+- **`audit-codec` comprueba el contrato**, no el mensaje de error: con Node 22 un
+  gzip corrupto se rechaza con un `TypeError` de mensaje vacío.
+- **`docs/registro-de-verificacion.md`**: evidencia de que cada corrección falla
+  antes y pasa después.
+
+### Cifras
+`npm test` 258/0 (2 omitidos) · Python 36 OK · vectores 20 811/20 811 ·
+diferencial JS↔Python 1107/0 · auditoría 189/0 · validación 94/0 · WPT 99/0 ·
+contratos de agente 11/11 · runtime inline **64,1 KB** (presupuesto 65 KB).
+
 ## [0.2.0] — 2026-12-14
 
 ### Añadido
