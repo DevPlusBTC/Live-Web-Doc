@@ -80,13 +80,15 @@ regresión que fallan antes de la corrección:
 
 ## 3. Pendiente (honestamente)
 
-**`v0.2.2`** cierra las correcciones de consistencia encontradas por el
-**fuzzing general** nuevo (`tools/fuzz.js`) y por la verificación del paquete
-instalado: la firma de estado ya no depende del orden de las filas (rompía el
-anti-eco con claves de texto) ni difiere entre JS y Python con claves no ASCII,
-el códec rechaza los surreales solitarios en lugar de perderlos en silencio,
-`stream.subscribe` entrega una copia y no una referencia viva, y un campo de
-fila llamado `crdt` se firma como dato. Ver
+**`v0.2.2`** (tag `v0.2.2` → `eb64e6a`) cierra las correcciones de
+consistencia encontradas por el **fuzzing general** nuevo (`tools/fuzz.js`) y
+por la verificación del paquete instalado: la firma de estado ya no depende del
+orden de las filas (rompía el anti-eco con claves de texto) ni difiere entre JS
+y Python con claves no ASCII, el códec rechaza los surreales solitarios en lugar
+de perderlos en silencio, `stream.subscribe` entrega una copia y no una
+referencia viva, un campo de fila llamado `crdt` se firma como dato, y la
+integridad y la identidad de publicador son dos comprobaciones separadas.
+Queda pendiente sólo la **Release de GitHub** (requiere token). Ver
 [registro de verificación](registro-de-verificacion.md#fuzzing-022--tres-fallos-reales-encontrados-y-corregidos).
 
 **Release `v0.2.1` publicada** (id `484092135`,
