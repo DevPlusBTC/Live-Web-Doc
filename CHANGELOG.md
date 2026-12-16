@@ -41,6 +41,11 @@ sigue en **0.2**; no cambia el binario (`LWD2C`).
   ficheros de test pudieran elegir el mismo puerto).
 - **`audit-codec` comprueba el contrato**, no el mensaje de error: con Node 22 un
   gzip corrupto se rechaza con un `TypeError` de mensaje vacío.
+- **`build:examples` ya no depende de la red**: `gen-sismos.js --si-cache` sólo
+  regenera el caso real si existe la caché `datasets/csn/`; si no, mantiene el
+  `examples/sismos.lwd` versionado. En la CI (sin `datasets/`) el paso de
+  «build idempotente» descargaba el catálogo a Zenodo y fallaba si la red no
+  respondía.
 - **`docs/registro-de-verificacion.md`**: evidencia de que cada corrección falla
   antes y pasa después.
 

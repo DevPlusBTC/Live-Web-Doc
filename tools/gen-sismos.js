@@ -21,6 +21,8 @@
  *   node tools/gen-sismos.js                 # usa la caché de datasets/csn/
  *   node tools/gen-sismos.js --forzar        # re-descarga el CSV del catálogo
  *   node tools/gen-sismos.js --vivos         # re-descarga la portada del CSN
+ *   node tools/gen-sismos.js --si-cache      # sólo si hay caché; si no, no
+ *                                           # descarga (lo usa `build:examples`)
  *
  * La caché vive en `datasets/csn/` (no forma parte del paquete npm).
  */
@@ -41,6 +43,8 @@ const URL_CSN = "https://www.sismologia.cl/";
 const args = new Set(process.argv.slice(2));
 const FORZAR = args.has("--forzar");
 const REFRESCAR_VIVOS = args.has("--vivos");
+/* `--si-cache`: sólo regenera si ya existe la caché; si no, no descarga. */
+const SI_CACHAR = args.has("--si-cache");
 
 /* ---------------- descarga con tope y timeout ---------------- */
 
@@ -531,6 +535,14 @@ function marcaDeRecuperacion() {
 
 async function main() {
   fs.mkdirSync(DIR_DATASETS, { recursive: true });
+  /* Sin la caché, regenerar el caso real exige descargar el catálogo (4,6 MB)
+   * de Zenodo y la portada del CSN. En la CI no hay `datasets/` y depender de
+   * la red haría fallar el build: con `--si-cache` se mantiene el
+   * `examples/sismos.lwd` ya versionado y se dice. `--forzar` descarga. */
+  if (SI_CACHAR && !FORZAR && !fs.existsSync(CSV_CATEGORIA)) {
+    console.log("gen:sismos  no está la caché datasets/csn/: se mantiene el examples/sismos.lwd versionado.");
+    return;
+  }
   await asegurarCatalogo();
   const cat = leerCatalogo();
   const vivos = await asegurarVivos();

@@ -132,6 +132,12 @@ y se verificaron en los dos runtimes:
    `DecompressionStream`); Node 20 lo reportaba como `Error` con texto. La
    aserción era `msg.length > 0`, así que el caso fallaba solo en Node 22. El
    contrato es «`unpack` rechaza», que es lo que se comprueba ahora.
+3. **`build:examples` dependía de la red.** El paso de «build idempotente» de la
+   CI descargaba el catálogo sísmico (4,6 MB de Zenodo) y la portada del CSN,
+   porque `datasets/` no viaja en el repo. Si la red fallaba, `gen-sismos.js`
+   salía con código 1 y el paso rompía. Ahora `gen-sismos.js --si-cache` sólo
+   regenera si hay caché; si no, mantiene el `examples/sismos.lwd` versionado.
+   Verificado en un clon sin `datasets/`: build idempotent, 0 fallos.
 
 ### Fuzzing / vectores de códec
 
