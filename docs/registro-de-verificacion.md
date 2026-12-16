@@ -164,4 +164,5 @@ y se verificaron en los dos runtimes:
 | Diferencial shim ↔ WPT | **25 casos, acuerdo** |
 | Contratos de agente | **11/11** |
 | Presupuesto de tamaño | **64,1 KB** (presupuesto 65 KB) |
+| Paquete instalado (`.tgz` en un proyecto vacío) | `npm install` rc=0; 11 `.lwd` de ejemplo; `require("livewebdoc/src/core.js")` OK; `lwdpy` OK; `audit` 118/0, `audit-codec` 33/0, `audit-net` 26/0, `agent-check --strict` 11/11, `vector-codec` 20.811/20.811; `size-budget` y `build-lwd` avisan y salen con rc=0 sin `terser` | el paquete se instala y sus herramientas funcionan sin devDeps |
 | Build de demos | byte-idéntico (dos pasadas) |
