@@ -137,7 +137,8 @@ Informe `AUD-LWD-2026-03`. Veredicto: **no aprobado para cierre de seguridad**.
 El informe reabre la lista de AUD-012 (nuestros H1–H7) y añade seis hallazgos.
 Su propia tabla de revisión marca H1/H2/H6 como **corregidos**; los nuevos
 H8/H9/H10 profundizan H3/H5/H4. No son regresiones: son la misma corrección
-llevada más lejos. Cinco son código y están cerrados; H13 es un paso de cuenta.
+llevada más lejos. Los cinco de código están cerrados y H13 queda cubierto con
+sus dos límites honestos documentados (repo personal, una sola cuenta).
 
 ### H8 (P1) — descompresión sin límite efectivo en navegador
 
@@ -218,13 +219,34 @@ llevada más lejos. Cinco son código y están cerrados; H13 es un paso de cuent
 
 - **Contrato:** la integración y la publicación están sujetas a controles
   verificables.
-- **Estado:** ⏳ **pendiente de cuenta.** La API de protección de ramas necesita
-  el permiso de *Administration*, que el token disponible no tiene (respuesta
-  `403 Resource not accessible by personal access token`, con `admin: true` en el
-  reposorio). El paso es manual en
-  <https://github.com/DevPlusBTC/Live-Web-Doc/settings/branches>: exigir CI
-  satisfactoria, una revisión independiente y prohibir el push directo. Hasta
-  entonces, la integración depende de disciplina, no de control.
+- **Corrección:** `main` protegida con la API (PUT
+  `/repos/…/branches/main/protection`): cinco checks exigidos, `strict`
+  (ramas al día), `enforce_admins`, sin force pushes ni borrados y **sin
+  aprobación exigida** (ver el límite 2).
+- **Evidencia reproducible:** un `git push` directo a `main` es **rechazado** por
+  el servidor:
+  `! [remote rejected] … (protected branch hook declined)`, con
+  `remote: - Changes must be made through a pull request.` y
+  `remote: - 5 of 5 required status checks are expected.`
+- **Dos límites honestos** (repositorio personal, no de organización):
+  1. GitHub sólo permite *restringir quién empuja* en repositorios de
+     **organización**; la API respondió `422 Only organization repositories can
+     have users and team restrictions`. En uno personal no se puede prohibir el
+     push al propietario. Lo exigible de verdad son los **cinco checks**, y eso
+     sí es control real.
+  2. **No se exige aprobación, y no por olvido.** Configurada a 1, bloqueaba
+     *todos* los merges: GitHub rechaza la autoaprobación
+     (`422 Review Can not approve your own pull request`, comprobado) y con una
+     sola cuenta no hay nadie más que aprobar. Una regla que bloquea el único
+     camino no es un control, es un bloqueo. Con una **segunda cuenta** de
+     escritura se sube a 1 y este aviso desaparece.
+- **Firma de commits:** activa por SSH. Clave `livewebdoc@arena`
+  (`SHA256:vPqDBLHOIoJDRUB3jBCEOwdfuBBKXJCEnhPDZl+i0iQ`) registrada como *signing
+  key* (id `1435292`). Evidencia: el commit `6e217c5` de la rama
+  `docs/gobernanza-rama` devuelve `verification.verified: true`,
+  `reason: valid`, `signature` presente; en local, `%G?` = `G`. La historia
+  anterior no puede firmarse retroactivamente: la garantía empieza en el primer
+  commit firmado.
 
 ---
 
