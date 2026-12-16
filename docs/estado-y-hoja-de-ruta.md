@@ -22,15 +22,16 @@ Estado al cierre del P0 de producción y del caso de uso real.
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | **258 tests, 0 fallos** (2 omitidos: e2e del visor sin servidor y un test de entorno) |
+| `npm test` | **261 tests, 0 fallos** (259 en verde, 2 omitidos: e2e del visor sin servidor y un test de entorno) |
 | e2e Chromium 159 / Firefox 159 / WebKit 2.48 | **44/44** en Chromium y WebKit; Firefox verificado por scripts (sin RAM en el sandbox) |
 | `web-platform-tests` (`wpt/`) | **99 pruebas, 0 fallos** con los dos harnesses y en los tres motores |
 | Diferencial shim ↔ harness real de WPT | **25 casos, acuerdo** en los tres motores |
 | Diferenciación JS ↔ Python | **1107 operaciones, 0 diferencias** |
-| Suite Python | 36 casos, OK |
+| Suite Python | **39 casos, OK** |
 | Vectores de códec JS↔referencia | **20 811 / 20 811 conformes** (corpus versionado) |
 | Auditoría adversarial | **189 casos, 0 fallos** |
-| Validación integral | **94 comprobaciones, 0 fallos** |
+| Fuzzing general (`tools/fuzz.js`) | **7687 casos, 0 fallos** (semilla fija, 120 iteraciones) |
+| Validación integral | **95 comprobaciones, 0 fallos** |
 | Contratos de agente | **11/11** documentos conformes |
 | Accesibilidad (`tests/a11y.test.js` + e2e) | **9 casos** + 4 e2e de teclado, semántica y regiones vivas |
 | Build de demos | byte-idéntico (dos pasadas) |

@@ -194,9 +194,9 @@ Medido con 5.000 filas × 7 columnas (Node 20):
 
 El runtime viaja inline (autocontenido) y el build lo minifica con `terser`
 (sólo dependencia de desarrollo): **64,4 KB** (codec 14,6 · core 28,8 ·
-runtime 8,6 · transporte 7,7 · stream 2,4 · persist 2,3). Un documento pequeño
-queda en 64–68 KB; el caso real (118.004 filas) en **3.368,4 KB** (gzip
-2.471,6 · brotli 2.457,5).
+runtime 8,6 · transporte 7,8 · stream 2,4 · persist 2,3). Un documento pequeño
+queda en 64–68 KB; el caso real (118.004 filas) en **3.373,0 KB** (gzip
+2.474,4 · brotli 2.459,9).
 
 ## Evidencia y verificación
 
@@ -204,17 +204,18 @@ Toda limitación declarada está comprobada; nada queda como enunciado.
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | **207 tests, 0 fallos** (1 omitido en local; 3 en CI sin la caché del caso real) |
+| `npm test` | **261 tests, 0 fallos** (259 en verde, 2 omitidos) |
 | e2e en navegador (Chromium 159, Firefox 159 y WebKit 2.48) | **44/44** en Chromium y WebKit; Firefox verificado por scripts |
 | `web-platform-tests` (`wpt/`) | **99 pruebas, 0 fallos** con **los dos harnesses** y en los tres motores |
 | Diferencial shim ↔ harness real de WPT | **25 casos, acuerdo** en los tres motores |
 | Diferenciación JS ↔ Python | **1107 operaciones, 0 diferencias** |
-| Suite propia de Python | 22 casos, OK |
+| Suite propia de Python | **39 casos, OK** |
 | Auditoría adversarial (`npm run audit`) | **189 casos, 0 fallos** |
-| Validación integral (`npm run validate`) | **86 comprobaciones, 0 fallos** |
+| Fuzzing general (`tools/fuzz.js`) | **7687 casos, 0 fallos** (semilla fija, 120 iteraciones) |
+| Validación integral (`npm run validate`) | **95 comprobaciones, 0 fallos** |
 | Contratos de agente (`agent-check --strict`) | **11/11** documentos conformes |
 | Accesibilidad (`tests/a11y.test.js` + e2e) | **9 casos** + 4 e2e de teclado, semántica y regiones vivas |
-| Benchmarks (`npm run benchmarks`) | 20.000 filas: `.lwd` **143 KB** vs 1.575 KB de HTML estático/JSON embebido |
+| Benchmarks (`npm run benchmarks`) | 20.000 filas: `.lwd` **147,1 KB** vs 1.575 KB de HTML estático/JSON embebido |
 | Build de demos | byte-idéntico (dos pasadas) |
 | `npm pack --dry-run` | 160 ficheros · 11,2 MB desempaquetado · 6,6 MB tarball · 0 de `wpt/upstream` |
 
