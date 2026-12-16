@@ -63,7 +63,7 @@ profundizan H3 (gzip), H5 (transporte) y H4 (manifiesto). No son regresiones.
 | H10 integridad incompleta de recursos externos | P1 | ✅ | el manifiesto huella los atributos de carga y SRI (`integrity`, `crossorigin`, `referrerpolicy`, `async`, `defer`, `nomodule`) y distingue `politica.verificables` de los recursos sin SRI; `sriDe`/`sriCoincide` calculan y comparan el resumen |
 | H11 pruebas insuficientes de fuentes externas | P2 | ✅ | fixture de la portada real (`tests/fixtures/csn-portada-real.html`), parser exportado y avisos por campo ausente; una respuesta no vacía que no produce filas **falla** en vez de dejar la colección vacía |
 | H12 procedencia incorrecta de fechas | P2 | ✅ | `fechasDeRecuperacion()` da una fecha **por colección**: el catálogo histórico ya no cambia de fecha al actualizar los vivos |
-| H13 protección insuficiente de la rama principal | P2 | ⏳ | requiere la cuenta (el token no tiene permiso de *Administration*); se documenta el procedimiento y queda como paso manual |
+| H13 protección insuficiente de la rama principal | P2 | ✅ | `main` protegida: 5 checks exigidos, ramas al día y aplicación a administradores; verificada rechazando un push directo. Sin aprobación exigida (con una sola cuenta es infufible y bloquearía todos los merges) ni push directo posible (sólo repos de organización); firmado SSH activo. Todo documentado |
 
 El detalle por hallazgo está en `docs/registro-de-verificacion.md`.
 
@@ -192,13 +192,8 @@ comprobaciones).
 
 **Pendiente de cuenta (requiere tus credenciales, no código):**
 
-- **Proteger `main`** (AUD-013 H13): exigir CI satisfactoria, una revisión
-  independiente y prohibir el push directo. La API de protección de ramas necesita
-  el permiso de *Administration*, que el token disponible no tiene: es un paso de
-  <https://github.com/DevPlusBTC/Live-Web-Doc/settings/branches>. Hasta que se
-  active, la integración depende de disciplina, no de control.
-- **Revocar el token de GitHub** usado para crear la Release (mismo sitio que
-  arriba, en *Personal access tokens*).
+- **Revocar el token de GitHub** usado para crear la Release y proteger la rama
+  (mismo sitio, en *Personal access tokens*).
 - **Imagen de social preview** (`assets/social-preview.png`): solo se sube a mano
   en Settings → *Social preview*; la API no la admite.
 
