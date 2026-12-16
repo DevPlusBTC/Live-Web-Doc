@@ -478,14 +478,31 @@
     function enteroSeguro(x) {
       return typeof x === "number" && isFinite(x) && Math.floor(x) === x && x >= 0 && x <= Number.MAX_SAFE_INTEGER;
     }
+    /* AUD-013 (H9): el número se reservaba **antes** de descifrar, de modo que un
+     * ciphertext inválido con `n` elevado ya movía `maxN` y dejaba fuera de
+     * ventana a mensajes legítimos posteriores: envenenamiento de la ventana
+     * anti-replay. Ahora el número pasa por un estado `pendientes` y sólo se
+     * confirma si el descifrado autentica. La reserva sigue existiendo, porque
+     * sin ella dos repetidos concurrentes del mismo `n` pasarían los dos. */
+    var pendientes = [];
     function repetido(n) {
       if (maxN !== null && n <= maxN - ventana) return true;
-      return vistos.indexOf(n) !== -1;
+      if (vistos.indexOf(n) !== -1) return true;
+      return pendientes.indexOf(n) !== -1;
     }
     function registrar(n) {
       if (maxN === null || n > maxN) maxN = n;
       vistos.push(n);
       if (vistos.length > ventana) vistos.splice(0, vistos.length - ventana);
+    }
+    function confirmar(n) {
+      var i = pendientes.indexOf(n);
+      if (i !== -1) pendientes.splice(i, 1);
+      registrar(n);
+    }
+    function soltar(n) {
+      var i = pendientes.indexOf(n);
+      if (i !== -1) pendientes.splice(i, 1);
     }
     return function (fn) {
       onMessage(function (texto) {
@@ -499,10 +516,11 @@
          * tiene que traer ese emisor: sin él no hay de quién autenticar. */
         if (opts.nodeId && meta.emisor !== opts.nodeId) return;
         if (repetido(meta.n)) return;                             // replay
-        // Se reserva el número al llegar: si la comprobación fuera posterior
-        // al descifrado (asíncrono), varios repetidos concurrentes pasarían.
-        registrar(meta.n);
-        descifrar(clave, meta.datos, aadDeMeta(meta)).then(fn, function () { /* sobre ajeno o corrupto: se descarta */ });
+        pendientes.push(meta.n);
+        descifrar(clave, meta.datos, aadDeMeta(meta)).then(
+          function (claro) { confirmar(meta.n); fn(claro); },
+          function () { soltar(meta.n); /* sobre ajeno o corrupto: se descarta */ }
+        );
       });
     };
   }

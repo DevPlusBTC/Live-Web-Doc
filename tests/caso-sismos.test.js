@@ -214,12 +214,18 @@ test("caso real: el documento se carga y rinde en un tiempo razonable", async ()
 test("caso real: la fecha de recuperación es determinista (no la del build)", { skip: !fs.existsSync(CSV) && "no está la caché datasets/csn/" }, async () => {
   // Hallazgo de la auditoría: `retrievedAt` era `new Date()`, así que
   // reconstruir cambiaba el .lwd byte a byte y la procedencia mentía. Debe ser
-  // la fecha de la caché más reciente, no la del momento de compilar.
+  // la fecha de la caché, no la del momento de compilar.
   // (En un clon limpio no hay caché: se omite, igual que el recuenta.)
+  // AUD-013 (H12): cada colección informa de **su** caché. Antes se tomaba la
+  // más reciente de las dos y se la estampaba a ambas, de modo que actualizar
+  // los vivos cambiaba la fecha del catálogo sin re-descargarlo.
   const { doc } = await cargar();
   const vividos = path.join(RAIZ, "datasets", "csn", "vivos.json");
-  const candidatos = [CSV, vividos].filter((p) => fs.existsSync(p)).map((p) => fs.statSync(p).mtimeMs);
-  const esperada = new Date(Math.max.apply(null, candidatos)).toISOString();
-  assert.equal(doc.provenanceFor("catalogo").retrievedAt, esperada,
-    "retrievedAt debe ser la fecha de la caché más reciente");
+  const deCache = (p) => fs.existsSync(p) ? new Date(fs.statSync(p).mtimeMs).toISOString() : null;
+  assert.equal(doc.provenanceFor("catalogo").retrievedAt, deCache(CSV),
+    "el catálogo informa de la fecha de su propia caché");
+  assert.equal(doc.provenanceFor("vivos").retrievedAt, deCache(vividos),
+    "los vivos informan de la fecha de su propia caché");
+  assert.notEqual(doc.provenanceFor("catalogo").retrievedAt, doc.provenanceFor("vivos").retrievedAt,
+    "no son la misma fecha: cada fuente tiene la suya");
 });

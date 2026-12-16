@@ -207,11 +207,34 @@ function recursosDe(html) {
     if (nodo.tipo !== "apertura") continue;
     if (nodo.nombre === "script") {
       const src = attr(nodo, "src");
-      if (src !== null) scripts.push({ src, type: attr(nodo, "type"), crossorigin: attr(nodo, "crossorigin") });
+      /* AUD-013 (H10): registrar sólo `src` no basta. Los atributos que
+       * cambian cómo se carga o se verifica el recurso (SRI, `crossorigin`,
+       * `referrerpolicy`, `async`/`defer`/`nomodule`) son parte del contrato
+       * de integridad: si no se huellan, sustituirlos no rompe la firma. */
+      if (src !== null) scripts.push({
+        src,
+        type: attr(nodo, "type"),
+        integrity: attr(nodo, "integrity"),
+        crossorigin: attr(nodo, "crossorigin"),
+        referrerpolicy: attr(nodo, "referrerpolicy"),
+        /* Los booleanos van por presencia: `async` y `async="async"` cargan
+         * igual, y `attr()` devolvería `null` en ambos casos, confundiendo el
+         * «falta» con el «presente sin valor». */
+        async: presente(nodo, "async"),
+        defer: presente(nodo, "defer"),
+        nomodule: presente(nodo, "nomodule")
+      });
     } else if (nodo.nombre === "link") {
       const rel = (attr(nodo, "rel") || "").toLowerCase();
       if (rel.split(/\s+/).includes("stylesheet")) {
-        hojas.push({ href: attr(nodo, "href"), media: attr(nodo, "media") });
+        hojas.push({
+          href: attr(nodo, "href"),
+          media: attr(nodo, "media"),
+          integrity: attr(nodo, "integrity"),
+          crossorigin: attr(nodo, "crossorigin"),
+          referrerpolicy: attr(nodo, "referrerpolicy"),
+          disabled: presente(nodo, "disabled")
+        });
       }
     } else if (nodo.nombre === "meta") {
       const equiv = (attr(nodo, "http-equiv") || "").toLowerCase();
@@ -228,9 +251,48 @@ function recursosDe(html) {
   return { scripts, hojas, handlers, metas };
 }
 
+/** AUD-013 (H10): SRI de un cuerpo de recurso.
+ *  `integrity="sha384-…"` es la base64 del **resumen**, no del cuerpo: sin el
+ *  resumen, una cadena que sólo se parezca al SRI validaría cualquier cosa. */
+function sriDe(bytes, algoritmo) {
+  const algo = algoritmo || "sha384";
+  const cuerpo = bytes instanceof Uint8Array ? Buffer.from(bytes) : Buffer.from(String(bytes), "utf8");
+  return algo + "-" + crypto.createHash(algo).update(cuerpo).digest("base64");
+}
+
+/** Verdadero si el `integrity` declarado cubre el cuerpo (sha384 o sha256). */
+function sriCoincide(integrity, bytes) {
+  if (!integrity || typeof integrity !== "string") return false;
+  const quiero = integrity.trim().toLowerCase();
+  return ["sha384", "sha256"].some((algo) => sriDe(bytes, algo).toLowerCase() === quiero);
+}
+
+/**
+ * AUD-013 (H10): el manifiesto tiene que **distinguir** un documento cuyos
+ * recursos externos son verificables de uno que depende de recursos no
+ * controlados. Sin SRI, registrar la URL sólo dice dónde mira el documento,
+ * no que el contenido siga siendo el firmado.
+ */
+function politicaDeRecursos(recursos) {
+  const sinIntegridad = { scripts: [], hojas: [] };
+  for (const s of recursos.scripts) if (!s.integrity) sinIntegridad.scripts.push(s.src);
+  for (const h of recursos.hojas) if (!h.integrity) sinIntegridad.hojas.push(h.href);
+  return {
+    sriExigido: true,
+    sinIntegridad,
+    verificables: sinIntegridad.scripts.length === 0 && sinIntegridad.hojas.length === 0
+  };
+}
+
 function attr(nodo, nombre) {
   for (const atr of nodo.atributos || []) if (atr.nombre === nombre) return atr.valor;
   return null;
+}
+
+/** Presencia de un atributo booleano (con o sin valor). */
+function presente(nodo, nombre) {
+  for (const atr of nodo.atributos || []) if (atr.nombre === nombre) return true;
+  return false;
 }
 
 /** Serialización canónica: claves ordenadas, sin espacios. */
@@ -288,6 +350,10 @@ function manifiestoDeDocumento(html) {
     handlers: recursos.handlers.map((s) => sha256Hex("handler|" + JSON.stringify(s))),
     metas: recursos.metas.map((s) => sha256Hex("meta|" + JSON.stringify(s)))
   };
+  /* AUD-013 (H10): la política queda **dentro del manifiesto firmado**: un
+   * documento con scripts externos sin SRI queda marcado como no verificable
+   * y la marca viaja con la firma, no en un metadato aparte. */
+  out.politica = politicaDeRecursos(recursos);
   if (mBody) out.body = sha256Hex(mBody[0]);
   return out;
 }
@@ -440,7 +506,8 @@ module.exports = {
   manifiestoDeDocumento: manifiestoDeDocumento,
   generarClaves: generarClaves, firmar: firmar, verificar: verificar,
   comprobarIntegridad: comprobarIntegridad, comprobarFirma: comprobarFirma,
-  sha256Hex: sha256Hex
+  sha256Hex: sha256Hex,
+  sriDe: sriDe, sriCoincide: sriCoincide, politicaDeRecursos: politicaDeRecursos
 };
 
 /* ---------------- CLI ---------------- */

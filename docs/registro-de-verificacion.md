@@ -131,6 +131,103 @@ hasta resolverlos. Siete hallazgos: cinco P1 y dos P2.
 
 ---
 
+## AUD-013 — cuarta auditoría externa (2026-12-16)
+
+Informe `AUD-LWD-2026-03`. Veredicto: **no aprobado para cierre de seguridad**.
+El informe reabre la lista de AUD-012 (nuestros H1–H7) y añade seis hallazgos.
+Su propia tabla de revisión marca H1/H2/H6 como **corregidos**; los nuevos
+H8/H9/H10 profundizan H3/H5/H4. No son regresiones: son la misma corrección
+llevada más lejos. Cinco son código y están cerrados; H13 es un paso de cuenta.
+
+### H8 (P1) — descompresión sin límite efectivo en navegador
+
+- **Contrato:** ninguna ruta de descompresión materializa una salida por encima
+  de `GZIP_MAX`.
+- **Antes:** el fallback `DecompressionStream` usaba `Response.arrayBuffer()`, que
+  infla **toda** la salida antes de poder comprobarla. El límite existía, pero
+  llegaba después de reservar la memoria.
+- **Corrección:** `leerLimitado(stream)` lee con `getReader()`, suma
+  `byteLength` por bloque y llama a `reader.cancel()` en cuanto la suma supera
+  `GZIP_MAX`. La salida no llega a existir completa por encima del límite.
+- **Tests:** `tests/codec.test.js` — «el fallback DecompressionStream no
+  materializa por encima del límite», «leerLimitado cancela al superar el
+  límite».
+
+### H9 (P1) — envenenamiento de la ventana anti-replay
+
+- **Contrato:** un mensaje no autenticado nunca modifica el estado anti-replay.
+- **Antes:** `registrar(meta.n)` se llamaba **antes** de `descifrar`. Un
+  ciphertext inválido con `n` elevado movía `maxN` y dejaba fuera de ventana a
+  los mensajes legítimos posteriores. Era una compensación deliberada (evitar el
+  duplicado concurrente), pero el auditor la señala con razón.
+- **Corrección:** el número pasa por un estado `pendientes`; `confirmar()` sólo
+  se llama si el descifrado autentica, y `soltar()` lo retira si falla. La
+  reserva se mantiene, así que dos repetidos concurrentes del mismo `n` siguen
+  entregándose una sola vez.
+- **Tests:** `tests/transport.test.js` — «un ciphertext inválido no envenena la
+  ventana anti-replay», «dos repetidos concurrentes del mismo n sólo se entregan
+  una vez».
+
+### H10 (P1) — integridad incompleta de recursos externos
+
+- **Contrato:** el manifiesto detecta cualquier modificación relevante de los
+  recursos ejecutados o aplicados, y distingue un documento verificable de uno
+  que depende de recursos externos no controlados.
+- **Antes:** el manifiesto registraba `src`/`href` y dos atributos. Registrar la
+  URL no acredita que el contenido siga siendo el firmado; cambiar `integrity`,
+  `crossorigin` o `async` no rompía la firma.
+- **Corrección:** se huellan `integrity`, `crossorigin`, `referrerpolicy`,
+  `async`/`defer`/`nomodule` (scripts) y `integrity`/`crossorigin`/
+  `referrerpolicy`/`disabled` (hojas); los booleanos van por **presencia**, no
+  por valor. El manifiesto incorpora `politica` (`sriExigido`,
+  `sinIntegridad`, `verificables`) y se exportan `sriDe`/`sriCoincide`, que
+  calculan el resumen `sha384`/`sha256` del cuerpo. Sin SRI, el documento queda
+  marcado como no verificable **dentro de la firma**.
+- **Tests:** `tests/integridad.test.js` — «el manifiesto distingue recursos
+  verificables de no controlados», «los atributos de carga y SRI quedan
+  huellados», «sriDe/sriCoincide calculan el resumen del cuerpo».
+
+### H11 (P2) — pruebas insuficientes de fuentes externas
+
+- **Contrato:** una respuesta externa incorrecta nunca se transforma
+  silenciosamente en datos aparentemente válidos.
+- **Antes:** el parser de la portada del CSN se probaba sólo de pasada y, ante
+  un cambio de estructura, devolvía `[]` en silencio: el documento quedaba con
+  la colección viva vacía, aparentemente válida.
+- **Corrección:** fixture de la portada real
+  (`tests/fixtures/csn-portada-real.html`, capturada 2026-12-16), `parsearPortada`
+  exportado y con avisos por campo ausente; una respuesta no vacía que no produce
+  filas **falla** en `asegurarVivos()` en vez de escribir una colección vacía.
+- **Tests:** `tests/gen-sismos.test.js` — «el parser de la portada contra la
+  respuesta real», «una portada vacía o cambiada no se vuelve datos válidos».
+
+### H12 (P2) — procedencia incorrecta de fechas
+
+- **Contrato:** cada colección informa de su propia procedencia real.
+- **Antes:** `marcaDeRecuperacion()` tomaba la caché más reciente de las dos y la
+  estampaba en ambas, de modo que actualizar los datos vivos cambiaba la fecha de
+  recuperación del catálogo histórico sin que éste se hubiera vuelto a descargar.
+- **Corrección:** `fechasDeRecuperacion()` devuelve `{catalogo, vivos, hayCache}`
+  con la fecha de cada caché; `examples/sismos.lwd` queda regenerado con las dos
+  fechas distintas.
+- **Tests:** `tests/gen-sismos.test.js` — «la procedencia de cada colección es la
+  suya»; `tests/caso-sismos.test.js` — «la fecha de recuperación es
+  determinista» (actualizado para exigir las dos fechas).
+
+### H13 (P2) — protección insuficiente de la rama principal
+
+- **Contrato:** la integración y la publicación están sujetas a controles
+  verificables.
+- **Estado:** ⏳ **pendiente de cuenta.** La API de protección de ramas necesita
+  el permiso de *Administration*, que el token disponible no tiene (respuesta
+  `403 Resource not accessible by personal access token`, con `admin: true` en el
+  reposorio). El paso es manual en
+  <https://github.com/DevPlusBTC/Live-Web-Doc/settings/branches>: exigir CI
+  satisfactoria, una revisión independiente y prohibir el push directo. Hasta
+  entonces, la integración depende de disciplina, no de control.
+
+---
+
 ## AUD-011 — segunda auditoría externa (2026-12-15)
 
 Hallazgos **H1–H7** (bugs reales) + **CI** (higiene) + fuzzing (mejora).
@@ -301,6 +398,21 @@ una copia.
 Pendiente únicamente `twine upload` (requiere token de PyPI).
 
 ---
+
+## Cifras después de la cuarta auditoría (AUD-013)
+
+| Comprobación | Resultado |
+|---|---|
+| `npm test` | **284 tests, 0 fallos** (282 en verde, 2 omitidos) |
+| Suite Python | **39 casos, OK** |
+| Diferenciación JS ↔ Python | **1107 operaciones, 0 diferencias** |
+| Vectores de códec | **20 811 / 20 811 conformes** |
+| Auditoría adversarial | **118 + 12 + 33 + 26 casos, 0 fallos** |
+| Accesibilidad (axe-core, WCAG 2.2 AA) | **0 violaciones** en las 11 demos |
+| Validación integral | **97 comprobaciones, 0 fallos** |
+| Contratos de agente | **11/11** |
+| Presupuesto de tamaño | **65,7 KB** (presupuesto 66 KB) |
+| CI | **5/5 SUCCESS** |
 
 ## Cifras después de la tercera auditoría (AUD-012)
 

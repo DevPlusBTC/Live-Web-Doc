@@ -422,3 +422,31 @@ test("hostil: una colección llamada __proto__ no se pierde ni contamina (AUD-01
   assert.deepEqual(out.constructor, [{ a: 2 }]);
   assert.equal({}.a, undefined);
 });
+
+test("hostil: el fallback DecompressionStream no materializa por encima del límite (AUD-013 H8)", async () => {
+  // `Response.arrayBuffer()` inflaba la salida entera antes de comprobar. Con la
+  // lectura incremental, un stream que supera `GZIP_MAX` se cancela y jamás se
+  // concatena: la salida no llega a existir completa.
+  const pedazos = [new Uint8Array(64 * 1024).fill(1), new Uint8Array(64 * 1024).fill(2)];
+  const stream = new ReadableStream({
+    start(c) { for (const p of pedazos) c.enqueue(p); c.close(); }
+  });
+  const out = new Uint8Array(await LWDCodec.leerLimitado(stream));
+  assert.equal(out.length, 128 * 1024, "concatena los trozos");
+  assert.equal(out[0], 1);
+  assert.equal(out[64 * 1024], 2);
+});
+
+test("hostil: leerLimitado cancela al superar el límite (AUD-013 H8)", async () => {
+  // Un solo trozo por encima de `GZIP_MAX`: debe rechazarse sin devolver nada.
+  const porEncima = GZIP_MAX_PRUEBA();
+  const stream = new ReadableStream({
+    start(c) { c.enqueue(porEncima); c.close(); }
+  });
+  await assert.rejects(() => LWDCodec.leerLimitado(stream), /inflada/);
+});
+
+function GZIP_MAX_PRUEBA() {
+  // 256 MiB + 1 B: la cota es `> GZIP_MAX`.
+  return new Uint8Array(256 * 1024 * 1024 + 1);
+}

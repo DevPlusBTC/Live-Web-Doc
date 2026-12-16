@@ -142,8 +142,24 @@ node tools/integridad.js --verificar --doc doc.lwd     # íntegro / COMPROMETIDO
 
 `data-only` (por defecto) firma el bloque `<lwd-data>`. `--document-manifest`
 firma un manifiesto canónico que cubre esquema, datos, procedencia, contrato de
-agente, vistas y runtime inline, y rechaza bloques duplicados. La verificación no
+agente, vistas, runtime inline, `<style>`, `body` y los **recursos que el
+documento ejecuta o aplica**, y rechaza bloques duplicados. La verificación no
 necesita servidor; la clave pública va incrustada en el `<head>`.
+
+**Alcance del manifiesto (AUD-013 H10).** Huella los `<script src>` y las hojas
+externas **con sus atributos de carga** (`integrity`, `crossorigin`,
+`referrerpolicy`, `async`/`defer`/`nomodule`, `disabled`), no sólo la URL. Pero
+huella la URL y los atributos, **no el contenido del recurso**: el manifiesto no
+descarga lo externo. Por eso el manifiesto lleva una `politica` que distingue:
+
+| `politica` | significado |
+|---|---|
+| `verificables: true` | todos los recursos externos declaran `integrity` (SRI): el documento no depende de contenido no controlado |
+| `verificables: false` | hay recursos sin SRI, listados en `sinIntegridad`: el documento se ejecuta con contenido que la firma **no** cubre |
+
+`sriDe(cuerpo)` y `sriCoincide(integrity, cuerpo)` calculan y comparan el resumen
+`sha384`/`sha256` de un recurso que **sí** tengas local, que es el caso de los
+documentos autocontenidos.
 
 **Verificar con la clave incrustada no acredita la identidad del publicador**
 (quien firma también incrusta la clave): sólo demuestra que los datos no

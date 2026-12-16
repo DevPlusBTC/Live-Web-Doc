@@ -164,7 +164,8 @@ function leerCatalogo() {
  * El identificador del informe (396824) es la clave estable que asigna el CSN.
  * La hora de la portada es **local** (Chile); el catálogo histórico es UTC.
  */
-function parsearPortada(html) {
+function parsearPortada(html, opts) {
+  const avisos = (opts && opts.avisos) || null;
   const filas = [];
   const bloques = html.split(/<tr\b/i).slice(1);
   for (const b of bloques) {
@@ -178,15 +179,27 @@ function parsearPortada(html) {
     const mag = (resto.match(/class="magnitud"\s*>\s*([\d.]+)/i) || [])[1];
     const fechaHora = m[4].trim(); // "2026-12-09 07:47:00"
     const partes = fechaHora.split(/\s+/);
-    filas.push({
+    const fila = {
       id: Number(m[3]),
       fechaLocal: partes[0],
       horaLocal: partes[1] || "",
       lugar: plaza,
       profundidadKm: prof === undefined ? null : Number(prof),
       magnitud: mag === undefined ? null : Number(mag)
-    });
+    };
+    /* AUD-013 (H11): un campo ausente no puede convertirse en un `null` mudo
+     * que el documento presente como dato válido. Se registra el aviso. */
+    if (fila.magnitud == null && avisos) avisos.push("fila " + fila.id + ": sin magnitud");
+    if (fila.profundidadKm == null && avisos) avisos.push("fila " + fila.id + ": sin profundidad");
+    if (!fila.lugar && avisos) avisos.push("fila " + fila.id + ": sin lugar de referencia");
+    filas.push(fila);
     if (filas.length >= 200) break; // tope de la colección viva
+  }
+  /* AUD-013 (H11): una portada no vacía que no produce ninguna fila es el
+   * síntoma de un cambio de estructura. Antes se devolvía `[]` en silencio y
+   * el documento quedaba con la colección viva vacía, aparentemente válida. */
+  if (filas.length === 0 && html.trim() && avisos) {
+    avisos.push("la portada no produjo ninguna fila: ¿cambió la estructura del HTML?");
   }
   return filas;
 }
@@ -198,7 +211,14 @@ function asegurarVivos() {
   }
   console.log("gen:sismos  vivos: descargando " + URL_CSN);
   return descargar(URL_CSN, { maximo: 2 * 1024 * 1024 }).then((buf) => {
-    const vivos = parsearPortada(buf.toString("utf8"));
+    const avisos = [];
+    const vivos = parsearPortada(buf.toString("utf8"), { avisos });
+    /* AUD-013 (H11): una respuesta externa incorrecta no debe transformarse
+     * silenciosamente en datos aparentemente válidos. Sin filas, se falla. */
+    if (!vivos.length) {
+      throw new Error("gen:sismos: la portada no produjo filas (¿estructura cambiada o fuente caída?).");
+    }
+    for (const a of avisos) console.log("gen:sismos  aviso: " + a);
     fs.mkdirSync(DIR_DATASETS, { recursive: true });
     fs.writeFileSync(JSON_VIVOS, JSON.stringify(vivos, null, 2));
     console.log("gen:sismos  vivos: " + vivos.length + " sismos");
@@ -208,7 +228,7 @@ function asegurarVivos() {
 
 /* ---------------- 3. documento ---------------- */
 
-function documento(catalogo, vivos, recuperadoEl) {
+function documento(catalogo, vivos, procedencia) {
   return {
     meta: {
       name: "sismos-chile-1982-2020",
@@ -281,7 +301,7 @@ function documento(catalogo, vivos, recuperadoEl) {
       catalogo: {
         source: "CSN — Chilean Seismic Catalogue 1982–mid-2020 (Zenodo)",
         query: "CHILE_SEISMICITY_RELOCATED.csv · 118.004 filas · columnas: #, year, month, day, hour, minute, seconds, longitude, latitude, depth, rms, magnitude, magnitude_type",
-        retrievedAt: recuperadoEl,
+        retrievedAt: procedencia.catalogo,
         transform:
           "Se normalizaron nombres de columna y se derivaron fecha (ISO, UTC), hora (HH:MM), anio y macrozona (desde la latitud). No se modificó ningún valor.",
         license: "CC-BY-4.0",
@@ -297,7 +317,7 @@ function documento(catalogo, vivos, recuperadoEl) {
       vivos: {
         source: "https://www.sismologia.cl/ (portada, tabla «Últimos sismos»)",
         query: "portada › Últimos sismos · hasta 200 filas",
-        retrievedAt: recuperadoEl,
+        retrievedAt: procedencia.vivos,
         transform: "Se extrajo el identificador del informe, la hora local, el lugar de referencia, la profundidad y la magnitud.",
         license: "CSN (Centro Sismológico Nacional, Universidad de Chile)",
         timezone: "local (Chile)",
@@ -522,15 +542,27 @@ function extraerCSVZip(rutaZip) {
   });
 }
 
-/** Fecha de recuperación determinista: la de la caché más reciente.
+/** Fecha de recuperación determinista, **por colección**.
  *  Un `new Date()` haría que el build no fuera reproducible (y la procedencia
- *  mentiría: «recuperado hoy» aunque la caché no haya cambiado). */
-function marcaDeRecuperacion() {
-  const candidatos = [CSV_CATEGORIA, JSON_VIVOS]
-    .filter((p) => fs.existsSync(p))
-    .map((p) => fs.statSync(p).mtimeMs);
-  if (!candidatos.length) return new Date().toISOString();
-  return new Date(Math.max.apply(null, candidatos)).toISOString();
+ *  mentiría: «recuperado hoy» aunque la caché no haya cambiado).
+ *  AUD-013 (H12): antes se tomaba la caché más reciente de las dos y se la
+ *  estampaba a ambas, de modo que actualizar los datos vivos cambiaba la fecha
+ *  del catálogo histórico sin que este se hubiera vuelto a descargar. Cada
+ *  colección informa de su propia procedencia real; si no hay caché, se marca
+ *  con la fecha del build y se indica que la colección no se recuperó. */
+function fechasDeRecuperacion(rutas) {
+  const csv = (rutas && rutas.catalogo) || CSV_CATEGORIA;
+  const vivos = (rutas && rutas.vivos) || JSON_VIVOS;
+  function deCache(p) {
+    if (!p || !fs.existsSync(p)) return null;
+    return new Date(fs.statSync(p).mtimeMs).toISOString();
+  }
+  const ahora = new Date().toISOString();
+  return {
+    catalogo: deCache(csv) || ahora,
+    vivos: deCache(vivos) || ahora,
+    hayCache: Boolean(deCache(csv) || deCache(vivos))
+  };
 }
 
 async function main() {
@@ -546,13 +578,13 @@ async function main() {
   await asegurarCatalogo();
   const cat = leerCatalogo();
   const vivos = await asegurarVivos();
-  const recuperadoEl = marcaDeRecuperacion();
+  const procedencia = fechasDeRecuperacion();
 
   console.log("gen:sismos  catálogo " + cat.filas.length + " filas · vivos " + vivos.length + " filas");
   const sinMedida = cat.filas.filter((f) => f.magnitud == null).length;
   console.log("gen:sismos  sin magnitud: " + sinMedida);
 
-  const doc = documento(cat.filas, vivos, recuperadoEl);
+  const doc = documento(cat.filas, vivos, procedencia);
   // La fuente intermedia se guarda en datasets/ (no en examples/) para no
   // versionar un JSON de 19 MB: lo que se distribuye es el .lwd ya empaquetado.
   const fuente = path.join(DIR_DATASETS, "sismos-fuente.json");
@@ -561,7 +593,7 @@ async function main() {
   console.log("gen:sismos  caso real generado: examples/sismos.lwd");
 }
 
-module.exports = { extraerCSVZip, marcaDeRecuperacion };
+module.exports = { extraerCSVZip, fechasDeRecuperacion, parsearPortada };
 
 if (require.main === module) {
   main().catch(function (e) {

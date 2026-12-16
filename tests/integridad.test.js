@@ -208,3 +208,52 @@ test("integridad: los comentarios no ocultan recursos del manifiesto", () => {
   assert.equal(m.recursos.scripts.length, 0, "un script comentado no es un recurso");
   assert.ok(m.body, "el body sigue en el manifiesto");
 });
+
+test("integridad: el manifiesto distingue recursos verificables de no controlados (AUD-013 H10)", () => {
+  // Registrar la URL de un script externo no acredita que el contenido siga
+  // siendo el firmado. El manifiesto tiene que decir si el documento es
+  // verificable o depende de recursos externos sin SRI.
+  const con = `<html><head><meta name="livewebdoc-data-sha256" content="x"></head><body>
+    <script src="https://cdn.ejemplo/app.js" integrity="sha384-abc" crossorigin="anonymous"></script>
+  </body></html>`;
+  const sin = `<html><head><meta name="livewebdoc-data-sha256" content="x"></head><body>
+    <script src="https://cdn.ejemplo/app.js"></script>
+    <link rel="stylesheet" href="https://cdn.ejemplo/a.css">
+  </body></html>`;
+  const mCon = I.manifiestoDeDocumento(con);
+  const mSin = I.manifiestoDeDocumento(sin);
+  assert.equal(mCon.politica.verificables, true, "con SRI en todo, es verificable");
+  assert.equal(mSin.politica.verificables, false, "sin SRI, no es verificable");
+  assert.deepEqual(mSin.politica.sinIntegridad.scripts, ["https://cdn.ejemplo/app.js"],
+    "señala el script sin SRI");
+  assert.deepEqual(mSin.politica.sinIntegridad.hojas, ["https://cdn.ejemplo/a.css"],
+    "señala la hoja sin SRI");
+});
+
+test("integridad: los atributos de carga y SRI quedan huellados (AUD-013 H10)", () => {
+  const base = `<html><head><meta name="livewebdoc-data-sha256" content="x"></head><body>
+    <script src="https://cdn.ejemplo/app.js" integrity="sha384-abc"></script>
+  </body></html>`;
+  const casos = {
+    "cambiar el SRI": base.replace('integrity="sha384-abc"', 'integrity="sha384-otro"'),
+    "quitar el SRI": base.replace(' integrity="sha384-abc"', ""),
+    "cambiar crossorigin": base.replace("></script>", ' crossorigin="anonymous"></script>'),
+    "cambiar referrerpolicy": base.replace("></script>", ' referrerpolicy="no-referrer"></script>'),
+    "cambiar async": base.replace("></script>", " async></script>")
+  };
+  const m = I.manifiestoDeDocumento(base);
+  for (const [que, html] of Object.entries(casos)) {
+    assert.notDeepEqual(I.manifiestoDeDocumento(html).recursos, m.recursos,
+      "el manifiesto no detectó: " + que);
+  }
+});
+
+test("integridad: sriDe/sriCoincide calculan el resumen del cuerpo (AUD-013 H10)", () => {
+  const cuerpo = Buffer.from("console.log('hola')");
+  const sri = I.sriDe(cuerpo);
+  assert.ok(/^sha384-/.test(sri), "es un SRI sha384");
+  assert.ok(I.sriCoincide(sri, cuerpo), "el SRI coincide con su cuerpo");
+  assert.ok(!I.sriCoincide(sri, Buffer.from("otro cuerpo")), "no coincide con otro cuerpo");
+  assert.ok(!I.sriCoincide("sha384-abc", cuerpo), "un SRI arbitrario no valida");
+  assert.ok(I.sriCoincide(I.sriDe(cuerpo, "sha256"), cuerpo), "admite sha256");
+});

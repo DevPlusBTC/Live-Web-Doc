@@ -17,7 +17,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFileSync } = require("child_process");
-const { extraerCSVZip } = require("../tools/gen-sismos.js");
+const { extraerCSVZip, parsearPortada } = require("../tools/gen-sismos.js");
+const RAIZ = path.join(__dirname, "..");
 
 /* --- ZIP «store» (sin compresión) en Node puro, para no depender de `zip` --- */
 const CRCT = (() => {
@@ -97,4 +98,72 @@ test("gen-sismos: extrae el CSV aunque el zip lleve un directorio raíz", () => 
   const sacado = extraerCSVZip(temporal).toString("utf8");
   assert.equal(sacado, csv, "saca el CSV del miembro anidado");
   fs.rmSync(path.dirname(temporal), { recursive: true, force: true });
+});
+
+test("gen-sismos: la procedencia de cada colección es la suya (AUD-013 H12)", () => {
+  // Antes la fecha de recuperación era la de la caché más reciente de las dos,
+  // estampada en ambas: actualizar los vivos cambiaba la fecha del catálogo sin
+  // que este se hubiera vuelto a descargar.
+  const { fechasDeRecuperacion } = require("../tools/gen-sismos.js");
+  assert.equal(typeof fechasDeRecuperacion, "function", "fechasDeRecuperacion exportada");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lwd-prov-"));
+  const csv = path.join(dir, "csv.txt");
+  const vivos = path.join(dir, "vivos.json");
+  const antes = new Date("2020-01-01T00:00:00Z").getTime() / 1000;
+  const despues = new Date("2026-01-01T00:00:00Z").getTime() / 1000;
+  fs.writeFileSync(csv, "x");
+  fs.writeFileSync(vivos, "{}");
+  fs.utimesSync(csv, antes, antes);
+  fs.utimesSync(vivos, despues, despues);
+
+  const r = fechasDeRecuperacion({ catalogo: csv, vivos });
+  assert.equal(r.catalogo, "2020-01-01T00:00:00.000Z", "el catálogo conserva su fecha");
+  assert.equal(r.vivos, "2026-01-01T00:00:00.000Z", "los vivos conservan la suya");
+  assert.equal(r.hayCache, true);
+
+  // Sin caché: la fecha es la del build y se marca que no hubo recuperación.
+  const sin = fechasDeRecuperacion({ catalogo: path.join(dir, "no.csv"), vivos: path.join(dir, "no.json") });
+  assert.equal(sin.hayCache, false);
+  assert.ok(!Number.isNaN(Date.parse(sin.catalogo)), "aun sin caché es una fecha válida");
+
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("gen-sismos: el parser de la portada contra la respuesta real (AUD-013 H11)", () => {
+  // Fixture capturada de https://www.sismologia.cl/ (2026-12-16). Sin ella, un
+  // cambio de estructura en la fuente pasaba desapercibido.
+  const ruta = path.join(RAIZ, "tests", "fixtures", "csn-portada-real.html");
+  if (!fs.existsSync(ruta)) return; // un clon sin la fixture no falla
+  const html = fs.readFileSync(ruta, "utf8");
+  const avisos = [];
+  const filas = parsearPortada(html, { avisos });
+  assert.ok(filas.length > 0, "la portada real produce filas");
+  assert.ok(filas.length <= 200, "respeta el tope de la colección viva");
+  for (const f of filas) {
+    assert.equal(typeof f.id, "number");
+    assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(f.fechaLocal), "fecha local con forma: " + f.fechaLocal);
+    assert.ok(f.lugar && f.lugar.length > 0, "la plaza se interpreta");
+  }
+  assert.deepEqual(avisos, [], "la portada real no produce avisos: " + avisos.join(", "));
+});
+
+test("gen-sismos: una portada vacía o cambiada no se vuelve datos válidos (AUD-013 H11)", () => {
+  const vacia = [];
+  assert.deepEqual(parsearPortada("", { avisos: vacia }), [], "vacía: sin filas");
+  assert.deepEqual(vacia, [], "vacía: sin aviso (no hay respuesta que interpretar)");
+
+  const cambiada = [];
+  const html = "<html><body><table><tr><td>sin enlace de informe</td></tr></table></body></html>";
+  assert.deepEqual(parsearPortada(html, { avisos: cambiada }), [], "estructura cambiada: sin filas");
+  assert.ok(cambiada.some((a) => /no produjo ninguna fila/.test(a)),
+    "el cambio de estructura se registra: " + cambiada.join(", "));
+
+  const rota = [];
+  const conCamposAusentes = "<html><body><table><tr>" +
+    '<td><a href="/sismicidad/informes/2026/12/1.html">2026-12-09 07:47:00</a><br></td>' +
+    "<td></td><td class=\"magnitud\"></td></tr></table></body></html>";
+  const filas = parsearPortada(conCamposAusentes, { avisos: rota });
+  assert.equal(filas.length, 1, "la fila existe");
+  assert.ok(rota.some((a) => /sin magnitud/.test(a)), "el campo ausente se avisa");
+  assert.ok(rota.some((a) => /sin lugar/.test(a)), "la plaza ausente se avisa");
 });

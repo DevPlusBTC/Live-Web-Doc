@@ -193,8 +193,8 @@ Medido con 5.000 filas × 7 columnas (Node 20):
 ### Peso
 
 El runtime viaja inline (autocontenido) y el build lo minifica con `terser`
-(sólo dependencia de desarrollo): **65,1 KB** (codec 15,3 · core 28,8 ·
-runtime 8,6 · transporte 7,8 · stream 2,4 · persist 2,3). Un documento pequeño
+(sólo dependencia de desarrollo): **65,7 KB** (codec 15,6 · core 28,8 ·
+runtime 8,6 · transporte 8,0 · stream 2,4 · persist 2,3). Un documento pequeño
 queda en 64–68 KB; el caso real (118.004 filas) en **3.373,0 KB** (gzip
 2.474,4 · brotli 2.459,9).
 
@@ -204,7 +204,7 @@ Toda limitación declarada está comprobada; nada queda como enunciado.
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | **274 tests, 0 fallos** (272 en verde, 2 omitidos) |
+| `npm test` | **284 tests, 0 fallos** (282 en verde, 2 omitidos) |
 | e2e en navegador (Chromium 159, Firefox 159 y WebKit 2.48) | **44/44** en Chromium y WebKit; Firefox verificado por scripts |
 | `web-platform-tests` (`wpt/`) | **99 pruebas, 0 fallos** con **los dos harnesses** y en los tres motores |
 | Diferencial shim ↔ harness real de WPT | **25 casos, acuerdo** en los tres motores |

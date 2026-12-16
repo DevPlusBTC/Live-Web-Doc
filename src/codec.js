@@ -875,6 +875,41 @@
     if (bytes.byteLength > GZIP_MAX) err("salida inflada demasiado grande");
   }
 
+  /* AUD-013 (H8): `Response.arrayBuffer()` materializa **toda** la salida antes
+   * de poder comprobarla, así que una bomba inflada a gigabytes agota la
+   * memoria de la pestaña antes de que el límite actúe. Aquí se lee por bloques
+   * con `getReader()`, se suman los bytes al vuelo y se cancela el stream en
+   * cuanto la suma supera `GZIP_MAX`: la salida nunca llega a materializarse
+   * entera por encima del límite. */
+  function leerLimitado(stream) {
+    var Lector = stream.getReader();
+    var trozos = [];
+    var total = 0;
+    return (function siguiente() {
+      return Lector.read().then(function (paso) {
+        if (paso.done) {
+          var out = new Uint8Array(total);
+          var pos = 0;
+          for (var i = 0; i < trozos.length; i++) {
+            out.set(trozos[i], pos);
+            pos += trozos[i].length;
+          }
+          return out.buffer;
+        }
+        total += paso.value.byteLength;
+        if (total > GZIP_MAX) {
+          return Lector.cancel().then(function () {
+            err("salida inflada demasiado grande");
+          }, function () {
+            err("salida inflada demasiado grande");
+          });
+        }
+        trozos.push(paso.value);
+        return siguiente();
+      });
+    })();
+  }
+
   function ungzip(input) {
     var bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
     if (typeof require === "function") {
@@ -908,7 +943,7 @@
       var stream = new Blob([bytes]).stream().pipeThrough(ds);
       // La API de streams no admite `maxOutputLength`: se lee por bloques y se
       // aborta en cuanto la suma supera `GZIP_MAX`.
-      return new Response(stream).arrayBuffer().then(function (buf) {
+      return leerLimitado(stream).then(function (buf) {
         limitarInflado(new Uint8Array(buf));
         return buf;
       });
@@ -984,6 +1019,7 @@
     gzip: gzip,
     ungzip: ungzip,
     inflateGzip: inflateGzip,
+    leerLimitado: leerLimitado,
     pack: pack,
     unpack: unpack,
     packState: packState,

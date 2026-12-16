@@ -406,3 +406,44 @@ test("cifrado: números de mensaje no enteros, negativos o inseguros se descarta
   await new Promise((r) => setTimeout(r, 30));
   assert.deepEqual(vistos, [], "sólo enteros no negativos y exactos");
 });
+
+test("cifrado: un ciphertext inválido no envenena la ventana anti-replay (AUD-013 H9)", async () => {
+  // Antes el número se registraba antes de descifrar: un sobre inválido con `n`
+  // alto movía `maxN` y dejaba fuera de ventana a los mensajes legítimos que
+  // llegaran después. El estado anti-replay sólo puede cambiar al autenticar.
+  const clave = await T.derivarClave("frase-secreta", "demo");
+  const vistos = [];
+  let manejador = null;
+  T.cifrarRecepcion(clave, (fn) => { manejador = fn; }, { sesion: "s1", ventana: 1000 })((m) => vistos.push(m));
+  // Sobre auténtico en n=0.
+  let bueno = null;
+  await T.cifrarEnvio(clave, (s) => { bueno = s; }, { emisor: "a", sesion: "s1" })({ hola: 1 });
+  manejador(bueno);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(vistos, [{ hola: 1 }], "el sobre válido se entrega");
+
+  // Un ciphertext inválido con n=999: no debe tocar el estado.
+  manejador(JSON.stringify({ v: 1, n: 999, sesion: "s1", datos: "AAECAw==" }));
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(vistos, [{ hola: 1 }], "el inválido no se entrega");
+
+  // Un sobre legítimo con n=1 (muy por debajo del 999 supuesto) sigue entrando.
+  let siguiente = null;
+  await T.cifrarEnvio(clave, (s) => { siguiente = s; }, { emisor: "a", sesion: "s1", contador: 1 })({ hola: 2 });
+  manejador(siguiente);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(vistos, [{ hola: 1 }, { hola: 2 }], "la ventana no fue envenenada");
+});
+
+test("cifrado: dos repetidos concurrentes del mismo n sólo se entregan una vez (AUD-013 H9)", async () => {
+  const clave = await T.derivarClave("frase-secreta", "demo");
+  let sobre = null;
+  await T.cifrarEnvio(clave, (s) => { sobre = s; }, { emisor: "a", sesion: "s1" })({ hola: 1 });
+  const vistos = [];
+  let manejador = null;
+  T.cifrarRecepcion(clave, (fn) => { manejador = fn; }, { sesion: "s1" })((m) => vistos.push(m));
+  manejador(sobre);
+  manejador(sobre);
+  await new Promise((r) => setTimeout(r, 40));
+  assert.deepEqual(vistos, [{ hola: 1 }], "la reserva impide el duplicado concurrente");
+});

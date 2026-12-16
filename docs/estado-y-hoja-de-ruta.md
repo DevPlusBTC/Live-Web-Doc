@@ -44,6 +44,29 @@ Estado al cierre del P0 de producción y del caso de uso real.
 
 La auditoría adversarial se ejecuta con `npm run audit` (189 casos, 0 fallos).
 
+### 2.4 Cuarta auditoría externa (2026-12-16, AUD-013)
+
+Veredicto del auditor: **no aprobado para cierre de seguridad**. El informe
+reabre la lista anterior (nuestros H1–H7) y añade seis hallazgos; tres de ellos
+profundizan correcciones ya hechas y tres son nuevos.
+
+**Sobre «los mismos issues»:** el informe no es una auditoría nueva del código,
+es la lista de AUD-012 más seis hallazgos. Su propia tabla de revisión marca
+H1/H2/H6 como **corregidos** y el resto como «corrección incompleta» o
+«parcial», que es exactamente lo que señalan los nuevos H8/H9/H10:
+profundizan H3 (gzip), H5 (transporte) y H4 (manifiesto). No son regresiones.
+
+| Hallazgo | Prioridad | Estado | Corrección |
+|---|---|---|---|
+| H8 descompresión sin límite efectivo en navegador | P1 | ✅ | el fallback `DecompressionStream` lee por bloques con `getReader()`, acumula bytes al vuelo y **cancela** al superar `GZIP_MAX`: ya no materializa la salida entera antes de comprobar |
+| H9 envenenamiento de la ventana anti-replay | P1 | ✅ | el número pasa por un estado `pendientes` y sólo se confirma al autenticar: un ciphertext inválido con `n` alto ya no mueve `maxN`; se mantiene la reserva concurrente |
+| H10 integridad incompleta de recursos externos | P1 | ✅ | el manifiesto huella los atributos de carga y SRI (`integrity`, `crossorigin`, `referrerpolicy`, `async`, `defer`, `nomodule`) y distingue `politica.verificables` de los recursos sin SRI; `sriDe`/`sriCoincide` calculan y comparan el resumen |
+| H11 pruebas insuficientes de fuentes externas | P2 | ✅ | fixture de la portada real (`tests/fixtures/csn-portada-real.html`), parser exportado y avisos por campo ausente; una respuesta no vacía que no produce filas **falla** en vez de dejar la colección vacía |
+| H12 procedencia incorrecta de fechas | P2 | ✅ | `fechasDeRecuperacion()` da una fecha **por colección**: el catálogo histórico ya no cambia de fecha al actualizar los vivos |
+| H13 protección insuficiente de la rama principal | P2 | ⏳ | requiere la cuenta (el token no tiene permiso de *Administration*); se documenta el procedimiento y queda como paso manual |
+
+El detalle por hallazgo está en `docs/registro-de-verificacion.md`.
+
 ### 2.3 Tercera auditoría externa (2026-12-16, AUD-012)
 
 Veredicto: **aprobación condicionada** — el producto **no** debe declararse seguro
@@ -110,6 +133,16 @@ el documento ejecuta (H4), el transporte exige `emisor` y valida los contadores
 accesibilidad se mide con axe-core (H7). Ver el
 [registro de verificación](registro-de-verificacion.md#aud-012--tercera-auditoría-externa-2026-12-16).
 
+**`main` (sin versionar todavía)** cierra los cinco hallazgos de la **cuarta
+auditoría externa (AUD-013)** que son código: la descompresión del fallback del
+navegador deja de materializar la salida entera (H8), un ciphertext inválido ya
+no envenena la ventana anti-replay (H9), el manifiesto huella los atributos de
+carga y el SRI y distingue recursos verificables de no controlados (H10), el
+parser de la portada tiene fixture real y avisa ante cambios de estructura
+(H11) y cada colección informa de su propia fecha de recuperación (H12). H13
+(protección de `main`) es un paso de cuenta. Ver el
+[registro de verificación](registro-de-verificacion.md#aud-013--cuarta-auditoría-externa-2026-12-16).
+
 **`v0.2.2`** (tag `v0.2.2` → `eb64e6a`) cierra las correcciones de
 consistencia encontradas por el **fuzzing general** nuevo (`tools/fuzz.js`) y
 por la verificación del paquete instalado: la firma de estado ya no depende del
@@ -159,6 +192,13 @@ comprobaciones).
 
 **Pendiente de cuenta (requiere tus credenciales, no código):**
 
+- **Proteger `main`** (AUD-013 H13): exigir CI satisfactoria, una revisión
+  independiente y prohibir el push directo. La API de protección de ramas necesita
+  el permiso de *Administration*, que el token disponible no tiene: es un paso de
+  <https://github.com/DevPlusBTC/Live-Web-Doc/settings/branches>. Hasta que se
+  active, la integración depende de disciplina, no de control.
+- **Revocar el token de GitHub** usado para crear la Release (mismo sitio que
+  arriba, en *Personal access tokens*).
 - **Imagen de social preview** (`assets/social-preview.png`): solo se sube a mano
   en Settings → *Social preview*; la API no la admite.
 
