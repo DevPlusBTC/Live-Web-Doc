@@ -193,7 +193,7 @@ Pendiente únicamente `twine upload` (requiere token de PyPI).
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | **261 tests, 0 fallos** (259 en verde, 2 omitidos) |
+| `npm test` | **262 tests, 0 fallos** (260 en verde, 2 omitidos) |
 | Suite Python | **39 casos, OK** |
 | Vectores JS↔referencia | **20 811 / 20 811 conformes** |
 | Diferenciación JS ↔ Python | **1107 operaciones, 0 diferencias** |

@@ -150,6 +150,17 @@ necesita servidor; la clave pública va incrustada en el `<head>`.
 cambiaron. Para afirmar identidad, verifica con una clave obtenida por un canal
 externo y confiable: `--verificar --doc doc.lwd --clave pub.json`.
 
+La librería separa las dos cuestiones (antes iban juntas en `verificar`):
+
+| función | comprueba | necesita clave |
+|---|---|---|
+| `comprobarIntegridad(html)` | que la huella incrustada coincide con los datos | no |
+| `comprobarFirma(html, clavePublica?)` | que la firma es de esa clave | sí |
+| `verificar(html, clavePublica?)` | ambas, con el mensaje de la firma si falta | sí |
+
+Así, «los datos no cambiaron» y «quién los publicó» se declaran por separado:
+una firma válida no es una identidad verificada.
+
 La firma es optativa (un `.lwd` sin firmar sigue siendo válido), y la procedencia
 sigue siendo autodeclarada.
 

@@ -133,3 +133,22 @@ test("integridad: un documento sin firma lo dice con claridad", async () => {
   assert.equal(r.ok, false);
   assert.match(r.motivo, /no lleva firma/);
 });
+
+test("integridad: integridad y publicador son comprobaciones distintas", async () => {
+  const par = await I.generarClaves();
+  const html = await I.firmar(await documento(), par.privateKey);
+  // La huella se comprueba sin clave: es integridad, no identidad.
+  const integra = await I.comprobarIntegridad(html);
+  assert.equal(integra.ok, true, integra.motivo);
+  // Sin firma no hay publicador que atribuir, aunque la huella esté.
+  const sinFirma = html.replace(/<meta name="livewebdoc-signature" content="[^"]*">\n/, "");
+  assert.equal((await I.comprobarIntegridad(sinFirma)).ok, true, "la huella no depende de la firma");
+  assert.equal((await I.comprobarFirma(sinFirma)).ok, false, "sin firma no hay identidad");
+  // Una clave ajena no verifica la firma, pero la huella sigue siendo válida.
+  const otra = await I.generarClaves();
+  assert.equal((await I.comprobarFirma(html, otra.publicKey)).ok, false, "clave ajena");
+  assert.equal((await I.comprobarIntegridad(html)).ok, true, "la huella es independiente de la clave");
+  // Un documento sin huella declarada no puede corroborarse.
+  const sinHuella = html.replace(/<meta name="livewebdoc-data-sha256" content="[^"]*">\n/, "");
+  assert.equal((await I.comprobarIntegridad(sinHuella)).ok, false, "sin huella no hay integridad");
+});

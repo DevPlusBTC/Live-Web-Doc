@@ -187,19 +187,35 @@ async function firmar(html, clavePrivada, modo) {
  * Verifica la firma del documento.
  * @returns {Promise<{ok: boolean, motivo: string, huella: string}>}
  */
-async function verificar(html, clavePublica) {
+/* Integridad: los datos no han cambiado respecto de la huella incrustada.
+ * No dice **quién** los publicó; eso es `comprobarFirma`. Quien firma no
+ * necesita clave ninguna: la huella va en el propio documento. */
+async function comprobarIntegridad(html) {
   const bloque = extraerBloqueDatos(html);
   const huella = sha256Hex(bloque);
   const mSha = meta(html, NAMES.sha);
+  if (!mSha) {
+    return { ok: false, motivo: "el documento no declara huella de datos.", huella: huella };
+  }
+  if (mSha !== huella) {
+    return { ok: false, motivo: "la huella incrustada no coincide con los datos.", huella: huella };
+  }
+  return { ok: true, motivo: "la huella coincide con los datos.", huella: huella };
+}
+
+/* Identidad de publicador: la firma prueba que quien posee la clave privada
+ * firmó este documento. Que esa clave pertenezca a quien dice ser el
+ * publicador es una **decisión de confianza** que toma quien llama (por eso la
+ * clave pública puede pasarse por argumento). Una firma válida no es una
+ * identidad verificada. */
+async function comprobarFirma(html, clavePublica) {
+  const bloque = extraerBloqueDatos(html);
+  const huella = sha256Hex(bloque);
   const mFirma = meta(html, NAMES.signature);
-  const mClave = meta(html, NAMES.key);
   if (!mFirma) return { ok: false, motivo: "el documento no lleva firma.", huella: huella };
-  const claveJwk = clavePublica || (mClave ? JSON.parse(mClave) : null);
+  const claveJwk = clavePublica || (meta(html, NAMES.key) ? JSON.parse(meta(html, NAMES.key)) : null);
   if (!claveJwk) {
     return { ok: false, motivo: "el documento no lleva clave pública y no se ha pasado una.", huella: huella };
-  }
-  if (mSha && mSha !== huella) {
-    return { ok: false, motivo: "la huella incrustada no coincide con los datos.", huella: huella };
   }
   const clave = await importarPublica(claveJwk);
   const verificarSobre = (bytes) => subtle.verify({ name: "ECDSA", hash: "SHA-256" }, clave,
@@ -220,6 +236,19 @@ async function verificar(html, clavePublica) {
   return { ok: ok, motivo: ok ? "los datos coinciden con la firma." : "la firma no es válida para estos datos.", huella: huella };
 }
 
+/* Ambas comprobaciones. Se evalúan las dos y se prioriza el mensaje de la
+ * firma (sin firma no hay publicador que atribuir), preservando el motivo
+ * concreto de la huella cuando la firma sí existe. */
+async function verificar(html, clavePublica) {
+  const firma = await comprobarFirma(html, clavePublica);
+  if (!firma.ok) return firma;
+  const integridad = await comprobarIntegridad(html);
+  if (!integridad.ok) {
+    return Object.assign({}, firma, { ok: false, motivo: integridad.motivo });
+  }
+  return firma;
+}
+
 function meta(html, name) {
   const re = new RegExp('<meta name="' + name + '" content=("([^"]*)"|\'([^\']*)\')>');
   const m = re.exec(html);
@@ -236,6 +265,7 @@ module.exports = {
   extraerBloqueDatos: extraerBloqueDatos, huellaDatos: huellaDatos,
   manifiestoDeDocumento: manifiestoDeDocumento,
   generarClaves: generarClaves, firmar: firmar, verificar: verificar,
+  comprobarIntegridad: comprobarIntegridad, comprobarFirma: comprobarFirma,
   sha256Hex: sha256Hex
 };
 
