@@ -20,10 +20,10 @@ const RAIZ = path.join(__dirname, "..");
  * en paralelo no puedan elegir el mismo. */
 let PUERTO = 0;
 
-function arrancar(conClave) {
+function arrancar() {
   return new Promise((resolve, reject) => {
     const env = Object.assign({}, process.env);
-    if (conClave) env.LWD_VISOR_KEY = "prueba-de-visor";
+    delete env.LWD_VISOR_KEY;
     const p = spawn(process.execPath,
       [path.join(RAIZ, "tools", "serve.js"), path.join(RAIZ, "examples"), "0"],
       { stdio: ["ignore", "pipe", "pipe"], env });
@@ -58,60 +58,45 @@ test("visor: existe, usa sandbox sin allow-same-origin y se sirve por HTTP", asy
     assert.ok(sandbox, "el iframe declara sandbox");
     assert.match(sandbox[1], /allow-scripts/, "el sandbox permite scripts");
     assert.doesNotMatch(sandbox[1], /allow-same-origin/, "sin allow-same-origin no hay origen compartido");
-    // El visor pide una capacidad HMAC para que el servidor relaje el enmarcado.
-    assert.match(r.body, /visor-clave/);
+    // 0.2.3: ya no hay capacidad que pedir; el enmarcado lo permite el origen.
+    assert.doesNotMatch(r.body, /visor-clave/, "el visor ya no pide capacidad");
   } finally {
     srv.p.kill();
   }
 });
 
-test("visor: sin clave no se relaja el enmarcado (AUD-011)", async () => {
+test("visor: el enmarcado se restringe al mismo origen (0.2.3)", async () => {
   const srv = await arrancar();
   try {
+    // El visor y el documento comparten origen: el documento puede enmarcarse
+    // por el visor, pero no por una página externa.
     const normal = await get("/informe.lwd");
-    assert.match(normal.headers["content-security-policy"] || "", /frame-ancestors 'none'/,
-      "el documento normal no se puede enmarcar");
+    assert.match(normal.headers["content-security-policy"] || "", /frame-ancestors 'self'/,
+      "el documento se puede enmarcar desde el mismo origen");
     assert.equal(normal.headers["x-frame-options"], "SAMEORIGIN");
 
-    // `?visor=1` por sí solo ya no basta: era un bypass directo del confinamiento.
-    const viejo = await get("/informe.lwd?visor=1");
-    assert.match(viejo.headers["content-security-policy"] || "", /frame-ancestors 'none'/,
-      "un parámetro arbitrario no puede quitar frame-ancestors");
-    assert.equal(viejo.headers["x-frame-options"], "SAMEORIGIN");
+    // Un parámetro arbitrario no cambia las protecciones.
+    const conParams = await get("/informe.lwd?visor=1&clave-visor=" + "0".repeat(128));
+    assert.match(conParams.headers["content-security-policy"] || "", /frame-ancestors 'self'/,
+      "un parámetro arbitrario no puede cambiar el enmarcado");
+    assert.equal(conParams.headers["x-frame-options"], "SAMEORIGIN");
 
+    // La capacidad pública desapareció: ya no hay nada que un tercero pueda pedir.
     const clave = await get("/visor-clave");
-    assert.equal(clave.status, 404, "sin LWD_VISOR_KEY no se emiten claves");
+    assert.equal(clave.status, 404, "no existe el extremo de capacidades");
   } finally {
     srv.p.kill();
   }
 });
 
-test("visor: con clave válida el documento aislado se sirve enmarcable", async () => {
-  const srv = await arrancar(true);
+test("visor: el visor se sirve con frame-src 'self' y sin allow-same-origin", async () => {
+  const srv = await arrancar();
   try {
-    const clave = await get("/visor-clave");
-    assert.equal(clave.status, 200, "se emite una clave");
-    const token = JSON.parse(clave.body).clave;
-    assert.match(token, /^[0-9a-f]{64}\.[0-9a-f]{64}$/, "clave.token");
-
-    const aislado = await get("/informe.lwd?clave-visor=" + token);
-    assert.equal(aislado.status, 200);
-    assert.doesNotMatch(aislado.headers["content-security-policy"] || "", /frame-ancestors/,
-      "el visor necesita enmarcarlo");
-    assert.equal(aislado.headers["x-frame-options"], undefined, "sin X-Frame-Options en el visor");
-  } finally {
-    srv.p.kill();
-  }
-});
-
-test("visor: una clave ajena o manipulada no abre el enmarcado", async () => {
-  const srv = await arrancar(true);
-  try {
-    const falso = "0".repeat(64) + "." + "0".repeat(64);
-    const r = await get("/informe.lwd?clave-visor=" + falso);
-    assert.match(r.headers["content-security-policy"] || "", /frame-ancestors 'none'/,
-      "clave inválida: se mantiene el confinamiento");
-    assert.equal(r.headers["x-frame-options"], "SAMEORIGIN");
+    const r = await get("/visor.html");
+    assert.equal(r.status, 200);
+    assert.match(r.headers["content-security-policy"] || "", /frame-src 'self'/,
+      "el visor tiene que poder enmarcar el documento");
+    assert.match(r.headers["x-frame-options"], /SAMEORIGIN/, "el visor tampoco es enmarqueable desde fuera");
   } finally {
     srv.p.kill();
   }

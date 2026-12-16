@@ -234,7 +234,18 @@ function crudo(...partes) {
 function aU32(n) { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n, true); return b; }
 function aU16(n) { const b = new Uint8Array(2); new DataView(b.buffer).setUint16(0, n, true); return b; }
 function aU8(n) { return new Uint8Array([n & 0xff]); }
-function aAscii(s) { return new Uint8Array(Array.from(s, (c) => c.charCodeAt(0))); }
+/* ASCII/latin1 de **exactamente** `s.length` bytes. `charCodeAt` sobre un
+ * carácter no BMP daría un valor de 16 bits (y `& 0xff` lo truncaría en silencio,
+ * desalineando el vector), así que se rechaza en vez de callar. */
+function aAscii(s) {
+  const b = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c > 0xff) throw new Error("aAscii: carácter no latin1 en " + JSON.stringify(s));
+    b[i] = c;
+  }
+  return b;
+}
 const CAB = new Uint8Array([...aAscii("LWD2C"), ...aU8(2)]);
 
 test("hostil: un buffer truncado se rechaza con error controlado", () => {
@@ -272,6 +283,65 @@ test("hostil: la suma filas×campos se rechaza antes de reservar columnas", () =
   assert.throws(() => LWDCodec.decodeColumnar(buf), /celdas/);
 });
 
+/* Cabeceras de `nCols` colecciones, cada una con `nFields` campos T_NULL (sin
+ * payload). `Array.from(..., () => [..])` produce arrays de arrays: al aplanar,
+ * `Uint8Array.set` desplaza los bytes y corrompe el vector, así que se usa
+ * `push`. Los nombres son de **un byte** (`String.fromCharCode(97 + c)`) porque
+ * el `nameLen` se escribe como u16: un nombre de dos bytes desalinearía todo.
+ *
+ * El formato es secuencial: el lector consume los campos de una colección antes
+ * de pasar a la siguiente, así que el vector tiene que traerlos todos. */
+function cabeceras(nCols, nRows, nFields) {
+  const partes = [];
+  for (let c = 0; c < nCols; c++) {
+    partes.push(aU16(1), aAscii(String.fromCharCode(97 + c)), aU32(nRows), aU16(nFields));
+    for (let f = 0; f < nFields; f++) partes.push(aU16(1), aAscii("v"), aU8(0));
+  }
+  return partes;
+}
+
+test("hostil: el presupuesto global de filas se aplica al documento, no a cada colección", () => {
+  // 3 colecciones de 1.500.000 filas: cada una pasa `filas` (2 M), pero juntas
+  // suman 4.500.000, por encima de `filasTotal` (4 M). AUD-012 (H2): sin
+  // límite global, el documento entero se reserva sin cota agregada.
+  const nCols = 3, nRows = 1500000, nFields = 1;
+  const partes = [CAB, aU32(nCols), ...cabeceras(nCols, nRows, nFields)];
+  assert.throws(() => LWDCodec.decodeColumnar(crudo(...partes)),
+    /presupuesto global de filas/);
+});
+
+test("hostil: el presupuesto global de celdas se aplica al documento", () => {
+  // 4 colecciones de 1.000.000 filas x 4 campos: cada una cabe en `celdas` (5 M)
+  // y en `filas` (2 M), y las filas suman exactamente `filasTotal` (4 M), pero
+  // las celdas suman 16 M, por encima de `celdasTotal` (12 M).
+  const nCols = 4, nRows = 1000000, nFields = 4;
+  const partes = [CAB, aU32(nCols), ...cabeceras(nCols, nRows, nFields)];
+  assert.throws(() => LWDCodec.decodeColumnar(crudo(...partes)),
+    /presupuesto global de celdas/);
+});
+
+test("hostil: un documento legítimo con varias colecciones sigue decodificándose", () => {
+  // El caso real (118.004 filas en `catalogo`) cabe de sobra.
+  const nCols = 2, nRows = 100, nFields = 3;
+  // Bitmap de 13 bytes (100 filas): el bit 0 a 0 deja la fila 0 con valor y el
+  // resto a 1 las marca como nulas. El bitmap va antes de los valores.
+  const bitmap = new Uint8Array(13).fill(0xff);
+  bitmap[0] = 0xfe;
+  const partes = [CAB, aU32(nCols)];
+  for (let c = 0; c < nCols; c++) {
+    partes.push(aU16(1), aAscii(String.fromCharCode(97 + c)), aU32(nRows), aU16(nFields));
+    for (let f = 0; f < nFields; f++) {
+      partes.push(aU16(1), aAscii("v"), aU8(4), aU8(0), bitmap, aU32(1), aAscii("x"));
+    }
+  }
+  const out = LWDCodec.decodeColumnar(crudo(...partes));
+  assert.equal(Object.keys(out).length, nCols);
+  assert.equal(out["a"].length, nRows);
+  assert.equal(out["b"].length, nRows);
+  assert.equal(out["a"][0].v, "x", "la fila 0 conserva su valor");
+  assert.equal(out["a"][1].v, null, "las demás son nulas");
+});
+
 test("hostil: varint de más de cinco bytes se rechaza", () => {
   const buf = crudo(CAB, aU32(1), aU16(1), aAscii("t"), aU32(1), aU16(1),
     aU16(1), aAscii("v"), aU8(4), aU8(1), aU8(0x00),
@@ -298,4 +368,57 @@ test("hostil: rle con valor distinto de 0/1 se rechaza", () => {
 test("hostil: bytes sobrantes al final se rechazan", () => {
   const completo = new Uint8Array(LWDCodec.encodeColumnar({ t: [{ a: 1 }] }));
   assert.throws(() => LWDCodec.decodeColumnar(crudo(completo, aU8(0))), /sobrantes/);
+});
+
+test("hostil: una bomba gzip se rechaza sin inflar más de la cuenta (AUD-012 H3)", async () => {
+  // 300 MB de ceros comprimidos en ~300 KB: sin cota, `gunzipSync` reservaría
+  // 300 MB antes de poder comprobar nada. La cota debe cortar antes.
+  const zlib = require("node:zlib");
+  const bomba = zlib.gzipSync(Buffer.alloc(300 * 1024 * 1024, 0));
+  assert.ok(bomba.length < 1024 * 1024, "la bomba debe ser pequeña en disco");
+  await assert.rejects(() => LWDCodec.ungzip(new Uint8Array(bomba)), /TOO_LARGE|inflada/);
+});
+
+test("hostil: un gzip corrupto se rechaza con error controlado", async () => {
+  const malo = new Uint8Array([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff, 1, 2, 3, 4, 5, 6, 7, 8]);
+  await assert.rejects(() => LWDCodec.ungzip(malo));
+});
+
+test("ungzip sigue sirviendo un gzip legítimo", async () => {
+  const zlib = require("node:zlib");
+  const gz = new Uint8Array(zlib.gzipSync(Buffer.from("hola LiveWebDoc")));
+  const out = await LWDCodec.ungzip(gz);
+  assert.equal(Buffer.from(out).toString(), "hola LiveWebDoc");
+});
+
+test("hostil: los nombres __proto__/constructor/prototype sobreviven al roundtrip (AUD-012 H6)", () => {
+  // En JS, `obj["__proto__"] = v` no crea una propiedad: invoca el setter
+  // heredado y el valor se pierde. El decodificador debe crear la propiedad de
+  // datos con `defineProperty`, igual que Python trata la clave como un string.
+  const fila = Object.create(null);
+  Object.defineProperty(fila, "__proto__", { value: 1, enumerable: true, writable: true, configurable: true });
+  fila.constructor = 2;
+  fila.prototype = 3;
+  fila.normal = 4;
+  const out = LWDCodec.decodeColumnar(LWDCodec.encodeColumnar({ t: [fila] }));
+  const decodificada = out.t[0];
+  assert.deepEqual(Object.getOwnPropertyNames(decodificada).sort(),
+    ["__proto__", "constructor", "normal", "prototype"], "las cuatro claves quedan");
+  assert.equal(decodificada["__proto__"], 1);
+  assert.equal(decodificada.constructor, 2);
+  assert.equal(decodificada.prototype, 3);
+  assert.equal(decodificada.normal, 4);
+  // Y no se contamina el prototipo global.
+  assert.equal({}.normal, undefined);
+});
+
+test("hostil: una colección llamada __proto__ no se pierde ni contamina (AUD-012 H6)", () => {
+  const doc = Object.create(null);
+  Object.defineProperty(doc, "__proto__", { value: [{ a: 1 }], enumerable: true, writable: true, configurable: true });
+  doc.constructor = [{ a: 2 }];
+  const out = LWDCodec.decodeColumnar(LWDCodec.encodeColumnar(doc));
+  assert.deepEqual(Object.getOwnPropertyNames(out).sort(), ["__proto__", "constructor"]);
+  assert.deepEqual(out["__proto__"], [{ a: 1 }]);
+  assert.deepEqual(out.constructor, [{ a: 2 }]);
+  assert.equal({}.a, undefined);
 });

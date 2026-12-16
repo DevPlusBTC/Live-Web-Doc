@@ -38,9 +38,29 @@ Estado al cierre del P0 de producción y del caso de uso real.
 | `npm pack --dry-run` | 160 ficheros · 11,2 MB desempaquetado · 6,6 MB tarball · 0 de `wpt/upstream` |
 | **Auditoría externa consolidada** | **10 de 10 hallazgos cerrados** (ver §2.1) |
 | **Segunda auditoría (AUD-011)** | **H1–H7 cerrados + CI endurecido + vectores** (ver §2.2 y `docs/registro-de-verificacion.md`) |
+| **Tercera auditoría (AUD-012)** | **H1–H7 cerrados** (ver §2.3 y `docs/registro-de-verificacion.md`) |
 | **CI** | **4/4 SUCCESS** en `b6b68b2` (Node 22 LTS; tras tres correcciones de portabilidad) |
 
 La auditoría adversarial se ejecuta con `npm run audit` (189 casos, 0 fallos).
+
+### 2.3 Tercera auditoría externa (2026-12-16, AUD-012)
+
+Veredicto: **aprobación condicionada** — el producto **no** debe declararse seguro
+para documentos no confiables hasta cerrar los P1. Siete hallazgos (H1–H7); los
+cinco P1 y los dos P2 están cerrados con prueba de regresión.
+
+| Hallazgo | Prioridad | Estado | Corrección |
+|---|---|---|---|
+| H1 las capacidades del visor eran públicas | P1 | ✅ | se **elimina** la capacidad HMAC: `frame-ancestors 'self'` + `X-Frame-Options: SAMEORIGIN` + `sandbox` sin `allow-same-origin` |
+| H2 límites por colección, no por documento | P1 | ✅ | `filasTotal` (4 M) y `celdasTotal` (12 M) acumulados por documento, antes de reservar (JS y Python) |
+| H3 gzip sin límite en todas las rutas | P1 | ✅ | `maxOutputLength` en `gunzipSync`; `decompressobj(…, GZIP_MAX+1)` en Python; el inflador propio ya lo tenía |
+| H4 el manifiesto no cubría los recursos | P1 | ✅ | parser HTML estructural: `<script src>`, hojas externas, manejadores inline y metas de seguridad; manifiesto `v:3` |
+| H5 transporte: emisor ausente y contadores sin validar | P1 | ✅ | `opts.nodeId` exige `emisor === nodeId`; `n` debe ser entero no negativo ≤ `MAX_SAFE_INTEGER`; se documenta que la clave AES acredita pertenencia al grupo |
+| H6 `__proto__`/`constructor`/`prototype` en el decodificador | P2 | ✅ | `Object.defineProperty` para esos nombres: no se pierden ni contaminan |
+| H7 UX/a11y real | P2 | ✅ | auditoría con axe-core (WCAG 2.2 AA) en las 11 demos: **0 violaciones**; el fallo real de `#q` sin etiqueta queda corregido |
+
+La auditoría de accesibilidad se ejecuta con `npm run audit:a11y` y corre en la CI
+en un job propio.
 
 ### 2.2 Segunda auditoría externa (2026-12-15, AUD-011)
 
@@ -80,6 +100,15 @@ regresión que fallan antes de la corrección:
 
 ## 3. Pendiente (honestamente)
 
+**`0.2.3`** cierra los siete hallazgos de la **tercera auditoría externa
+(AUD-012)**, con veredicto de aprobación condicionada: se eliminan las
+capacidades públicas del visor (H1), los límites pasan a ser por documento (H2),
+gzip queda acotado en todas las rutas (H3), el manifiesto cubre los recursos que
+el documento ejecuta (H4), el transporte exige `emisor` y valida los contadores
+(H5), el decodificador conserva `__proto__`/`constructor`/`prototype` (H6) y la
+accesibilidad se mide con axe-core (H7). Ver el
+[registro de verificación](registro-de-verificacion.md#aud-012--tercera-auditoría-externa-2026-12-16).
+
 **`v0.2.2`** (tag `v0.2.2` → `eb64e6a`) cierra las correcciones de
 consistencia encontradas por el **fuzzing general** nuevo (`tools/fuzz.js`) y
 por la verificación del paquete instalado: la firma de estado ya no depende del
@@ -88,8 +117,7 @@ y Python con claves no ASCII, el códec rechaza los surreales solitarios en luga
 de perderlos en silencio, `stream.subscribe` entrega una copia y no una
 referencia viva, un campo de fila llamado `crdt` se firma como dato, y la
 integridad y la identidad de publicador son dos comprobaciones separadas.
-Queda pendiente sólo la **Release de GitHub** (requiere token). Ver
-[registro de verificación](registro-de-verificacion.md#fuzzing-022--tres-fallos-reales-encontrados-y-corregidos).
+Queda pendiente sólo la **Release de GitHub** (requiere token).
 
 **Release `v0.2.1` publicada** (id `484092135`,
 <https://github.com/DevPlusBTC/Live-Web-Doc/releases/tag/v0.2.1>): cuerpo con los
@@ -104,10 +132,11 @@ comprobaciones).
   <https://github.com/settings/personal-access-tokens> (y el granular, en el mismo
   sitio). Es el único pendiente que no puede cerrarse desde el código: falta el
   secreto o el acceso a la cuenta.
-- **Publicar `0.2.2`** en npm (requiere el *stage* aprobado con 2FA) y en PyPI
+- **Publicar `0.2.3`** en npm (requiere el *stage* aprobado con 2FA) y en PyPI
   (requiere token de PyPI). El paquete está verificado localmente: `npm pack` +
   `npm install` en un proyecto vacío, con las herramientas y los 11 ejemplos
-  funcionando (ver el registro).
+  funcionando (ver el registro). `0.2.2` quedó como tag sin publicar: sus
+  artefactos se generaron y verificaron, pero el cierre de AUD-012 llegó después.
 
 **Externo (requiere a terceros):**
 

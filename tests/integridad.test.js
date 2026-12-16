@@ -100,7 +100,7 @@ test("integridad: el manifiesto detecta una presentación alterada (AUD-011)", a
   const par = await I.generarClaves();
   const html = await I.firmar(await documento(), par.privateKey, "document-manifest");
   const m = I.manifiestoDeDocumento(html);
-  assert.equal(m.v, 2, "versión de manifiesto con cobertura del body");
+  assert.equal(m.v, 3, "versión de manifiesto con cobertura del body y los recursos");
   assert.ok(m.body, "el manifiesto incluye el body");
   assert.ok(m.estilos.length >= 1, "el manifiesto incluye los <style>");
 
@@ -151,4 +151,60 @@ test("integridad: integridad y publicador son comprobaciones distintas", async (
   // Un documento sin huella declarada no puede corroborarse.
   const sinHuella = html.replace(/<meta name="livewebdoc-data-sha256" content="[^"]*">\n/, "");
   assert.equal((await I.comprobarIntegridad(sinHuella)).ok, false, "sin huella no hay integridad");
+});
+
+test("integridad: el manifiesto registra los recursos que ejecuta el documento (AUD-012 H4)", () => {
+  // H4: con regex sólo se cubría el `<script>` inline. Un `<script src>`, una
+  // hoja externa, un manejador inline o un meta de seguridad podían sustituirse
+  // sin romper la firma.
+  const base = [
+    "<!doctype html><html><head>",
+    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'">',
+    "</head><body>",
+    '<script src="runtime.js" defer></script>',
+    '<link rel="stylesheet" href="tema.css">',
+    '<div onclick="alert(1)">hola</div>',
+    "</body></html>"
+  ].join("\n");
+  const m = I.manifiestoDeDocumento(base);
+  assert.equal(m.recursos.scripts.length, 1, "registra el <script src>");
+  assert.equal(m.recursos.hojas.length, 1, "registra la hoja externa");
+  assert.equal(m.recursos.handlers.length, 1, "registra el manejador inline");
+  assert.equal(m.recursos.metas.length, 1, "registra el meta de seguridad");
+
+  // Cada sustitución cambia el manifiesto.
+  const casos = [
+    ['<script src="otro.js" defer></script>', "script src distinto"],
+    ['<link rel="stylesheet" href="otro.css">', "hoja distinta"],
+    ['<div onclick="alert(2)">hola</div>', "manejador distinto"],
+    ['<meta http-equiv="Content-Security-Policy" content="default-src *">', "meta distinto"]
+  ];
+  for (const [cambio, que] of casos) {
+    const alterado = base.replace(
+      cambio.startsWith("<script") ? '<script src="runtime.js" defer></script>' :
+      cambio.startsWith("<link") ? '<link rel="stylesheet" href="tema.css">' :
+      cambio.startsWith("<div") ? '<div onclick="alert(1)">hola</div>' :
+      '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'">',
+      cambio);
+    assert.notDeepEqual(I.manifiestoDeDocumento(alterado).recursos,
+      m.recursos, "el manifiesto no detectó: " + que);
+  }
+});
+
+test("integridad: el parser no se traga un `>` dentro de un atributo", () => {
+  // Un `>` dentro de comillas no cierra la etiqueta: si el parser lo cortara,
+  // el manejador inline pasaría desapercibido.
+  const html = '<html><body><div data-x="a > b" onclick="f()">x</div></body></html>';
+  const m = I.manifiestoDeDocumento(html);
+  assert.equal(m.recursos.handlers.length, 1, "el manejador sigue viéndose");
+});
+
+test("integridad: los comentarios no ocultan recursos del manifiesto", () => {
+  // Un `<script src>` dentro de un comentario no se ejecuta, pero el parser lo
+  // tokeniza como comentario; lo importante es que el texto real quede cubierto
+  // por la huella del body y no se cuente dos veces.
+  const html = '<html><body><!-- <script src="fantasma.js"></script> --></body></html>';
+  const m = I.manifiestoDeDocumento(html);
+  assert.equal(m.recursos.scripts.length, 0, "un script comentado no es un recurso");
+  assert.ok(m.body, "el body sigue en el manifiesto");
 });

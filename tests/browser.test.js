@@ -85,7 +85,9 @@ async function runSuite(browserName, type, urlBase) {
     assert(resp.ok(), "HTTP " + resp.status());
     const h = resp.headers();
     assert(/default-src 'none'/.test(String(h["content-security-policy"] || "")), "CSP ausente");
-    assert(/frame-ancestors 'none'/.test(String(h["content-security-policy"] || "")), "anti-clickjacking ausente");
+    // 0.2.3: el visor y el documento comparten origen (frame-ancestors 'self'),
+    // pero una página externa sigue sin poder enmarcarlos (X-Frame-Options).
+    assert(/frame-ancestors 'self'/.test(String(h["content-security-policy"] || "")), "anti-clickjacking ausente");
     assert(h["x-content-type-options"] === "nosniff", "nosniff: " + h["x-content-type-options"]);
     assert(h["x-frame-options"] === "SAMEORIGIN", "x-frame-options: " + h["x-frame-options"]);
   });

@@ -38,39 +38,29 @@ const CSP = [
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'none'",
-  "frame-ancestors 'none'"
+  "frame-ancestors 'self'"
 ].join("; ");
 
-/* Cabeceras de seguridad. `paraVisor` relaja el enmarcado: el visor aislado
- * (tools/visor.html) carga el documento en un iframe con sandbox y origen
- * opaco, y `frame-ancestors 'none'` / `X-Frame-Options` lo bloquearían. Sigue
- * sin haber `allow-same-origin`, que es lo que confina al documento.
+/* Cabeceras de seguridad. El enmarcado se permite **sólo al mismo origen**:
+ * el visor aislado (tools/visor.html) se sirve desde el mismo origen que los
+ * documentos, así que `frame-ancestors 'self'` le basta para cargarlos; una
+ * página externa no puede enmarcarlos. El documento sigue aislado dentro del
+ * visor porque el iframe lleva `sandbox="allow-scripts"` sin
+ * `allow-same-origin`.
  *
- * AUD-011 (H1): la señal `?visor=1` era un parámetro cualquiera y bastaba para
- * quitar `frame-ancestors` y `X-Frame-Options` a CUALQUIER documento servido,
- * de modo que una página externa podía enmarcarlo. Ahora se exige una capacidad
- * HMAC firmada con `LWD_VISOR_KEY`, que el visor obtiene de `/visor-clave`. */
-const VISOR_KEY = process.env.LWD_VISOR_KEY || "";
-
-function cabecerasSeguridad(paraVisor) {
+ * AUD-011 (H1) corrigió el bypass `?visor=1`; la capacidad HMAC que se emitió
+ * después se **eliminó** en 0.2.3: entregaba una capacidad válida a cualquier
+ * solicitante, sin caducidad, de un solo uso o vinculada al documento, de modo
+ * que no restringía quién podía obtener el enmarcado relajado. La restricción
+ * por origen no necesita secreto. */
+function cabecerasSeguridad() {
   if (SIN_CSP) return {};
-  const h = {
-    "Content-Security-Policy": paraVisor ? CSP.replace("; frame-ancestors 'none'", "") : CSP,
+  return {
+    "Content-Security-Policy": CSP,
     "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer"
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "SAMEORIGIN"
   };
-  if (!paraVisor) h["X-Frame-Options"] = "SAMEORIGIN";
-  return h;
-}
-
-/** ¿La petición lleva un token de visor válido? (HMAC de `LWD_VISOR_KEY`). */
-function claveVisorValida(req) {
-  if (!VISOR_KEY) return false;
-  const m = String(req.url || "").match(/[?&]clave-visor=([0-9a-f]{64})\.([0-9a-f]{64})/);
-  if (!m) return false;
-  const esperado = crypto.createHmac("sha256", VISOR_KEY).update(m[1]).digest("hex");
-  // Comparación de tiempo constante, para no filtrar el token por timing.
-  return crypto.timingSafeEqual(Buffer.from(m[2], "hex"), Buffer.from(esperado, "hex"));
 }
 
 const MIME = {
@@ -168,23 +158,6 @@ function servirProxy(nombre, req, res) {
   });
 }
 
-/* Extremo que emite la capacidad de enmarcado: `clave.token`, verificable con
- * `LWD_VISOR_KEY`. Sin la variable no se emite nada: el visor no puede abrir
- * documentos y todo queda confinado. */
-function emitirClaveVisor(req, res) {
-  if (!VISOR_KEY) {
-    res.writeHead(404, Object.assign({ "Content-Type": "text/plain; charset=utf-8" }, cabecerasSeguridad()));
-    return res.end("404 — no encontrado");
-  }
-  const clave = crypto.randomBytes(32).toString("hex");
-  const token = crypto.createHmac("sha256", VISOR_KEY).update(clave).digest("hex");
-  res.writeHead(200, Object.assign({
-    "Content-Type": "application/json; charset=utf-8",
-    "Cache-Control": "no-store"
-  }, cabecerasSeguridad()));
-  res.end(JSON.stringify({ clave: clave + "." + token }));
-}
-
 /* El visor aislado vive en tools/, no en la carpeta de demos. */
 function servirVisor(req, res) {
   const archivo = path.join(__dirname, "visor.html");
@@ -215,10 +188,8 @@ const server = http.createServer((req, res) => {
   }
   if (PROXY[urlPath]) return servirProxy(urlPath, req, res);
   if (urlPath === "/visor.html" || urlPath === "/visor") return servirVisor(req, res);
-  if (urlPath === "/visor-clave") return emitirClaveVisor(req, res);
   if (urlPath === "/") urlPath = "/index.html";
 
-  const paraVisor = claveVisorValida(req);
   const file = path.join(root, path.normalize(urlPath));
   if (!file.startsWith(root + path.sep) && file !== root) {
     res.writeHead(403, cabecerasSeguridad());
@@ -227,7 +198,7 @@ const server = http.createServer((req, res) => {
 
   fs.readFile(file, (err, data) => {
     if (err) {
-      res.writeHead(404, Object.assign({ "Content-Type": "text/plain; charset=utf-8" }, cabecerasSeguridad(paraVisor)));
+      res.writeHead(404, Object.assign({ "Content-Type": "text/plain; charset=utf-8" }, cabecerasSeguridad()));
       return res.end("404 — no encontrado");
     }
     const ext = path.extname(file).toLowerCase();
@@ -244,7 +215,7 @@ const server = http.createServer((req, res) => {
       "Last-Modified": mtime,
       "ETag": etag,
       "Vary": "Accept-Encoding"
-    }, cabecerasSeguridad(paraVisor));
+    }, cabecerasSeguridad());
     if (coincideEtag(req.headers["if-none-match"], etag)) {
       res.writeHead(304, base);
       return res.end();

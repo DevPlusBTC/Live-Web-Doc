@@ -4,6 +4,46 @@ Formato inspirado en [Keep a Changelog](https://keepachangelog.com/). Versionado
 semántico: la **versión de documento** (`meta.version`) evoluciona con la spec;
 la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompatible.
 
+## [0.2.3] — 2026-12-16
+
+Cierra los siete hallazgos de la **tercera auditoría externa (AUD-012)**, con
+veredicto de aprobación condicionada: los cinco P1 y los dos P2 están
+remediados con prueba de regresión. No cambia el binario (`LWD2C`) ni la
+versión de documento (`meta.version` 0.2).
+
+### Corregido
+- **H1 (P1) — se eliminan las capacidades públicas del visor.** La capacidad
+  HMAC de 0.2.1 se emitía a cualquier solicitante, sin caducidad ni vinculación
+  al documento. El enmarcado pasa a `frame-ancestors 'self'` (el visor y el
+  documento comparten origen) con `X-Frame-Options: SAMEORIGIN`; el
+  confinamiento lo da el `sandbox` del iframe, sin `allow-same-origin`.
+- **H2 (P1) — límites por documento.** `filasTotal` (4 M) y `celdasTotal`
+  (12 M) acumulados y comprobados antes de reservar columnas: las 4096
+  colecciones de la cota individual ya no suman 4096 presupuestos. En JS y
+  Python.
+- **H3 (P1) — gzip con límite en todas las rutas.** `gunzipSync` usa
+  `maxOutputLength`; Python usa `decompressobj(…, GZIP_MAX + 1)`; la ruta de
+  `DecompressionStream` comprueba el tamaño al terminar. Antes sólo el
+  inflador propio tenía cota.
+- **H4 (P1) — manifiesto estructural.** Parser HTML que registra `<script src>`,
+  hojas externas, manejadores inline y metas de seguridad; el manifiesto pasa a
+  `v:3`. Antes sólo se cubría el `<script>` inline, con regex.
+- **H5 (P1) — transporte.** Con `opts.nodeId`, el sobre tiene que traer
+  `emisor === nodeId` (la comprobación anterior dejaba pasar un emisor
+  ausente) y `n` debe ser entero, finito, no negativo y ≤
+  `Number.MAX_SAFE_INTEGER`. Se documenta que la clave AES compartida acredita
+  pertenencia al grupo, no identidad individual.
+- **H6 (P2) — `__proto__`/`constructor`/`prototype`** se crean con
+  `Object.defineProperty` en el decodificador: antes `__proto__` se perdía
+  silenciosamente en JS mientras Python lo trataba como una clave.
+- **H7 (P2) — accesibilidad medida de verdad.** `tools/audit-a11y.js` inyecta
+  axe-core y evalúa las 11 demos contra WCAG 2.2 AA. Encontró un fallo real
+  (`#q` sin etiqueta) ya corregido; el generador de `agente.lwd` había perdido
+  además el salto al contenido, el `<main>` y el `role="status"`.
+
+### Añadido
+- `npm run audit:a11y` y un job propio de accesibilidad en la CI.
+
 ## [0.2.2] — 2026-12-16
 
 Correcciones de consistencia encontradas con el **fuzzing general** nuevo

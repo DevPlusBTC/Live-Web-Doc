@@ -380,3 +380,29 @@ test("cifrado: un emisor alterado no verifica el AAD", async () => {
   await new Promise((r) => setTimeout(r, 30));
   assert.deepEqual(vistos, [], "el AAD no coincide");
 });
+
+test("cifrado: un sobre sin emisor no pasa cuando el receptor declara nodeId (AUD-012 H5)", async () => {
+  // Antes la comprobación era `meta.emisor && meta.emisor !== nodeId`: con el
+  // emisor ausente, el sobre pasaba. Si el receptor declara nodeId, exigirlo
+  // es lo que da sentido a la comprobación.
+  const clave = await T.derivarClave("frase-secreta", "demo");
+  const vistos = [];
+  let manejador = null;
+  T.cifrarRecepcion(clave, (fn) => { manejador = fn; }, { nodeId: "nodo-a", sesion: "s1" })((m) => vistos.push(m));
+  manejador(JSON.stringify({ v: 1, n: 0, emisor: null, sesion: "s1", datos: "x" }));
+  manejador(JSON.stringify({ v: 1, n: 1, sesion: "s1", datos: "x" }));
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(vistos, [], "un emisor ausente no autentica a nadie");
+});
+
+test("cifrado: números de mensaje no enteros, negativos o inseguros se descartan (AUD-012 H5)", async () => {
+  const clave = await T.derivarClave("frase-secreta", "demo");
+  const vistos = [];
+  let manejador = null;
+  T.cifrarRecepcion(clave, (fn) => { manejador = fn; }, { sesion: "s1" })((m) => vistos.push(m));
+  for (const n of [-1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 2, "3", null]) {
+    manejador(JSON.stringify({ v: 1, n, sesion: "s1", datos: "x" }));
+  }
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(vistos, [], "sólo enteros no negativos y exactos");
+});

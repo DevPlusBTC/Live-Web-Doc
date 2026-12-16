@@ -107,7 +107,7 @@ jobs:
 
       - name: Validación integral (con el preview)
         run: |
-          LWD_VISOR_KEY=validacion node tools/serve.js examples 8080 &
+          node tools/serve.js examples 8080 &
           for i in $(seq 1 40); do
             curl -sf -o /dev/null http://127.0.0.1:8080/informe.html && break
             sleep 1
@@ -148,7 +148,7 @@ jobs:
 
       - name: e2e completo (con el preview)
         run: |
-          LWD_VISOR_KEY=validacion node tools/serve.js examples 8080 &
+          node tools/serve.js examples 8080 &
           SERVIDOR=$!
           for i in $(seq 1 40); do
             curl -sf -o /dev/null http://127.0.0.1:8080/informe.html && break
@@ -160,3 +160,28 @@ jobs:
           set -e
           kill $SERVIDOR
           exit $ESTADO
+
+  accesibilidad:
+    name: accesibilidad (WCAG 2.2 AA)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      # axe-core no está en el árbol de dependencias: es una herramienta de
+      # auditoría, no algo que el paquete necesite en tiempo de ejecución.
+      - name: axe-core
+        run: npm install --no-save axe-core
+
+      - name: Navegador de Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Auditoría de accesibilidad
+        run: npm run audit:a11y

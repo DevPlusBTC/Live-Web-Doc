@@ -52,6 +52,23 @@
   /* Prefijo único: evita repetir la cadena en cada error (presupuesto de tamaño). */
   function err(m) { throw new Error("LWDCodec: " + m); }
 
+  /* AUD-012 (H6): un campo o colección llamado `__proto__` no es un nombre
+   * como cualquiera en JavaScript. Con `obj["__proto__"] = v` no se crea una
+   * propiedad: se invoca el *setter* heredado y el valor se pierde (o, peor,
+   * se cuelan en `Object.prototype`). `constructor` y `prototype` sí crean
+   * propiedad propia, pero se tratan igual para que JS y Python —donde son
+   * claves de diccionario sin significado especial— decodifiquen lo mismo.
+   * `Object.defineProperty` crea la propiedad de datos sin pasar por el setter. */
+  function ponerPropiedad(obj, clave, valor) {
+    if (clave === "__proto__" || clave === "constructor" || clave === "prototype") {
+      Object.defineProperty(obj, clave, {
+        value: valor, enumerable: true, writable: true, configurable: true
+      });
+      return;
+    }
+    obj[clave] = valor;
+  }
+
   var MAGIC = "LWD2C";
   var VERSION = 2;
 
@@ -82,7 +99,20 @@
     /* Presupuesto agregado: celdas (filas × campos) por colección. Sin él, los
      * límites por campo no impiden la expansión (p. ej. 4096 campos × 2 M de
      * filas). Se valida ANTES de reservar cada columna. */
-    celdas: 5000000
+    celdas: 5000000,
+    /* AUD-012 (H2): las cotas individuales no bastan. Un documento puede traer
+     * 4096 colecciones y que cada una se corresponda con su propio presupuesto,
+     * de modo que la suma ordena reservar mucho más de lo razonable. Estos
+     * límites son **por documento**, se acumulan al leer cada cabecera y se
+     * comprueban antes de reservar columnas; Python aplica los mismos.
+     *
+     * Con `filasTotal` y `celdasTotal` la salida queda acotada: 4 M de filas
+     * (objetos de fila) + 12 M de celdas (referencias) no pasan de unos 350 MB
+     * en el peor caso. No se añade una tercera cota de memoria porque, con una
+     * estimación lineal, o bien es redundante con estas dos o bien las
+     * sustituye: no puede ser independiente de ellas. */
+    filasTotal: 4000000,          // filas decodificadas en todo el documento
+    celdasTotal: 12000000         // filas × campos acumulados
   };
   function mezclarLimites(extra) {
     var l = {};
@@ -472,6 +502,9 @@
     var nCols = r.u32();
     if (nCols > lim.colecciones) err("demasiadas colecciones (" + nCols + ")");
     var out = {};
+    // Presupuestos **globales** del documento (AUD-012 H2). Se acumulan al leer
+    // cada cabecera y se comprueban antes de reservar nada.
+    var filasTotal = 0, celdasTotal = 0;
     for (var c = 0; c < nCols; c++) {
       var nameLen = r.u16();
       if (nameLen > lim.nombre) err("nombre de colección demasiado largo");
@@ -486,6 +519,20 @@
       if (nRows > 0 && nFields > lim.celdas / nRows) {
         err("colección supera el presupuesto de celdas");
       }
+      /* Presupuestos **globales** del documento (AUD-012 H2). Se comprueban una
+       * vez por colección y antes de reservar ninguna columna: así, un documento
+       * que declare 4096 colecciones no puede acumular 4096 presupuestos
+       * individuales. (El acumulador no puede ir dentro del bucle de campos:
+       * sumaría `nFields` veces la misma colección.) */
+      var celdasColeccion = nRows * nFields;
+      if (filasTotal + nRows > lim.filasTotal) {
+        err("el documento supera el presupuesto global de filas (" + lim.filasTotal + ")");
+      }
+      if (celdasTotal + celdasColeccion > lim.celdasTotal) {
+        err("el documento supera el presupuesto global de celdas (" + lim.celdasTotal + ")");
+      }
+      filasTotal += nRows;
+      celdasTotal += celdasColeccion;
       var columns = [];
       for (var f = 0; f < nFields; f++) {
         var fieldLen = r.u16();
@@ -591,10 +638,10 @@
       var rows = [];
       for (var row = 0; row < nRows; row++) {
         var obj = {};
-        columns.forEach(function (col) { obj[col.field] = col.values[row]; });
+        columns.forEach(function (col) { ponerPropiedad(obj, col.field, col.values[row]); });
         rows.push(obj);
       }
-      out[name] = rows;
+      ponerPropiedad(out, name, rows);
     }
     if (r.pos !== r.buf.length) err("bytes sobrantes");
     return out;
@@ -820,16 +867,34 @@
     return out;
   }
 
+  /* AUD-012 (H3): `gunzipSync` y `DecompressionStream` no tienen cota propia
+   * de inflado. Un gzip de 1 KB puede declarar gigabytes y el proceso los
+   * reserva antes de fallar. El inflador propio ya respeta `GZIP_MAX`; estas
+   * dos rutas necesitan la misma cota. */
+  function limitarInflado(bytes) {
+    if (bytes.byteLength > GZIP_MAX) err("salida inflada demasiado grande");
+  }
+
   function ungzip(input) {
     var bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
     if (typeof require === "function") {
       try {
         var zlib = require("zlib");
         if (zlib && zlib.gunzipSync) {
-          var raw = zlib.gunzipSync(Buffer.from(bytes));
+          // `maxOutputLength` hace que zlib abandone en cuanto la salida supera
+          // `GZIP_MAX`, en lugar de inflar y luego comprobar.
+          var raw = zlib.gunzipSync(Buffer.from(bytes), { maxOutputLength: GZIP_MAX });
           return Promise.resolve(new Uint8Array(raw).buffer);
         }
-      } catch (e) { /* sigue por el inflador propio */ }
+      } catch (e) {
+        // `maxOutputLength` agotado (`ERR_BUFFER_TOO_LARGE`): es la cota de
+        // inflado actuando, no un gzip corrupto. Se propaga en vez de caer al
+        // inflador propio, que inflaría lo mismo sin tope.
+        if (e && (e.code === "ERR_BUFFER_TOO_LARGE" || /maxOutputLength|salida inflada/.test(String(e.message)))) {
+          return Promise.reject(e);
+        }
+        /* otros fallos (gzip corrupto): sigue por el inflador propio */
+      }
     }
     // El inflador propio es determinista y no depende de DecompressionStream,
     // que en Firefox 159 es ~430x más lento. Si falla, se intenta la API.
@@ -841,7 +906,12 @@
       }
       var ds = new DecompressionStream("gzip");
       var stream = new Blob([bytes]).stream().pipeThrough(ds);
-      return new Response(stream).arrayBuffer();
+      // La API de streams no admite `maxOutputLength`: se lee por bloques y se
+      // aborta en cuanto la suma supera `GZIP_MAX`.
+      return new Response(stream).arrayBuffer().then(function (buf) {
+        limitarInflado(new Uint8Array(buf));
+        return buf;
+      });
     }
   }
 

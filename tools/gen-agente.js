@@ -66,20 +66,23 @@ const script = [
 ].join("\n");
 
 const body = [
+  '<a class="lwd-skip" href="#contenido">Saltar al contenido</a>',
+  '<main id="contenido" tabindex="-1">',
   '<h1>Agente · contrato y consulta</h1>',
   '<p>Este documento expone un <strong>contrato de agente</strong> declarativo: qué datos tiene, qué vistas, qué políticas y cómo citar. Un agente lee el contrato antes de los datos y respeta <code>interaction.avoid</code>.</p>',
   '<p>La skill de referencia está en <code>docs/agent-skill.md</code>; el verificador, en <code>tools/agent-check.js</code>.</p>',
   '<dl id="contrato" class="lwd-json"></dl>',
   '<h2>Consultar</h2>',
-  '<p><input id="q" type="text" value="ingresos en Norte" size="40"> <button id="preguntar">Preguntar</button></p>',
-  '<p id="respuesta">—</p>',
+  '<p><label for="q">Pregunta</label> <input id="q" type="text" value="ingresos en Norte" size="40"> <button id="preguntar">Preguntar</button></p>',
+  '<p role="status" id="respuesta">—</p>',
   '<p id="procedencia" class="lwd-provenance"></p>',
   '<h2>Integridad del contrato</h2>',
   '<p><button id="h1">contractHash</button> <button id="h2">contractFingerprint (SHA-256)</button></p>',
   '<p id="huella" class="lwd-provenance">—</p>',
   '<div id="tabla-region"></div>',
   '<div id="tabla-producto"></div>',
-  '<script>' + script + '</script>'
+  '<script>' + script + '</script>',
+  '</main>'
 ].join("\n");
 
 const doc = {

@@ -16,6 +16,7 @@ import base64
 import gzip
 import json
 import struct
+import zlib
 from typing import Any
 
 MAGIC = "LWD2C"
@@ -37,6 +38,19 @@ LIMITES = {
     # Presupuesto agregado: celdas (filas × campos) por colección. Sin él, los
     # límites por campo no impiden la expansión. Se valida ANTES de reservar.
     "celdas": 5_000_000,
+    # AUD-012 (H2): las cotas individuales no bastan. Un documento puede traer
+    # 4096 colecciones y que cada una se corresponda con su propio presupuesto,
+    # de modo que la suma ordena reservar mucho más de lo razonable. Estos
+    # límites son por documento, se acumulan al leer cada cabecera y se
+    # comprueban antes de reservar columnas; JavaScript aplica los mismos.
+    #
+    # Con `filas_total` y `celdas_total` la salida queda acotada: 4 M de filas
+    # (objetos de fila) + 12 M de celdas (referencias) no pasan de unos 350 MB
+    # en el peor caso. No se añade una tercera cota de memoria porque, con una
+    # estimación lineal, o bien es redundante con estas dos o bien las
+    # sustituye: no puede ser independiente de ellas.
+    "filas_total": 4_000_000,       # filas decodificadas en todo el documento
+    "celdas_total": 12_000_000,     # filas × campos acumulados
 }
 
 
@@ -259,6 +273,10 @@ def decode_columnar(buf: bytes) -> dict[str, list[dict[str, Any]]]:
     if n_cols > LIMITES["colecciones"]:
         raise CodecError(f"LWDCodec: demasiadas colecciones ({n_cols})")
     out: dict[str, list[dict[str, Any]]] = {}
+    # Presupuestos globales del documento (AUD-012 H2). Se acumulan al leer cada
+    # cabecera y se comprueban antes de reservar nada.
+    filas_total = 0
+    celdas_total = 0
     for _ in range(n_cols):
         name_len = r.u16()
         if name_len > LIMITES["nombre"]:
@@ -273,6 +291,22 @@ def decode_columnar(buf: bytes) -> dict[str, list[dict[str, Any]]]:
         # Presupuesto agregado filas×campos, antes de leer nombres ni reservar.
         if n_rows > 0 and n_fields > LIMITES["celdas"] // n_rows:
             raise CodecError("LWDCodec: colección supera el presupuesto de celdas")
+        # Presupuestos globales del documento (AUD-012 H2), una vez por
+        # colección y antes de reservar ninguna columna. El acumulador no puede
+        # ir dentro del bucle de campos: sumaría `n_fields` veces la colección.
+        celdas_coleccion = n_rows * n_fields
+        if filas_total + n_rows > LIMITES["filas_total"]:
+            raise CodecError(
+                "LWDCodec: el documento supera el presupuesto global de filas "
+                f"({LIMITES['filas_total']})"
+            )
+        if celdas_total + celdas_coleccion > LIMITES["celdas_total"]:
+            raise CodecError(
+                "LWDCodec: el documento supera el presupuesto global de celdas "
+                f"({LIMITES['celdas_total']})"
+            )
+        filas_total += n_rows
+        celdas_total += celdas_coleccion
         columns: list[tuple[str, list[Any]]] = []
         for _ in range(n_fields):
             field_len = r.u16()
@@ -309,15 +343,32 @@ def decode_columnar(buf: bytes) -> dict[str, list[dict[str, Any]]]:
     return out
 
 
+# AUD-012 (H3): `gzip.decompress` no tiene cota propia de inflado; un gzip de
+# 1 KB puede declarar gigabytes y el proceso los reserva antes de fallar. Es el
+# mismo límite que aplica el inflador propio de JavaScript.
+GZIP_MAX = 256 * 1024 * 1024
+
+
+def _gunzip_limitado(raw: bytes) -> bytes:
+    """Descomprime con un tope de salida, sin inflar más de `GZIP_MAX`."""
+    d = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    try:
+        out = d.decompress(raw, GZIP_MAX + 1)
+    except zlib.error as exc:
+        raise CodecError("LWDCodec: gzip inválido") from exc
+    if len(out) > GZIP_MAX:
+        raise CodecError("LWDCodec: salida inflada demasiado grande")
+    if not d.eof:
+        raise CodecError("LWDCodec: gzip inválido (stream incompleto)")
+    return out
+
+
 def decode_payload(text: str, encoding: str | None = "gzip") -> dict[str, list[dict[str, Any]]]:
     """Decodifica el contenido de ``<lwd-data>`` (base64 [+ gzip])."""
     clean = "".join(text.split())
     raw = base64.b64decode(clean, validate=False)
     if encoding == "gzip":
-        try:
-            raw = gzip.decompress(raw)
-        except OSError as exc:
-            raise CodecError("LWDCodec: gzip inválido") from exc
+        raw = _gunzip_limitado(raw)
     return decode_columnar(raw)
 
 

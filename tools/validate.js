@@ -155,9 +155,19 @@ const sandboxAttr = /<iframe\b[^>]*\bsandbox="([^"]*)"/.exec(visor);
 ok("el visor usa sandbox sin allow-same-origin",
   !!sandboxAttr && /allow-scripts/.test(sandboxAttr[1]) && !/allow-same-origin/.test(sandboxAttr[1]),
   sandboxAttr ? sandboxAttr[1] : "sin atributo sandbox");
-ok("el servidor sirve el visor y el enmarcado exige clave",
-  /visor\.html/.test(leer("tools/serve.js")) && /clave-visor=/.test(leer("tools/serve.js")) &&
-  /LWD_VISOR_KEY/.test(leer("tools/serve.js")));
+ok("el servidor sirve el visor y el enmarcado se restringe al mismo origen",
+  /visor\.html/.test(leer("tools/serve.js")) && /frame-ancestors 'self'/.test(leer("tools/serve.js")) &&
+  /X-Frame-Options": "SAMEORIGIN"/.test(leer("tools/serve.js")));
+// 0.2.3 (AUD-012): la capacidad HMAC pública entregaba una capacidad válida a
+// cualquier solicitante, sin caducidad ni vinculación al documento. Se eliminó.
+// El servidor no debe tener ni el extremo ni la variable; el visor no debe
+// pedirla. Los tests sí la nombran, pero sólo para comprobar que ya no existe.
+ok("no queda rastro de la capacidad pública de enmarcado",
+  !/visor-clave|clave-visor=|LWD_VISOR_KEY/.test(leer("tools/serve.js")) &&
+  !/visor-clave|clave-visor=/.test(leer("tools/visor.html")) &&
+  /visor-clave/.test(leer("tests/visor.test.js")) === true);
+ok("el visor ya no pide capacidad para enmarcar",
+  !/fetch\(/.test(leer("tools/visor.html")));
 ok("la identidad de estado es canónica en JS y Python",
   /stateSignature/.test(core) && /def state_signature/.test(leer("python/lwdpy/engine.py")));
 

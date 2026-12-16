@@ -79,6 +79,160 @@ function estilosDe(html) {
   return html.match(/<style\b[^>]*>[\s\S]*?<\/style>/g) || [];
 }
 
+/* ---------------- parser HTML estructural (AUD-012 H4) ----------------
+ *
+ * El manifiesto se calculaba con expresiones regulares sobre el HTML. Eso
+ * dejaba fuera todo lo que no fueran `<script>` inline: un `<script src>` que
+ * cargue código ajeno, una hoja de estilo externa, un manejador de eventos
+ * inline (`onclick`, `onerror`, …) o un `<meta http-equiv>` que relaje la
+ * seguridad. Con regex, el manifiesto certificaba «los datos y el runtime
+ * inline no han cambiado», no «este documento no ejecuta código nuevo».
+ *
+ * El parser siguiente es deliberadamente pequeño: tokeniza etiquetas,
+ * comentarios, doctype y texto, y construye una lista plana de nodos con
+ * atributos. No intenta construir un DOM (no necesita anidar) ni corregir
+ * errores de marcado: su trabajo es **no perderse nada** y **no inventarse
+ * nada**. Ante un marcado que no entiende, prefiere tratarlo como texto y
+ * seguir, de modo que la huella siga cubriendo los bytes reales.
+ */
+
+const NOMBRES_EVENTOS = new Set([
+  "onabort", "onauxclick", "onbeforeinput", "onbeforematch", "onbeforetoggle",
+  "onblur", "oncancel", "oncanplay", "oncanplaythrough", "onchange", "onclick",
+  "onclose", "oncontextlost", "oncontextmenu", "oncontextrestored", "oncopy",
+  "oncuechange", "oncut", "ondblclick", "ondrag", "ondragend", "ondragenter",
+  "ondragleave", "ondragover", "ondragstart", "ondrop", "ondurationchange",
+  "onemptied", "onended", "onerror", "onfocus", "onformdata", "oninput",
+  "oninvalid", "onkeydown", "onkeypress", "onkeyup", "onload", "onloadeddata",
+  "onloadedmetadata", "onloadstart", "onmousedown", "onmouseenter",
+  "onmouseleave", "onmousemove", "onmouseout", "onmouseover", "onmouseup",
+  "onpaste", "onpause", "onplay", "onplaying", "onprogress", "onratechange",
+  "onreset", "onresize", "onscroll", "onscrollend", "onsecuritypolicyviolation",
+  "onseeked", "onseeking", "onselect", "onslotchange", "onstalled", "onsubmit",
+  "onsuspend", "ontimeupdate", "ontoggle", "onvolumechange", "onwaiting",
+  "onwheel", "onpointerdown", "onpointerup", "onpointermove", "onpointerover",
+  "onpointerout", "onpointerenter", "onpointerleave", "onpointercancel",
+  "ontouchstart", "ontouchend", "ontouchmove", "ontouchcancel"
+]);
+
+const NOMBRES_META_SEGURIDAD = new Set([
+  "content-security-policy", "content-security-policy-report-only",
+  "referrer", "refresh", "x-content-type-options", "x-frame-options",
+  "permissions-policy", "origin-trial"
+]);
+
+/** Atributos sin valor (`<script defer>`) y con valor, en orden de aparición. */
+function parsearAtributos(crudo) {
+  const out = [];
+  const re = /([^\s"'=<>\/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+  let m;
+  while ((m = re.exec(crudo)) !== null) {
+    const nombre = m[1].toLowerCase();
+    const valor = m[2] !== undefined ? m[2] : (m[3] !== undefined ? m[3] : (m[4] !== undefined ? m[4] : null));
+    out.push({ nombre, valor });
+  }
+  return out;
+}
+
+/**
+ * Tokeniza el HTML en una lista plana de nodos.
+ * @returns {{tipo: string, nombre?: string, atributos?: object, crudo: string}[]}
+ */
+function parsearHtml(html) {
+  const nodos = [];
+  let i = 0;
+  const n = html.length;
+  while (i < n) {
+    const lt = html.indexOf("<", i);
+    if (lt === -1) {
+      nodos.push({ tipo: "texto", crudo: html.slice(i) });
+      break;
+    }
+    if (lt > i) nodos.push({ tipo: "texto", crudo: html.slice(i, lt) });
+    // Comentario (incluye los condicionales de IE, que también ocultan markup).
+    if (html.startsWith("<!--", lt)) {
+      const fin = html.indexOf("-->", lt + 4);
+      const fin2 = fin === -1 ? n : fin + 3;
+      nodos.push({ tipo: "comentario", crudo: html.slice(lt, fin2) });
+      i = fin2;
+      continue;
+    }
+    if (html.startsWith("<!", lt) || html.startsWith("<?", lt)) {
+      const fin = html.indexOf(">", lt);
+      const fin2 = fin === -1 ? n : fin + 1;
+      nodos.push({ tipo: "doctype", crudo: html.slice(lt, fin2) });
+      i = fin2;
+      continue;
+    }
+    // Cierre de etiqueta.
+    if (html.startsWith("</", lt)) {
+      const fin = html.indexOf(">", lt);
+      const fin2 = fin === -1 ? n : fin + 1;
+      const nombre = html.slice(lt + 2, fin === -1 ? n : fin).trim().toLowerCase();
+      nodos.push({ tipo: "cierre", nombre, crudo: html.slice(lt, fin2) });
+      i = fin2;
+      continue;
+    }
+    // Apertura: leer el nombre y los atributos sin atravesar una comilla.
+    let j = lt + 1;
+    while (j < n && !/[\s/>]/.test(html[j])) j++;
+    const nombre = html.slice(lt + 1, j).toLowerCase();
+    // Atributos: hasta el `>` que no esté dentro de comillas.
+    let k = j;
+    let comilla = null;
+    while (k < n) {
+      const c = html[k];
+      if (comilla) {
+        if (c === comilla) comilla = null;
+      } else if (c === '"' || c === "'") {
+        comilla = c;
+      } else if (c === ">") {
+        break;
+      }
+      k++;
+    }
+    const crudoAtr = html.slice(j, k);
+    const fin = k < n ? k + 1 : n;
+    nodos.push({ tipo: "apertura", nombre, atributos: parsearAtributos(crudoAtr), crudo: html.slice(lt, fin) });
+    i = fin;
+  }
+  return nodos;
+}
+
+/** Recoge los `<script>` con `src`, las hojas externas y los manejadores inline. */
+function recursosDe(html) {
+  const nodos = parsearHtml(html);
+  const scripts = [], hojas = [], handlers = [], metas = [];
+  for (const nodo of nodos) {
+    if (nodo.tipo !== "apertura") continue;
+    if (nodo.nombre === "script") {
+      const src = attr(nodo, "src");
+      if (src !== null) scripts.push({ src, type: attr(nodo, "type"), crossorigin: attr(nodo, "crossorigin") });
+    } else if (nodo.nombre === "link") {
+      const rel = (attr(nodo, "rel") || "").toLowerCase();
+      if (rel.split(/\s+/).includes("stylesheet")) {
+        hojas.push({ href: attr(nodo, "href"), media: attr(nodo, "media") });
+      }
+    } else if (nodo.nombre === "meta") {
+      const equiv = (attr(nodo, "http-equiv") || "").toLowerCase();
+      if (NOMBRES_META_SEGURIDAD.has(equiv) || equiv === "set-cookie") {
+        metas.push({ httpEquiv: equiv, content: attr(nodo, "content") });
+      }
+    }
+    for (const atr of nodo.atributos || []) {
+      if (NOMBRES_EVENTOS.has(atr.nombre) && atr.valor !== null) {
+        handlers.push({ etiqueta: nodo.nombre, atributo: atr.nombre, valor: atr.valor });
+      }
+    }
+  }
+  return { scripts, hojas, handlers, metas };
+}
+
+function attr(nodo, nombre) {
+  for (const atr of nodo.atributos || []) if (atr.nombre === nombre) return atr.valor;
+  return null;
+}
+
 /** Serialización canónica: claves ordenadas, sin espacios. */
 function canonico(valor) {
   if (Array.isArray(valor)) return "[" + valor.map(canonico).join(",") + "]";
@@ -107,13 +261,33 @@ function manifiestoDeDocumento(html) {
    * la clave y la propia firma viven ahí y la firmarían. */
   const estilos = estilosDe(html);
   const mBody = /<body\b[^>]*>[\s\S]*<\/body>/i.exec(html);
-  const out = { v: 2, formato: "livewebdoc", bloques: {}, vistas: [], runtime: null, estilos: [], body: null };
+  /* AUD-012 (H4): además del runtime inline, el manifiesto registra los
+   * **recursos que el documento ejecuta o aplica**: `<script src>`, hojas de
+   * estilo externas, manejadores de eventos inline y metas de seguridad. Con
+   * ellos, sustituir cualquiera de esas vías rompe la firma. */
+  const recursos = recursosDe(html);
+  const out = {
+    v: 3,
+    formato: "livewebdoc",
+    bloques: {},
+    vistas: [],
+    runtime: null,
+    estilos: [],
+    recursos: { scripts: [], hojas: [], handlers: [], metas: [] },
+    body: null
+  };
   BLOQUES_UNICOS.forEach((nombre) => {
     if (bloques[nombre].length) out.bloques[nombre] = sha256Hex(bloques[nombre][0]);
   });
   out.vistas = bloques["lwd-view"].map(sha256Hex);
   out.runtime = sha256Hex(runtimeDe(html));
   out.estilos = estilos.map(sha256Hex);
+  out.recursos = {
+    scripts: recursos.scripts.map((s) => sha256Hex("script|" + JSON.stringify(s))),
+    hojas: recursos.hojas.map((s) => sha256Hex("hoja|" + JSON.stringify(s))),
+    handlers: recursos.handlers.map((s) => sha256Hex("handler|" + JSON.stringify(s))),
+    metas: recursos.metas.map((s) => sha256Hex("meta|" + JSON.stringify(s)))
+  };
   if (mBody) out.body = sha256Hex(mBody[0]);
   return out;
 }

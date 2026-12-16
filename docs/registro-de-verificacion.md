@@ -18,6 +18,119 @@ Método por hallazgo:
 
 ---
 
+## AUD-012 — tercera auditoría externa (2026-12-16)
+
+Veredicto: **aprobación condicionada**. El auditor pide no declarar el producto
+seguro para documentos no confiables hasta cerrar los P1, y parar las ampliaciones
+hasta resolverlos. Siete hallazgos: cinco P1 y dos P2.
+
+### H1 (P1) — las capacidades del visor eran públicas
+
+- **Contrato:** sólo el visor aislado, servido por el mismo origen, puede
+  enmarcar un documento; nadie más.
+- **Antes:** la capacidad HMAC de la segunda auditoría se emitía desde un
+  extremo público a **cualquier** solicitante, sin caducidad, sin un solo uso y
+  sin vinculación al documento. Entregaba el enmarcado relajado a quien la
+  pidiera, que es exactamente lo que H1 debía impedir.
+- **Corrección:** se **elimina** la capacidad por completo. El visor y el
+  documento comparten origen, así que `frame-ancestors 'self'` basta; una página
+  externa sigue bloqueada por `X-Frame-Options: SAMEORIGIN`. El confinamiento
+  lo da el `sandbox="allow-scripts"` del iframe, sin `allow-same-origin`.
+- **Tests:** `tests/visor.test.js` — «el enmarcado se restringe al mismo origen»,
+  «el visor se sirve con `frame-src 'self'`», «el visor existe…».
+- **Evidencia:** `GET /visor-clave` → **404**; `GET /informe.lwd` →
+  `frame-ancestors 'self'` + `X-Frame-Options: SAMEORIGIN`; `GET /visor.html` →
+  añade `frame-src 'self'`.
+
+### H2 (P1) — los límites eran por colección, no por documento
+
+- **Contrato:** el documento completo está acotado, no cada colección por
+  separado.
+- **Antes:** con `colecciones = 4096` y `celdas = 5 M` por colección, un
+  documento podía declarar 4096 × 5 M = 20 G de celdas.
+- **Corrección:** `filasTotal = 4 M` y `celdasTotal = 12 M`, acumulados al leer
+  cada cabecera y comprobados **antes de reservar columnas**; con ellos la salida
+  queda acotada (~350 MB en el peor caso). JS y Python aplican las mismas cotas.
+- **Tests:** `tests/codec.test.js` — «el presupuesto global de filas se aplica al
+  documento», «el presupuesto global de celdas se aplica al documento»,
+  «un documento legítimo con varias colecciones sigue decodificándose» (el caso
+  CSN, 118.004 filas, sigue pasando).
+- **Nota de diseño:** el acumulador no puede ir dentro del bucle de campos
+  (sumaría `nFields` veces cada colección); por eso se comprueba una vez por
+  colección, antes de la reserva.
+
+### H3 (P1) — gzip sin límite en todas las rutas
+
+- **Contrato:** ninguna ruta de descompresión infla más de `GZIP_MAX`.
+- **Antes:** el inflador propio respetaba `GZIP_MAX` (256 MiB), pero
+  `zlib.gunzipSync` y `DecompressionStream` + `Response.arrayBuffer()` no tenían
+  cota: un gzip de 1 KB podía declarar gigabytes.
+- **Corrección:** `gunzipSync` pasa `{ maxOutputLength: GZIP_MAX }` (abandona en
+  cuanto lo supera) y su `ERR_BUFFER_TOO_LARGE` se propaga en vez de caer al
+  inflador propio; en Python, `zlib.decompressobj(16 + MAX_WBITS).decompress(raw,
+  GZIP_MAX + 1)`. La ruta de `DecompressionStream` comprueba el tamaño al terminar.
+- **Tests:** `tests/codec.test.js` — «una bomba gzip se rechaza sin inflar más de
+  la cuenta» (300 MB de ceros en 305 KB), «un gzip corrupto se rechaza con error
+  controlado», «ungzip sigue sirviendo un gzip legítimo».
+
+### H4 (P1) — el manifiesto no cubría los recursos del documento
+
+- **Contrato:** la firma cubre todo lo que el documento ejecuta o aplica.
+- **Antes:** el manifiesto se calculaba con regex y sólo recogía los `<script>`
+  inline. Un `<script src>`, una hoja externa, un manejador inline o un meta de
+  seguridad podían sustituirse sin romper la firma.
+- **Corrección:** parser HTML estructural (tokeniza etiquetas, comentarios,
+  doctype y texto, con atributos entre comillas) que registra `<script src>`,
+  hojas externas (`<link rel=stylesheet>`), manejadores inline (`onclick`, …) y
+  metas de seguridad. Manifiesto `v:3`.
+- **Tests:** `tests/integridad.test.js` — «el manifiesto registra los recursos…»
+  (las cuatro vías, cada sustitución cambia el manifiesto), «el parser no se
+  traga un `>` dentro de un atributo», «los comentarios no ocultan recursos».
+
+### H5 (P1) — transporte: emisor ausente y contadores sin validar
+
+- **Contrato:** un sobre autenticado identifica a un nodo del grupo y su número
+  de mensaje es un entero válido.
+- **Antes:** la comprobación era `meta.emisor && meta.emisor !== nodeId`, así que
+  un sobre **sin** `emisor` pasaba. El número de mensaje no se validaba: un `n`
+  negativo, fraccionario o inseguro rompía la ventana anti-replay.
+- **Corrección:** con `opts.nodeId`, el sobre tiene que traer `emisor === nodeId`
+  (sin excepciones); `n` debe ser entero, finito, no negativo y ≤
+  `Number.MAX_SAFE_INTEGER`. Se documenta en `docs/api.md` que la clave AES
+  compartida acredita **pertenencia al grupo**, no identidad individual: para
+  «un miembro miente sobre quién es» hace falta además firma ECDSA.
+- **Tests:** `tests/transport.test.js` — «un sobre sin emisor no pasa cuando el
+  receptor declara nodeId», «números de mensaje no enteros, negativos o
+  inseguros se descartan».
+
+### H6 (P2) — `__proto__`/`constructor`/`prototype` en el decodificador
+
+- **Contrato:** JS y Python decodifican las mismas claves.
+- **Antes:** `obj["__proto__"] = v` no crea una propiedad en JS (invoca el setter
+  heredado y el valor se pierde); Python sí lo trata como una clave.
+- **Corrección:** `Object.defineProperty` para esos tres nombres, con
+  `enumerable/writable/configurable`. No se usa `Object.create(null)` para las
+  filas porque rompe `assert.deepEqual` y el `instanceof` de los consumidores.
+- **Tests:** `tests/codec.test.js` — «los nombres `__proto__`/`constructor`/
+  `prototype` sobreviven al roundtrip», «una colección llamada `__proto__` no se
+  pierde ni contamina».
+
+### H7 (P2) — UX/a11y real
+
+- **Contrato:** las demos superan WCAG 2.2 AA, medido con una herramienta
+  independiente y en un navegador real.
+- **Antes:** la accesibilidad se verificaba con comprobaciones propias sobre el
+  CSS y el marcado, no con una auditoría externa.
+- **Corrección:** `tools/audit-a11y.js` inyecta axe-core y evalúa las 11 demos
+  contra `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` y `wcag22aa`. Encontró un
+  fallo real (`#q` de `agente.lwd` sin etiqueta) que ya está corregido con
+  `<label for="q">`; el generador `tools/gen-agente.js` había perdido además el
+  enlace de salto, el `<main>` y el `role="status"`, y se restauraron.
+- **Evidencia:** **0 violaciones** en las 11 demos. El auditor corre en la CI en
+  un job propio (`npm run audit:a11y`).
+
+---
+
 ## AUD-011 — segunda auditoría externa (2026-12-15)
 
 Hallazgos **H1–H7** (bugs reales) + **CI** (higiene) + fuzzing (mejora).
@@ -189,7 +302,24 @@ Pendiente únicamente `twine upload` (requiere token de PyPI).
 
 ---
 
-## Cifras después de la remediación
+## Cifras después de la tercera auditoría (AUD-012)
+
+| Comprobación | Resultado |
+|---|---|
+| `npm test` | **274 tests, 0 fallos** (272 en verde, 2 omitidos) |
+| Suite Python | **39 casos, OK** |
+| e2e Chromium | **44/44** |
+| Auditoría de accesibilidad (axe-core, WCAG 2.2 AA) | **0 violaciones** en las 11 demos |
+| Vectores JS↔referencia | **20 811 / 20 811 conformes** |
+| Diferenciación JS ↔ Python | **1107 operaciones, 0 diferencias** |
+| Auditoría adversarial | **118 + 12 + 33 + 26 casos, 0 fallos** |
+| Fuzzing general (semilla 20261216, 120 iteraciones) | **7687 casos, 0 fallos** |
+| Validación integral | **97 comprobaciones, 0 fallos** |
+| WPT (Chromium) | **99 pruebas, 0 fallos** |
+| Contratos de agente | **11/11** |
+| Presupuesto de tamaño | **65,1 KB** (presupuesto 66 KB) |
+
+## Cifras después de la segunda auditoría (AUD-011)
 
 | Comprobación | Resultado |
 |---|---|

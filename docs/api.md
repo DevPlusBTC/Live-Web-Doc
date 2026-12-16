@@ -218,6 +218,17 @@ const bus = T.busHub(doc, {
 `cifrar`/`descifrar` rechazan (no lanzan) para poder encadenarse en un bus, y un
 sobre corrupto o ajeno se descarta sin romper la conexión.
 
+**Qué acredita la clave y qué no.** La clave la derivan de la misma frase y sal
+todos los miembros del grupo, de modo que sólo prueba **pertenencia al grupo**:
+quien descifra el sobre es alguien que conoce la frase, no una identidad
+concreta. El campo `emisor` del sobre (que se autentica como AAD) se toma del
+`nodeId` cuando no se declara otro y, si el receptor declara `nodeId`, el sobre
+tiene que traer ese mismo `emisor` — sin él no se acepta. Eso **sitúa** el
+mensaje en un nodo del grupo, pero no sustituye a una firma con clave privada: si
+tu amenaza es «un miembro del grupo miente sobre quién es», firma con ECDSA
+(`tools/integridad.js`, `--firmar`) además de cifrar, porque la clave compartida
+no puede distinguir a dos miembros que la conocen.
+
 ## 9. Ejemplo completo
 
 ```js

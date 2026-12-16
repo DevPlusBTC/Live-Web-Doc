@@ -54,7 +54,9 @@ test("serve.js envía una CSP estricta y cabeceras de seguridad", async () => {
     assert.match(csp, /object-src 'none'/);
     assert.match(csp, /img-src 'self' data:/, 'permite el favicon del origen');
     assert.match(csp, /base-uri 'none'/);
-    assert.match(csp, /frame-ancestors 'none'/, "anti-clickjacking en la CSP");
+    // 0.2.3: el visor y el documento comparten origen y el visor los enmarca;
+    // una página externa sigue sin poder enmarcarlos.
+    assert.match(csp, /frame-ancestors 'self'/, "anti-clickjacking en la CSP (mismo origen)");
     assert.match(csp, /script-src 'unsafe-inline'/, "el runtime inline lo exige");
     assert.equal(r.headers["x-content-type-options"], "nosniff");
     assert.equal(r.headers["x-frame-options"], "SAMEORIGIN");

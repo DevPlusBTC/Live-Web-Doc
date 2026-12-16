@@ -470,6 +470,14 @@
     var ventana = typeof opts.ventana === "number" && opts.ventana > 0 ? opts.ventana : 1000;
     var vistos = [];
     var maxN = null;
+    /* AUD-012 (H5): el número de mensaje iba sin validar. Un `n` negativo,
+     * fraccionario o por encima de `Number.MAX_SAFE_INTEGER` hacía que
+     * `maxN - ventana` o `n > maxN` se comportaran de forma imprevisible y que
+     * la ventana anti-replay dejara de proteger. Sólo se admiten enteros no
+     * negativos representables con exactitud. */
+    function enteroSeguro(x) {
+      return typeof x === "number" && isFinite(x) && Math.floor(x) === x && x >= 0 && x <= Number.MAX_SAFE_INTEGER;
+    }
     function repetido(n) {
       if (maxN !== null && n <= maxN - ventana) return true;
       return vistos.indexOf(n) !== -1;
@@ -483,10 +491,13 @@
       onMessage(function (texto) {
         var meta;
         try { meta = JSON.parse(texto); } catch (e) { return; }
-        if (!meta || meta.v !== SOBRE_V || typeof meta.n !== "number" || typeof meta.datos !== "string") return;
+        if (!meta || meta.v !== SOBRE_V || !enteroSeguro(meta.n) || typeof meta.datos !== "string") return;
         if (opts.sesion && meta.sesion !== opts.sesion) return;   // de otra sesión
-        // AUD-011: `emisor` iba en claro; se exige que coincida con el nodeId.
-        if (opts.nodeId && meta.emisor && meta.emisor !== opts.nodeId) return;
+        /* AUD-011: `emisor` iba en claro; se exige que coincida con el nodeId.
+         * AUD-012 (H5): la comprobación era `meta.emisor && …`, de modo que un
+         * emisor **ausente** pasaba. Si el llamador declara `nodeId`, el sobre
+         * tiene que traer ese emisor: sin él no hay de quién autenticar. */
+        if (opts.nodeId && meta.emisor !== opts.nodeId) return;
         if (repetido(meta.n)) return;                             // replay
         // Se reserva el número al llegar: si la comprobación fuera posterior
         // al descifrado (asíncrono), varios repetidos concurrentes pasarían.
