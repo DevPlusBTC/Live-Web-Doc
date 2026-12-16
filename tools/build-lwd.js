@@ -71,12 +71,17 @@ const SOURCES = [
 ];
 
 let terserWarned = false;
+/* ¿terser está realmente disponible? El resumen debe decir «sin minificar»
+ * cuando no lo está: etiquetar como minificado un runtime que no lo está
+ * mentiría sobre el peso del documento. */
+let terserDisponible = null;
 
 /** Minifica si hay terser; si no, devuelve el código original. */
 async function minifyScript(code, label) {
   try {
     const terser = require("terser");
     if (terser && typeof terser.minify === "function") {
+      terserDisponible = true;
       const out = await terser.minify(code, {
         compress: true,
         mangle: true,
@@ -85,6 +90,7 @@ async function minifyScript(code, label) {
       if (out && out.code) return out.code;
     }
   } catch (e) { /* terser no disponible */ }
+  terserDisponible = false;
   if (!terserWarned) {
     terserWarned = true;
     console.log("LiveWebDoc: terser no disponible; runtime inline sin minificar (npm i para minificar).");
@@ -304,7 +310,8 @@ async function build(inputPath, outputPath, inline, options) {
     const partes = await loadRuntime(options.minify !== false);
     const kb = (partes.reduce((n, p) => n + Buffer.byteLength(p.code, "utf8"), 0) / 1024).toFixed(1);
     scripts = partes.map((p) => `<script>\n${p.code}\n</script>`).join("\n");
-    runtimeNota = `inline ${kb} KB${options.minify !== false ? " (minificado)" : ""}`;
+    const etiqueta = options.minify === false ? "" : (terserDisponible ? " (minificado)" : " (sin minificar)");
+    runtimeNota = `inline ${kb} KB${etiqueta}`;
   } else {
     scripts = `<script src="src/codec.js"></script>\n<script src="src/persist.js"></script>\n<script src="src/core.js"></script>\n<script src="src/stream.js"></script>\n<script src="src/transport.js"></script>\n<script src="src/lwd.js"></script>`;
   }

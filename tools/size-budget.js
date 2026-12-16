@@ -31,23 +31,37 @@ for (const a of process.argv.slice(2)) {
   if (m) presupuesto = Number(m[1]);
 }
 
+/** `terser` es una dependencia de desarrollo: si falta (paquete instalado
+ *  desde npm, sin devDeps), el presupuesto no se puede evaluar — medir el
+ *  código sin minificar daría una cifra engañosa. Se dice y no se falla. */
 async function minificar(code) {
-  const terser = require("terser");
+  let terser;
+  try { terser = require("terser"); }
+  catch (e) { return null; }
   const out = await terser.minify(code, { compress: true, mangle: true, format: { comments: false } });
-  return out && out.code ? out.code : code;
+  return out && out.code ? out.code : null;
 }
 
 (async function () {
   let total = 0;
+  let minificado = true;
   const desglose = [];
   for (const [nombre, rel] of FUENTES) {
     const code = await minificar(fs.readFileSync(path.join(RAIZ, rel), "utf8"));
-    const bytes = Buffer.byteLength(code, "utf8");
+    if (code === null) minificado = false;
+    const bytes = Buffer.byteLength(code === null
+      ? fs.readFileSync(path.join(RAIZ, rel), "utf8") : code, "utf8");
     total += bytes;
     desglose.push(`${nombre} ${(bytes / 1024).toFixed(1)} KB`);
   }
-  console.log("Runtime inline minificado: " + (total / 1024).toFixed(1) + " KB");
+  console.log("Runtime inline " + (minificado ? "minificado" : "sin minificar") + ": "
+    + (total / 1024).toFixed(1) + " KB");
   console.log("  " + desglose.join(" · "));
+  if (!minificado) {
+    console.log("Presupuesto: " + (presupuesto / 1024).toFixed(1) + " KB");
+    console.log("terser no instalado: el presupuesto mide el runtime minificado y no se puede evaluar.");
+    return;
+  }
   console.log("Presupuesto: " + (presupuesto / 1024).toFixed(1) + " KB");
   if (total > presupuesto) {
     console.error("PRESUPUESTO SUPERADO: " + (total - presupuesto) + " bytes por encima.");
