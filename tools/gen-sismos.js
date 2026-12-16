@@ -29,6 +29,7 @@
 const fs = require("fs");
 const path = require("path");
 const https = require("https");
+const crypto = require("crypto");
 const { build } = require("./build-lwd.js");
 
 const RAIZ = path.join(__dirname, "..");
@@ -39,6 +40,9 @@ const JSON_VIVOS = path.join(DIR_DATASETS, "vivos.json");
 const URL_ZIP =
   "https://zenodo.org/records/13146436/files/chilean_seismic_catalogue-1982-2020-publication_release.zip?download=1";
 const URL_CSN = "https://www.sismologia.cl/";
+const FUENTE_CATALOGO =
+  "CSN — Chilean Seismic Catalogue 1982–mid-2020 (Zenodo), DOI 10.5281/zenodo.13146436";
+const FUENTE_VIVOS = "https://www.sismologia.cl/ (portada, tabla «Últimos sismos»)";
 
 const args = new Set(process.argv.slice(2));
 const FORZAR = args.has("--forzar");
@@ -299,9 +303,11 @@ function documento(catalogo, vivos, procedencia) {
     data: { catalogo: catalogo, vivos: vivos },
     provenance: {
       catalogo: {
-        source: "CSN — Chilean Seismic Catalogue 1982–mid-2020 (Zenodo)",
+        source: procedencia.catalogo.source,
         query: "CHILE_SEISMICITY_RELOCATED.csv · 118.004 filas · columnas: #, year, month, day, hour, minute, seconds, longitude, latitude, depth, rms, magnitude, magnitude_type",
-        retrievedAt: procedencia.catalogo,
+        recovered: procedencia.catalogo.recovered,
+        retrievedAt: procedencia.catalogo.retrievedAt,
+        sha256: procedencia.catalogo.sha256,
         transform:
           "Se normalizaron nombres de columna y se derivaron fecha (ISO, UTC), hora (HH:MM), anio y macrozona (desde la latitud). No se modificó ningún valor.",
         license: "CC-BY-4.0",
@@ -315,9 +321,11 @@ function documento(catalogo, vivos, procedencia) {
           "Las réplicas posteriores a un gran terremoto no están completas en la fuente (piso, no censo)."
       },
       vivos: {
-        source: "https://www.sismologia.cl/ (portada, tabla «Últimos sismos»)",
+        source: procedencia.vivos.source,
         query: "portada › Últimos sismos · hasta 200 filas",
-        retrievedAt: procedencia.vivos,
+        recovered: procedencia.vivos.recovered,
+        retrievedAt: procedencia.vivos.retrievedAt,
+        sha256: procedencia.vivos.sha256,
         transform: "Se extrajo el identificador del informe, la hora local, el lugar de referencia, la profundidad y la magnitud.",
         license: "CSN (Centro Sismológico Nacional, Universidad de Chile)",
         timezone: "local (Chile)",
@@ -550,18 +558,33 @@ function extraerCSVZip(rutaZip) {
  *  del catálogo histórico sin que este se hubiera vuelto a descargar. Cada
  *  colección informa de su propia procedencia real; si no hay caché, se marca
  *  con la fecha del build y se indica que la colección no se recuperó. */
-function fechasDeRecuperacion(rutas) {
+/** Procedencia **individual** por colección (AUD-014 H17).
+ *  Antes un único `hayCache` agregado y una fecha de build como sustituto
+ *  dejaban ambiguo qué colección se había recuperado de verdad: si faltaba la
+ *  caché de los vivos, el catálogo parecía recuperado y a la inversa, y una
+ *  fecha «reciente» podía ser en realidad la del momento de compilar.
+ *  Cada colección declara ahora si se recuperó, cuándo, desde dónde y con qué
+ *  huella; la fecha de build va aparte y nunca se hace pasar por recuperación. */
+function procedenciaDe(ruta, fuente) {
+  if (!ruta || !fs.existsSync(ruta)) {
+    return { recovered: false, retrievedAt: null, source: fuente, sha256: null };
+  }
+  const bytes = fs.readFileSync(ruta);
+  return {
+    recovered: true,
+    retrievedAt: new Date(fs.statSync(ruta).mtimeMs).toISOString(),
+    source: fuente,
+    sha256: crypto.createHash("sha256").update(bytes).digest("hex")
+  };
+}
+
+function metadatosDeRecuperacion(rutas) {
   const csv = (rutas && rutas.catalogo) || CSV_CATEGORIA;
   const vivos = (rutas && rutas.vivos) || JSON_VIVOS;
-  function deCache(p) {
-    if (!p || !fs.existsSync(p)) return null;
-    return new Date(fs.statSync(p).mtimeMs).toISOString();
-  }
-  const ahora = new Date().toISOString();
   return {
-    catalogo: deCache(csv) || ahora,
-    vivos: deCache(vivos) || ahora,
-    hayCache: Boolean(deCache(csv) || deCache(vivos))
+    catalogo: procedenciaDe(csv, FUENTE_CATALOGO),
+    vivos: procedenciaDe(vivos, FUENTE_VIVOS),
+    buildAt: new Date().toISOString()
   };
 }
 
@@ -578,7 +601,7 @@ async function main() {
   await asegurarCatalogo();
   const cat = leerCatalogo();
   const vivos = await asegurarVivos();
-  const procedencia = fechasDeRecuperacion();
+  const procedencia = metadatosDeRecuperacion();
 
   console.log("gen:sismos  catálogo " + cat.filas.length + " filas · vivos " + vivos.length + " filas");
   const sinMedida = cat.filas.filter((f) => f.magnitud == null).length;
@@ -593,7 +616,7 @@ async function main() {
   console.log("gen:sismos  caso real generado: examples/sismos.lwd");
 }
 
-module.exports = { extraerCSVZip, fechasDeRecuperacion, parsearPortada };
+module.exports = { extraerCSVZip, metadatosDeRecuperacion, parsearPortada };
 
 if (require.main === module) {
   main().catch(function (e) {

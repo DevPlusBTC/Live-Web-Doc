@@ -17,7 +17,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFileSync } = require("child_process");
-const { extraerCSVZip, parsearPortada } = require("../tools/gen-sismos.js");
+const { extraerCSVZip, parsearPortada, metadatosDeRecuperacion } = require("../tools/gen-sismos.js");
 const RAIZ = path.join(__dirname, "..");
 
 /* --- ZIP «store» (sin compresión) en Node puro, para no depender de `zip` --- */
@@ -104,8 +104,7 @@ test("gen-sismos: la procedencia de cada colección es la suya (AUD-013 H12)", (
   // Antes la fecha de recuperación era la de la caché más reciente de las dos,
   // estampada en ambas: actualizar los vivos cambiaba la fecha del catálogo sin
   // que este se hubiera vuelto a descargar.
-  const { fechasDeRecuperacion } = require("../tools/gen-sismos.js");
-  assert.equal(typeof fechasDeRecuperacion, "function", "fechasDeRecuperacion exportada");
+  assert.equal(typeof metadatosDeRecuperacion, "function", "metadatosDeRecuperacion exportada");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lwd-prov-"));
   const csv = path.join(dir, "csv.txt");
   const vivos = path.join(dir, "vivos.json");
@@ -116,15 +115,22 @@ test("gen-sismos: la procedencia de cada colección es la suya (AUD-013 H12)", (
   fs.utimesSync(csv, antes, antes);
   fs.utimesSync(vivos, despues, despues);
 
-  const r = fechasDeRecuperacion({ catalogo: csv, vivos });
-  assert.equal(r.catalogo, "2020-01-01T00:00:00.000Z", "el catálogo conserva su fecha");
-  assert.equal(r.vivos, "2026-01-01T00:00:00.000Z", "los vivos conservan la suya");
-  assert.equal(r.hayCache, true);
+  const r = metadatosDeRecuperacion({ catalogo: csv, vivos });
+  assert.equal(r.catalogo.retrievedAt, "2020-01-01T00:00:00.000Z", "el catálogo conserva su fecha");
+  assert.equal(r.vivos.retrievedAt, "2026-01-01T00:00:00.000Z", "los vivos conservan la suya");
+  assert.equal(r.catalogo.recovered, true);
+  assert.equal(r.vivos.recovered, true);
+  assert.match(r.catalogo.sha256, /^[0-9a-f]{64}$/, "la huella del contenido viaja con la procedencia");
+  assert.match(r.vivos.sha256, /^[0-9a-f]{64}$/);
+  assert.ok(r.catalogo.source && r.vivos.source, "cada colección declara su fuente");
+  assert.ok(!Number.isNaN(Date.parse(r.buildAt)), "la fecha de build va aparte");
 
-  // Sin caché: la fecha es la del build y se marca que no hubo recuperación.
-  const sin = fechasDeRecuperacion({ catalogo: path.join(dir, "no.csv"), vivos: path.join(dir, "no.json") });
-  assert.equal(sin.hayCache, false);
-  assert.ok(!Number.isNaN(Date.parse(sin.catalogo)), "aun sin caché es una fecha válida");
+  // Sin caché: no se «recuperó» nada, y no se disfraza con la fecha de build.
+  const sin = metadatosDeRecuperacion({ catalogo: path.join(dir, "no.csv"), vivos: path.join(dir, "no.json") });
+  assert.equal(sin.catalogo.recovered, false);
+  assert.equal(sin.vivos.recovered, false);
+  assert.equal(sin.catalogo.retrievedAt, null, "sin recuperación no hay fecha de recuperación");
+  assert.equal(sin.vivos.sha256, null, "sin contenido no hay huella");
 
   fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -133,8 +139,16 @@ test("gen-sismos: el parser de la portada contra la respuesta real (AUD-013 H11)
   // Fixture capturada de https://www.sismologia.cl/ (2026-12-16). Sin ella, un
   // cambio de estructura en la fuente pasaba desapercibido.
   const ruta = path.join(RAIZ, "tests", "fixtures", "csn-portada-real.html");
-  if (!fs.existsSync(ruta)) return; // un clon sin la fixture no falla
-  const html = fs.readFileSync(ruta, "utf8");
+  /* AUD-014 (H16): antes el `if (!fs.existsSync(ruta)) return;` hacía que la
+   * prueba pasara sin comprobar nada si la fixture faltaba: cobertura
+   * aparente, regresiones sin detectar. Ahora la fixture es un requisito y su
+   * huella también. */
+  assert.ok(fs.existsSync(ruta), "falta la fixture tests/fixtures/csn-portada-real.html");
+  const bytes = fs.readFileSync(ruta);
+  const huella = require("node:crypto").createHash("sha256").update(bytes).digest("hex");
+  assert.equal(huella, "71320f296c774ed559f4ee1c45f87840ca68eae77c0023b9d3d76357511271f3",
+    "la fixture cambió sin que nadie lo revisara: " + huella);
+  const html = bytes.toString("utf8");
   const avisos = [];
   const filas = parsearPortada(html, { avisos });
   assert.ok(filas.length > 0, "la portada real produce filas");

@@ -450,3 +450,31 @@ function GZIP_MAX_PRUEBA() {
   // 256 MiB + 1 B: la cota es `> GZIP_MAX`.
   return new Uint8Array(256 * 1024 * 1024 + 1);
 }
+
+test("hostil: la salida inflada usa buffer tipado, sin amplificación de memoria (AUD-014 H14)", async () => {
+  // Antes `inflateRaw` guardaba la salida en un array normal de JS: un output de
+  // N bytes consumía varios N de memoria. El buffer tipado mide lo que dice.
+  const zlib = require("node:zlib");
+  const grande = Buffer.alloc(4 * 1024 * 1024, 7);
+  const gz = new Uint8Array(zlib.gzipSync(grande));
+  const out = await LWDCodec.ungzip(gz);
+  assert.equal(out.byteLength, grande.length, "la salida mide lo que debe");
+  // `ungzip` devuelve un ArrayBuffer: su tamaño es exacto, no la capacidad interna.
+  const u8 = new Uint8Array(out);
+  assert.equal(u8[0], 7);
+  assert.equal(u8[u8.length - 1], 7);
+});
+
+test("hostil: un output justo por debajo del límite se infla; por encima, se rechaza (AUD-014 H14)", async () => {
+  // 256 MiB de ceros: el límite es `> GZIP_MAX`, así que exactamente en el
+  // límite debe pasar; el bomber de 300 MB debe seguir cortando.
+  const zlib = require("node:zlib");
+  const enElLimite = Buffer.alloc(256 * 1024 * 1024, 0);
+  const gzLimite = new Uint8Array(zlib.gzipSync(enElLimite));
+  const out = await LWDCodec.ungzip(gzLimite);
+  assert.equal(out.byteLength, enElLimite.length, "el límite es de bytes de salida, no de memoria");
+
+  const bomba = Buffer.alloc(300 * 1024 * 1024, 0);
+  const gzBomba = new Uint8Array(zlib.gzipSync(bomba));
+  await assert.rejects(() => LWDCodec.ungzip(gzBomba), /TOO_LARGE|inflada/);
+});

@@ -146,9 +146,11 @@ agente, vistas, runtime inline, `<style>`, `body` y los **recursos que el
 documento ejecuta o aplica**, y rechaza bloques duplicados. La verificación no
 necesita servidor; la clave pública va incrustada en el `<head>`.
 
-**Alcance del manifiesto (AUD-013 H10).** Huella los `<script src>` y las hojas
-externas **con sus atributos de carga** (`integrity`, `crossorigin`,
-`referrerpolicy`, `async`/`defer`/`nomodule`, `disabled`), no sólo la URL. Pero
+**Alcance del manifiesto (AUD-013 H10, ampliado en AUD-014 H15).** Huella los
+`<script src>`, las hojas externas y los `preload`/`modulepreload`/`prefetch`
+**con sus atributos de carga** (`integrity`, `crossorigin`, `referrerpolicy`,
+`async`/`defer`/`nomodule`, `disabled`, `as`, `type`), y también **`<base>`**,
+que cambia la resolución de todas las URL relativas. No sólo la URL. Pero
 huella la URL y los atributos, **no el contenido del recurso**: el manifiesto no
 descarga lo externo. Por eso el manifiesto lleva una `politica` que distingue:
 

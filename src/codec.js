@@ -736,9 +736,44 @@
     return { counts: counts, symbols: symbols };
   }
 
+  /* AUD-014 (H14): antes el inflador guardaba la salida en un array normal de
+   * JS (`[]` + `push`). Cada byte ocupaba un número con su etiqueta, así que un
+   * output de 256 MiB consumía bastantes cientos de MB de verdad: el límite de
+   * *bytes* no acotaba la *memoria*. Aquí el buffer es tipado y crece por
+   * duplicación, de modo que el consumo está acotado por una constante pequeña
+   * (≈2× la salida) y no por una amplificación de estructuras JS. */
+  function BufAcotado(capInicial) {
+    var cap = capInicial || 4096;
+    var buf = new Uint8Array(cap);
+    var len = 0;
+    function crecer(hasta) {
+      var nuevo = Math.max(cap * 2, hasta || cap * 2);
+      var nb = new Uint8Array(nuevo);
+      nb.set(buf.subarray(0, len));
+      buf = nb;
+      cap = nuevo;
+    }
+    return {
+      get length() { return len; },
+      byteEn: function (i) { return buf[i]; },
+      push: function (b) {
+        if (len === cap) crecer();
+        buf[len++] = b;
+      },
+      pushBloque: function (u8) {
+        if (len + u8.length > cap) crecer(len + u8.length);
+        buf.set(u8, len);
+        len += u8.length;
+      },
+      /* Copia exacta: `subarray().buffer` devolvería la capacidad (hasta el
+       * doble), y el llamador usa `.buffer` como salida. */
+      aUint8: function () { return buf.slice(0, len); }
+    };
+  }
+
   function inflateRaw(data, start) {
     var pos = start, bitbuf = 0, bitcnt = 0;
-    var out = [];
+    var out = BufAcotado();
     function bits(n) {
       while (bitcnt < n) {
         if (pos >= data.length) err("deflate truncado");
@@ -829,7 +864,7 @@
           var d = DIST_BASE[ds] + bits(DIST_EXTRA[ds]);
           if (d > out.length) err("deflate: distancia fuera de rango");
           need(length);
-          for (i = 0; i < length; i++) out.push(out[out.length - d]);
+          for (i = 0; i < length; i++) out.push(out.byteEn(out.length - d));
         }
       } else {
         err("deflate: tipo de bloque inválido");
@@ -837,7 +872,7 @@
       if (last) break;
     }
     bitbuf = 0; bitcnt = 0;
-    return new Uint8Array(out);
+    return out.aUint8();
   }
 
   function inflateGzip(input) {
@@ -883,28 +918,18 @@
    * entera por encima del límite. */
   function leerLimitado(stream) {
     var Lector = stream.getReader();
-    var trozos = [];
-    var total = 0;
+    var out = BufAcotado();
     return (function siguiente() {
       return Lector.read().then(function (paso) {
-        if (paso.done) {
-          var out = new Uint8Array(total);
-          var pos = 0;
-          for (var i = 0; i < trozos.length; i++) {
-            out.set(trozos[i], pos);
-            pos += trozos[i].length;
-          }
-          return out.buffer;
-        }
-        total += paso.value.byteLength;
-        if (total > GZIP_MAX) {
+        if (paso.done) return out.aUint8().buffer;
+        out.pushBloque(paso.value);
+        if (out.length > GZIP_MAX) {
           return Lector.cancel().then(function () {
             err("salida inflada demasiado grande");
           }, function () {
             err("salida inflada demasiado grande");
           });
         }
-        trozos.push(paso.value);
         return siguiente();
       });
     })();

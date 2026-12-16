@@ -228,4 +228,9 @@ test("caso real: la fecha de recuperación es determinista (no la del build)", {
     "los vivos informan de la fecha de su propia caché");
   assert.notEqual(doc.provenanceFor("catalogo").retrievedAt, doc.provenanceFor("vivos").retrievedAt,
     "no son la misma fecha: cada fuente tiene la suya");
+  // AUD-014 (H17): la procedencia individual incluye si se recuperó y la huella.
+  assert.equal(doc.provenanceFor("catalogo").recovered, true);
+  assert.equal(doc.provenanceFor("vivos").recovered, true);
+  assert.match(doc.provenanceFor("catalogo").sha256, /^[0-9a-f]{64}$/,
+    "la huella del catálogo viaja en el documento");
 });
