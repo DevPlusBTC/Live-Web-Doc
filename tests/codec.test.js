@@ -465,7 +465,19 @@ test("hostil: la salida inflada usa buffer tipado, sin amplificación de memoria
   assert.equal(u8[u8.length - 1], 7);
 });
 
-test("hostil: un output justo por debajo del límite se infla; por encima, se rechaza (AUD-014 H14)", async () => {
+/* Memoria disponible, como en `tools/validate.js`: en un host congestionado los
+ * tests que inflan cientos de MB matan el proceso en lugar de fallar. Se omite
+ * con constancia, igual que hace la suite de navegador. */
+function memoriaLibreMb() {
+  try {
+    const m = /MemAvailable:\s+(\d+)\s+kB/.exec(require("node:fs").readFileSync("/proc/meminfo", "utf8"));
+    if (m) return Math.floor(Number(m[1]) / 1024);
+  } catch (e) { /* fuera de Linux, no se limita */ }
+  return 99999;
+}
+
+test("hostil: un output justo por debajo del límite se infla; por encima, se rechaza (AUD-014 H14)",
+  { skip: memoriaLibreMb() < 1500 && "poca memoria libre (" + memoriaLibreMb() + " MB)" }, async () => {
   // 256 MiB de ceros: el límite es `> GZIP_MAX`, así que exactamente en el
   // límite debe pasar; el bomber de 300 MB debe seguir cortando.
   const zlib = require("node:zlib");
