@@ -120,6 +120,10 @@ referencia viva, un campo de fila llamado `crdt` se firma como dato, y la
 integridad y la identidad de publicador son dos comprobaciones separadas.
 Queda pendiente sólo la **Release de GitHub** (requiere token).
 
+**Release `v0.2.3` publicada** (id `484871773`,
+<https://github.com/DevPlusBTC/Live-Web-Doc/releases/tag/v0.2.3>): cuerpo con los
+siete hallazgos de AUD-012 y las cifras.
+
 **Release `v0.2.1` publicada** (id `484092135`,
 <https://github.com/DevPlusBTC/Live-Web-Doc/releases/tag/v0.2.1>): cuerpo con los
 siete fallos, las mejoras y las cifras. `v0.2.0` queda marcada como **publicada
