@@ -435,7 +435,7 @@ Decodificación completa (base64 + gunzip + decodificar): **4,4 ms** (mediana de
 5). El documento `.lwd` completo de la demo pasa de `956,2 KB` (JSON legible) a
 `108,5 KB` (**88,7 %** de ahorro).
 
-> **Coste asumido:** el runtime va inline en el `.lwd` (autocontenido) y v2 lo ha engordado en ~3,5 KB (el transporte cifrado y la firma canónica). En documentos con muchos datos la ganancia es muy superior; en documentos diminutos el formato de datos es irrelevante frente al runtime. El runtime inline se **minifica en build-time** con `terser` (≈63,8 KB por documento en las demos; sin `terser` el build sigue funcionando sin minificar y lo avisa). La siguiente palanca de peso es **compartir el runtime por origen** (un `.js` externo cacheable), que rompería la autocontención de un solo archivo y queda fuera del alcance de v0.2.
+> **Coste asumido:** el runtime va inline en el `.lwd` (autocontenido) y v2 lo ha engordado en ~3,5 KB (el transporte cifrado y la firma canónica). En documentos con muchos datos la ganancia es muy superior; en documentos diminutos el formato de datos es irrelevante frente al runtime. El runtime inline se **minifica en build-time** con `terser` (≈64,4 KB por documento en las demos; sin `terser` el build sigue funcionando sin minificar y lo avisa). La siguiente palanca de peso es **compartir el runtime por origen** (un `.js` externo cacheable), que rompería la autocontención de un solo archivo y queda fuera del alcance de v0.2.
 
 ## 12. Persistencia e intercambio
 
@@ -470,7 +470,7 @@ El identificador por defecto es `meta.name`. No se exige COOP/COEP ni Workers. L
   adaptador de red o desde un CSV (`tools/diferido.js`); `insert` acepta una fila
   o un lote, y el lote pasa una sola vez por la gobernanza y la invalidación.
 
-> **Decisión sobre Apache Arrow IPC:** no se implementa. Medido en la misma demo de 5000 filas, `columnar v2 + gzip` queda en **31,7 KB** frente a los **45,5 KB** de Arrow IPC+gzip, y el runtime propio pesa **141,9 KB** sin minificar (63,8 KB minificado) frente a los **8,3 MB** de `apache-arrow`. El formato IPC de Arrow se basa en FlatBuffers, lo que añadiría una superficie de parseo grande sin ganar en tamaño. El formato de intercambio externo es **CSV/JSON**; el binario columnar v2 es el formato de empaquetado interno.
+> **Decisión sobre Apache Arrow IPC:** no se implementa. Medido en la misma demo de 5000 filas, `columnar v2 + gzip` queda en **31,7 KB** frente a los **45,5 KB** de Arrow IPC+gzip, y el runtime propio pesa **143,0 KB** sin minificar (64,4 KB minificado) frente a los **8,3 MB** de `apache-arrow`. El formato IPC de Arrow se basa en FlatBuffers, lo que añadiría una superficie de parseo grande sin ganar en tamaño. El formato de intercambio externo es **CSV/JSON**; el binario columnar v2 es el formato de empaquetado interno.
 
 ## 13. Ejemplos
 
@@ -554,11 +554,24 @@ cliente; no hay broker, ni cuenta, ni sesión.
   ni revisión local). Es la misma en JS y Python, por lo que dos réplicas
   convergentes firman igual; `stateDigest()` añade la revisión para
   deduplicación/anti-eco. **No** es autenticación del emisor.
+  La canonicalidad incluye **el orden de las filas**: se ordenan por su forma
+  canónica, porque el orden del array no es parte del contenido. Sin eso, dos
+  réplicas convergentes con claves de texto (no numéricas) firmaban distinto y
+  el anti-eco no se estabilizaba. La comparación de cadenas sigue las unidades
+  de código UTF-16 (la semántica de JavaScript, que Python imita) y las claves
+  no ASCII no se escapan (`ensure_ascii=False`), para que ambas implementaciones
+  generen exactamente la misma cadena.
+- **Límite de codificación**: una cadena con un **surrogate sin pareja** no es
+  Unicode válido y UTF-8 no puede representarlo. El códec lo **rechaza** al
+  escribir (con un error explícito) en lugar de sustituirlo en silencio
+  (`TextEncoder` lo cambiaba por U+FFFD, perdiendo el dato) o volcarlo como
+  WTF-8 (que la implementación Python no puede leer). Un par alto+baajo sí es
+  válido y roundtripea.
 - `export()` y `snapshot()` incluyen `crdt` y `nodeId`; el runtime reconstruye
   las estampas y adelanta el reloj al cargar.
 
 El runtime inline crece con la red, el transporte, el cifrado y la firma
-canónica: **63,8 KB** minificados (`codec` 14,2 + `persist` 2,3 + `core` 28,7 +
+canónica: **64,4 KB** minificados (`codec` 14,6 + `persist` 2,3 + `core` 28,8 +
 `stream` 2,4 + `transport` 7,7 + `lwd` 8,6). Es el precio de la autonomía: la alternativa es un
 servidor al que pagar y escalar.
 
@@ -656,7 +669,7 @@ navegador: compone primitivas existentes.
 - Sin IndexedDB, la persistencia degrada a memoria (no sobrevive a la recarga).
 - `crypto.subtle` solo existe en contexto seguro; si falta, la huella usa FNV-1a.
 - **Build:** el empaquetador minifica el runtime inline con `terser`, que es **dependencia de desarrollo** (`devDependencies`). Sin ella, el build sigue funcionando con el runtime sin minificar y lo avisa por consola. El `.lwd` generado no depende de nada.
-- **Peso del runtime:** el 89 % de un documento pequeño es runtime inline (63,8 KB minificados con la red, el transporte y la firma), que es la factura del autocontenido. Es la **firma de compromiso** de "un solo archivo": la alternativa (runtime externo cacheado) reduce el documento a ~5 KB pero pierde la apertura con doble clic.
+- **Peso del runtime:** el 89 % de un documento pequeño es runtime inline (64,4 KB minificados con la red, el transporte y la firma), que es la factura del autocontenido. Es la **firma de compromiso** de "un solo archivo": la alternativa (runtime externo cacheado) reduce el documento a ~5 KB pero pierde la apertura con doble clic.
 - **Transporte:** al servirse por HTTP, gzip deja un `.lwd` de 66,1 KB en 21,1 KB (−68 %) y brotli en 18,5 KB (−72 %). `tools/serve.js` los sirve comprimidos. No aplica a `file://`.
 
 ## 16.1 Escala, compatibilidad y accesibilidad verificadas

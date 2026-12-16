@@ -67,8 +67,12 @@
       function escuchar(payload) {
         var nombres = payload && payload.collections ? payload.collections : [];
         if (collection && nombres.indexOf(collection) === -1) return;
+        // **Copia**, no la referencia viva: `doc.collection()` devuelve el array
+        // interno y el núcleo lo muta con `push`, así que un consumidor que
+        // guardara el payload vería su historial reescrito por inserts
+        // posteriores (detectado por `tools/fuzz.js`).
         var filas = {};
-        (collection ? [collection] : nombres).forEach(function (n) { filas[n] = doc.collection(n); });
+        (collection ? [collection] : nombres).forEach(function (n) { filas[n] = doc.collection(n).slice(); });
         fn({ collections: nombres, revision: payload.revision, rows: filas });
       }
       var off = doc.onCollectionChange(escuchar);

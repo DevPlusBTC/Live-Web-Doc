@@ -67,6 +67,14 @@ jobs:
       - name: Vectores de códec (JS↔referencia)
         run: node tools/vector-codec.js
 
+      # Fuzzing determinista del núcleo, el códec, la consulta, la gobernanza,
+      # la persistencia y el transporte. Una semilla fija (reproducible) y una
+      # aleatoria (con cobertura nueva en cada ejecución).
+      - name: Fuzzing general (semilla fija)
+        run: node tools/fuzz.js --semilla=20261216 --iteraciones=120
+      - name: Fuzzing general (semilla aleatoria)
+        run: node tools/fuzz.js --iteraciones=120
+
       - name: web-platform-tests (Chromium)
         run: npm run wpt
 

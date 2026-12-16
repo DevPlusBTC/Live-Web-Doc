@@ -71,13 +71,28 @@ def _js_num_str(v: Any) -> str:
     return json.dumps(v)
 
 
+def _utf16_key(s: str) -> bytes:
+    """Clave de ordenación por unidades de código UTF-16, como JavaScript.
+
+    `sorted()` de Python compara por puntos de código y ``Array#sort()`` de
+    JavaScript por unidades de UTF-16; ambos órdenes sólo difieren cuando
+    entran caracteres fuera del plano básico (emoji), así que para que las dos
+    implementaciones generen la misma firma canónica hay que ordenar igual.
+    """
+    return s.encode("utf-16-be", "surrogatepass")
+
+
 def stable_stringify(v: Any) -> str:
     """Equivalente a ``stableStringify`` de la referencia (claves ordenadas)."""
     if isinstance(v, list):
         return "[" + ",".join(stable_stringify(x) for x in v) + "]"
     if isinstance(v, dict):
         return "{" + ",".join(
-            json.dumps(k) + ":" + stable_stringify(v[k]) for k in sorted(v.keys())
+            # `ensure_ascii=False`: JSON.stringify de JavaScript no escapa los
+            # caracteres no ASCII, y `json.dumps` sí lo haría por defecto, lo
+            # que hacía que las dos implementaciones firmaran distinto.
+            json.dumps(k, ensure_ascii=False) + ":" + stable_stringify(v[k])
+            for k in sorted(v.keys(), key=_utf16_key)
         ) + "}"
     if v is MISSING:
         return "undefined"
@@ -938,7 +953,7 @@ class Document:
         fuente = self if otro is None else otro
         policies = getattr(fuente, "policies_map", {}) or {}
         data: dict[str, Any] = {}
-        for name in sorted(fuente.data.keys()):
+        for name in sorted(fuente.data.keys(), key=_utf16_key):
             pol = policies.get(name) or {}
             excluir = bool(pol.get("noExport"))
             filas = []
@@ -947,11 +962,12 @@ class Document:
                     filas.append(fila)
                     continue
                 fila_c = {}
-                for k in sorted(fila.keys()):
-                    if excluir and k == "crdt":
-                        continue
+                for k in sorted(fila.keys(), key=_utf16_key):
                     fila_c[k] = fila[k]
                 filas.append(fila_c)
+            # El orden del array no es parte del contenido: se ordena por la
+            # forma canónica de cada fila (unidades de UTF-16, como JS).
+            filas.sort(key=lambda f: _utf16_key(stable_stringify(f)))
             data[name] = {"excluida": excluir, "filas": filas}
         sobre = {"protocolo": 1, "data": data}
         return stable_stringify(sobre)

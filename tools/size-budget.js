@@ -23,7 +23,10 @@ const FUENTES = [
  * exigidos por la auditoría (AUD-011): el runtime real son 64,1 KB. El
  * presupuesto es una alarma, no una cifra sagrada; se sube a 65 KB con el
  * desglose medible en lugar de recortar defensas. */
-const PRESUPUESTO_POR_DEFECTO = 65 * 1024;
+/* 0.2.2 suma dos defensas más (el rechazo de surrogates sin pareja y la firma
+ * canónica independiente del orden de filas): 64,4 KB. Se sube a 66 KB por el
+ * mismo criterio: margen medible y sin recortar correcciones. */
+const PRESUPUESTO_POR_DEFECTO = 66 * 1024;
 
 let presupuesto = PRESUPUESTO_POR_DEFECTO;
 for (const a of process.argv.slice(2)) {

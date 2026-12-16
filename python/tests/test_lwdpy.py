@@ -320,6 +320,28 @@ class TestGobernanza(unittest.TestCase):
         b = Document({"data": {"v": [{"id": 1, "n": "b"}]}})
         self.assertNotEqual(a.state_signature(), b.state_signature())
 
+    def test_state_signature_independiente_del_orden_de_filas(self):
+        """Dos réplicas convergentes deben firmar igual sea cual sea el orden
+        del array: el orden no es parte del contenido (LWD-AUD-006)."""
+        a = Document({"data": {"v": [{"id": 1, "n": "a"}, {"id": 2, "n": "b"}]}})
+        b = Document({"data": {"v": [{"id": 2, "n": "b"}, {"id": 1, "n": "a"}]}})
+        self.assertEqual(a.state_signature(), b.state_signature())
+
+    def test_state_signature_claves_no_ascii_igual_que_js(self):
+        """`json.dumps` no debe escapar los no ASCII: si no, la firma de Python
+        distaría de la de JavaScript para la misma clave."""
+        d = Document({"data": {"á": [{"id": 1}], "b": [{"id": 2}]}})
+        self.assertIn('{"b":{"excluida":false,"filas":[{"id":2}]},'
+                      '"á":{"excluida":false,"filas":[{"id":1}]}}', d.state_signature())
+
+    def test_state_signature_firma_un_campo_llamado_crdt(self):
+        """Un campo de fila llamado `crdt` es un dato del usuario: eliminarlo
+        haría que dos filas distintas firmaran igual."""
+        a = Document({"data": {"v": [{"id": 1, "crdt": "x"}]}})
+        b = Document({"data": {"v": [{"id": 1}]}})
+        self.assertNotEqual(a.state_signature(), b.state_signature())
+        self.assertIn("crdt", a.state_signature())
+
     def test_state_signature_noexport(self):
         d = Document({"data": {"v": [{"id": 1, "secreto": "xyz"}]},
                       "meta": {"policies": {"v": {"noExport": True}}}})

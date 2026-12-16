@@ -147,6 +147,30 @@ y se verificaron en los dos runtimes:
 - `tools/vector-codec.js`: runner JS↔referencia (`--json` para integrable).
 - `tests/vector-codec.test.js` + `python/tests/test_varint.py`: conformidad en
   ambos runtimes.
+- `tools/fuzz.js`: fuzzing general y **determinista** (mulberry32 con semilla)
+  del códec, el núcleo (CRDT, consulta, gobernanza, `batch`, CSV, firma), la
+  persistencia, el *streaming* y el transporte. `--semilla=N` reproduce una
+  ejecución; `--solo=<nombre>` acota a un grupo. CI lo ejecuta con una semilla
+  fija y una aleatoria.
+
+### Fuzzing 0.2.2 — tres fallos reales encontrados y corregidos
+
+`tools/fuzz.js` se escribió en 0.2.2 y en la primera ejecución ya encontró:
+
+1. **La firma dependía del orden de las filas.** Con claves de texto, dos
+   réplicas convergentes firmaban distinto (el `merge` deja el array en orden
+   de inserción) y el anti-eco no se estabilizaba. Ahora las filas se ordenan
+   por su forma canónica (JS y Python).
+2. **La firma divergía entre JS y Python con claves no ASCII** (`á` frente a
+   `á`, porque `json.dumps` escapa por defecto). Corregido con
+   `ensure_ascii=False` y ordenación por unidades de UTF-16.
+3. **El códec perdía surreales solitarios en silencio** (`TextEncoder` los
+   sustituía por U+FFFD; el *fallback* los volcaba como WTF-8, que Python no
+   lee). Ahora se **rechaza** la escritura con un error explícito.
+
+Además, `stream.subscribe` entregaba **referencias vivas** a las filas (el
+payload de un evento se reescribía con posteriores `insert`); ahora entrega
+una copia.
 
 ---
 
@@ -154,15 +178,17 @@ y se verificaron en los dos runtimes:
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | **258 tests, 0 fallos** (2 omitidos) |
-| Suite Python | **36 casos, OK** |
+| `npm test` | **261 tests, 0 fallos** (259 en verde, 2 omitidos) |
+| Suite Python | **39 casos, OK** |
 | Vectores JS↔referencia | **20 811 / 20 811 conformes** |
 | Diferenciación JS ↔ Python | **1107 operaciones, 0 diferencias** |
 | Auditoría adversarial | **189 casos, 0 fallos** |
-| Validación integral | **94 comprobaciones, 0 fallos** |
+| Fuzzing general (semilla 20261216, 120 iteraciones) | **7687 casos, 0 fallos** |
+| Validación integral | **95 comprobaciones, 0 fallos** |
 | WPT (Chromium) | **99 pruebas, 0 fallos** |
 | Diferencial shim ↔ WPT | **25 casos, acuerdo** |
 | Contratos de agente | **11/11** |
-| Presupuesto de tamaño | **64,1 KB** (presupuesto 65 KB) |
+| Presupuesto de tamaño | **64,4 KB** (presupuesto 66 KB) |
+| `npm pack` (0.2.2) | 169 ficheros, 6,39 MB, shasum `ff205e94357e59e5…`, 0 menciones a `privado` |
 | Paquete instalado (`.tgz` en un proyecto vacío) | `npm install` rc=0; 11 `.lwd` de ejemplo; `require("livewebdoc/src/core.js")` OK; `lwdpy` OK; `audit` 118/0, `audit-codec` 33/0, `audit-net` 26/0, `agent-check --strict` 11/11, `vector-codec` 20.811/20.811; `size-budget` y `build-lwd` avisan y salen con rc=0 sin `terser` | el paquete se instala y sus herramientas funcionan sin devDeps |
 | Build de demos | byte-idéntico (dos pasadas) |

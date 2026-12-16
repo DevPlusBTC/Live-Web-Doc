@@ -62,18 +62,67 @@ test("stateSignature: las estampas CRDT no alteran la firma", () => {
   assert.equal(a.stateSignature(b), a.stateSignature(b));
 });
 
-test("stateSignature: la firma no contiene las estampas CRDT", () => {
+test("stateSignature: las estampas CRDT no entran en la firma", () => {
   const a = docBasico();
   a.mergeState(a.snapshot());
   const firma = a.stateSignature();
-  assert.doesNotMatch(firma, /"estampas"|"crdt"/, "las estampas no entran en la firma");
+  // Las estampas viven en `doc.crdt`, no en las filas: no deben firmarse.
+  assert.doesNotMatch(firma, /"estampas"|"crdt":\{/, "las estampas no entran en la firma");
+  assert.doesNotMatch(firma, /"l":\d/, "las estampas no entran en la firma");
 });
 
-test("stateSignature: la firma no contiene las estampas CRDT", () => {
+test("stateSignature: el orden de las filas no altera la firma", () => {
   const a = docBasico();
-  a.mergeState(a.snapshot());
-  const firma = a.stateSignature();
-  assert.doesNotMatch(firma, /"estampas"|"crdt"/, "las estampas no entran en la firma");
+  const b = docBasico();
+  b.setData("v", [{ id: 2, n: "b" }, { id: 1, n: "a" }]);
+  assert.equal(a.stateSignature(), b.stateSignature());
+});
+
+test("stateSignature: dos réplicas convergentes con claves de texto firman igual", () => {
+  // El `merge` deja el array en orden de inserción; con claves de texto,
+  // `Object.keys` no las ordena numéricamente y las dos réplicas quedaban en
+  // distinto orden, así que firmaban distinto y el anti-eco no convergía.
+  const schema = { collections: { c: { key: "k", fields: { k: "string", s: "string" } } } };
+  const fabrica = () => new LiveWebDoc({
+    schema, policies: { c: { crdt: true } }, data: { c: [] }, crdt: { c: { key: "k", rows: {} } } });
+  const a = fabrica(); a.setNodeId("A"); a.insert("c", { k: "b", s: "deA" });
+  const b = fabrica(); b.setNodeId("B"); b.insert("c", { k: "a", s: "deB" });
+  const ab = new LiveWebDoc(a.snapshot()); ab.mergeState(b.snapshot());
+  const ba = new LiveWebDoc(b.snapshot()); ba.mergeState(a.snapshot());
+  assert.equal(ab.stateSignature(), ba.stateSignature());
+});
+
+test("stateSignature: un campo de fila llamado crdt se firma como dato", () => {
+  const a = new LiveWebDoc({
+    schema: { collections: { v: { key: "id", fields: { id: "integer" } } } },
+    data: { v: [{ id: 1, crdt: "x" }] }
+  });
+  const b = new LiveWebDoc({
+    schema: { collections: { v: { key: "id", fields: { id: "integer" } } } },
+    data: { v: [{ id: 1 }] }
+  });
+  assert.notEqual(a.stateSignature(), b.stateSignature());
+  assert.match(a.stateSignature(), /"crdt":"x"/);
+});
+
+test("stateSignature: claves no ASCII, idéntica a Python", () => {
+  const { execFileSync } = require("node:child_process");
+  const raiz = require("node:path").join(__dirname, "..");
+  const doc = new LiveWebDoc({
+    schema: { collections: { "á": { key: "id", fields: {} }, b: { key: "id", fields: {} } } },
+    data: { "á": [{ id: 1 }], b: [{ id: 2 }] }
+  });
+  const py = [
+    "import sys", "sys.path.insert(0, 'python')",
+    "from lwdpy.engine import Document",
+    "d = Document({'schema': {'collections': {'á': {'key': 'id', 'fields': {}}, 'b': {'key': 'id', 'fields': {}}}},",
+    "              'data': {'á': [{'id': 1}], 'b': [{'id': 2}]}})",
+    "print(d.state_signature())"
+  ].join("\n");
+  const esperado = execFileSync("python3", ["-c", py], { cwd: raiz, encoding: "utf8" }).trim();
+  assert.equal(doc.stateSignature(), esperado);
+  // Python no debe escapar el no ASCII (json.dumps con ensure_ascii por defecto).
+  assert.match(doc.stateSignature(), /"á":\{/);
 });
 
 test("stateSignature: un dato distinto cambia la firma", () => {

@@ -87,16 +87,16 @@
     return JSON.stringify(v);
   }
 
-  /* Serialización canónica de una fila: ordena las claves y elimina las
-   * estampas CRDT (no son datos, son historia) y los campos marcados para
-   * no exportar. Sin esto, dos estados con el mismo contenido pero distinto
-   * orden de propiedades producían firmas distintas (LWD-AUD-006). */
-  /* Fila canónica: claves ordenadas y sin estampas CRDT (historia, no datos). */
+  /* Fila canónica: sólo ordena las claves. Las estampas CRDT viven en
+   * `doc.crdt`, nunca en la fila, así que un campo llamado `crdt` es **dato**
+   * del usuario y debe firmarse como cualquier otro (eliminarlo haría que dos
+   * filas distintas firmaran igual y el anti-eco podría saltarse un envío).
+   * Sin este orden, dos estados con el mismo contenido pero distinto orden de
+   * propiedades producían firmas distintas (LWD-AUD-006). */
   function filaCanonica(f) {
     if (!isPlainObject(f)) return f;
     var o = {};
     Object.keys(f).sort().forEach(function (k) { o[k] = f[k]; });
-    delete o.crdt;
     return o;
   }
 
@@ -105,17 +105,27 @@
    * de los datos (colecciones, filas, valores) y el protocolo; excluye las
    * estampas CRDT, el `nodeId` y la revisión local, que dependen del historial
    * de cada réplica. Dos copias del mismo estado firman igual sea cual sea el
-   * orden de las propiedades. Sirve para el anti-eco; **no** es autenticación.
+   * orden de las propiedades **y de las filas**: las filas se ordenan por su
+   * forma canónica, porque el orden del array no es parte del contenido. Sin
+   * eso, dos réplicas convergentes con claves de texto firmaban distinto (el
+   * `merge` deja el array en orden de inserción) y el anti-eco no se
+   * estabilizaba. Sirve para el anti-eco; **no** es autenticación.
    * @returns {string} firma canónica en UTF-8.
    */
   LiveWebDoc.prototype.stateSignature = function (otro) {
     var fuente = arguments.length && otro ? otro : this;
-    var pol = fuente._policies || {}, data = {};
-    Object.keys(fuente.data).sort().forEach(function (n) {
-      var ex = pol[n] && pol[n].noExport;
-      data[n] = { excluida: !!ex, filas: (fuente.data[n] || []).map(filaCanonica) };
+    var pol = fuente._policies || {};
+    // Se ensambla la cadena a mano (en lugar de `stableStringify` sobre el
+    // objeto) para ordenar las filas **sin** serializarlas dos veces.
+    var partes = Object.keys(fuente.data).sort().map(function (n) {
+      var ex = !!(pol[n] && pol[n].noExport);
+      var filas = (fuente.data[n] || []).map(function (f) {
+        return stableStringify(filaCanonica(f));
+      }).sort();   // `sort()` de cadenas: unidades de código UTF-16, como Python
+      return JSON.stringify(n) + ":{\"excluida\":" + (ex ? "true" : "false")
+        + ",\"filas\":[" + filas.join(",") + "]}";
     });
-    return stableStringify({ protocolo: PROTOCOLO, data: data });
+    return "{\"data\":{" + partes.join(",") + "},\"protocolo\":" + PROTOCOLO + "}";
   };
 
   /** Huella del mensaje: firma del contenido + revisión local (metadata aparte). */

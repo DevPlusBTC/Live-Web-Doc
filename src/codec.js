@@ -97,7 +97,19 @@
   var TEXT_ENCODER = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
   var TEXT_DECODER = typeof TextDecoder !== "undefined" ? new TextDecoder("utf-8") : null;
 
+  /* Un surrogate sin pareja no es un valor Unicode y UTF-8 no puede
+   * representarlo. Se **rechaza** al escribir en lugar de sustituirlo en
+   * silencio (`TextEncoder` lo cambiaba por U+FFFD, perdiendo el dato) o de
+   * volcarlo como WTF-8 (que la implementación Python no puede leer): la misma
+   * entrada debe dar el mismo byte en todos los runtimes. */
+  /* Alta sin baja detrás, o baja sin alta delante (el `^` cubre la baja que
+   * abre la cadena). Un par alto+bajo sí es Unicode válido y no debe rechazarse. */
+  var SURROGATE_SOLITARIO = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:[^\uD800-\uDBFF]|^)[\uDC00-\uDFFF]/;
+
   function utf8Encode(str) {
+    if (SURROGATE_SOLITARIO.test(str)) {
+      throw new Error("LWDCodec: la cadena contiene un surrogate sin pareja; no es Unicode válido.");
+    }
     if (TEXT_ENCODER) return TEXT_ENCODER.encode(str);
     // Plan B: UTF-8 manual
     var out = [];

@@ -4,6 +4,41 @@ Formato inspirado en [Keep a Changelog](https://keepachangelog.com/). Versionado
 semántico: la **versión de documento** (`meta.version`) evoluciona con la spec;
 la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompatible.
 
+## [0.2.2] — 2026-12-16
+
+Correcciones de consistencia encontradas con el **fuzzing general** nuevo
+(`tools/fuzz.js`) y con la verificación del paquete instalado. No cambia el
+binario (`LWD2C`) ni la versión de documento (`meta.version` 0.2).
+
+### Corregido
+- **La firma de estado dependía del orden de las filas.** Dos réplicas
+  convergentes con claves de texto (no numéricas) firmaban distinto, de modo
+  que el anti-eco no se estabilizaba y seguían reenviándose estados. Las filas
+  se ordenan ahora por su forma canónica, en JS y en Python.
+- **La firma divergía entre JS y Python con claves no ASCII.** `json.dumps`
+  escapaba `á` como `á`; ahora se serializa sin escapar (`ensure_ascii=False`)
+  y la ordenación sigue las unidades de código UTF-16, como JavaScript.
+- **El códec perdía surreales solitarios en silencio.** `TextEncoder` los
+  sustituía por U+FFFD y el *fallback* manual los volcaba como WTF-8 (que
+  Python no puede leer): la misma entrada daba bytes distintos según el
+  runtime. Ahora la escritura se **rechaza** con un error explícito; un par
+  alto+bajo (emoji) sigue roundtripeando.
+- **`stream.subscribe` entregaba referencias vivas.** El `rows` del payload era
+  el array interno, que el núcleo muta con `push`: un consumidor que guardara
+  el evento vería su historial reescrito. Ahora entrega una copia.
+- **Un campo de fila llamado `crdt` se eliminaba de la firma.** Las estampas
+  viven en `doc.crdt`, no en la fila; eliminarlo haría que dos filas distintas
+  firmaran igual.
+- **`python/pyproject.toml` en 0.2.0** mientras el resto estaba en 0.2.1;
+  `tools/validate.js` ahora lo comprueba.
+
+### Añadido
+- **`tools/fuzz.js`**: fuzzing determinista (semilla reproducible) del códec,
+  el núcleo, la consulta, la gobernanza, el `batch`, CSV, la firma, la
+  persistencia, el *streaming* y el transporte. CI lo ejecuta con una semilla
+  fija y una aleatoria.
+- CI: dos pasos nuevos de fuzzing.
+
 ## [0.2.1] — 2026-12-15
 
 Revisión de seguridad: cierra los siete fallos de la **segunda auditoría

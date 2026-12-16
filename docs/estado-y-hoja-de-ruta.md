@@ -79,6 +79,15 @@ regresión que fallan antes de la corrección:
 
 ## 3. Pendiente (honestamente)
 
+**`v0.2.2`** cierra las correcciones de consistencia encontradas por el
+**fuzzing general** nuevo (`tools/fuzz.js`) y por la verificación del paquete
+instalado: la firma de estado ya no depende del orden de las filas (rompía el
+anti-eco con claves de texto) ni difiere entre JS y Python con claves no ASCII,
+el códec rechaza los surreales solitarios en lugar de perderlos en silencio,
+`stream.subscribe` entrega una copia y no una referencia viva, y un campo de
+fila llamado `crdt` se firma como dato. Ver
+[registro de verificación](registro-de-verificacion.md#fuzzing-022--tres-fallos-reales-encontrados-y-corregidos).
+
 **Release `v0.2.1` publicada** (id `484092135`,
 <https://github.com/DevPlusBTC/Live-Web-Doc/releases/tag/v0.2.1>): cuerpo con los
 siete fallos, las mejoras y las cifras. `v0.2.0` queda marcada como **publicada
@@ -90,7 +99,12 @@ comprobaciones).
 - **Revocar el token de GitHub** usado para crear la Release. El token va por el
   chat, así que debe revocarse en
   <https://github.com/settings/personal-access-tokens> (y el granular, en el mismo
-  sitio).
+  sitio). Es el único pendiente que no puede cerrarse desde el código: falta el
+  secreto o el acceso a la cuenta.
+- **Publicar `0.2.2`** en npm (requiere el *stage* aprobado con 2FA) y en PyPI
+  (requiere token de PyPI). El paquete está verificado localmente: `npm pack` +
+  `npm install` en un proyecto vacío, con las herramientas y los 11 ejemplos
+  funcionando (ver el registro).
 
 **Externo (requiere a terceros):**
 
@@ -107,7 +121,6 @@ comprobaciones).
   *stage* (versión visible `0.0.0-stage`) hasta que un mantenedor la aprueba con
   **2FA**. Al activar el 2FA: *Staged Packages* → aprobar. Mientras tanto, la vía
   verificada es `npm install github:DevPlusBTC/Live-Web-Doc`.
-- Publicación en **PyPI** (la segunda implementación es Python puro).
 - **Imagen de social preview** (`assets/social-preview.png`): solo se sube a mano
   en Settings → *Social preview*; la API no la admite.
 

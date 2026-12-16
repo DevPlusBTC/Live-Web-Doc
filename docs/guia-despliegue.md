@@ -107,7 +107,7 @@ npmjs enlaza bien.
 
 | Concepto | Peso / tiempo |
 |---|---|
-| Runtime inline minificado | **64,1 KB** (codec 14,4 · core 28,7 · runtime 8,6 · transporte 7,8 · stream 2,4 · persist 2,3) |
+| Runtime inline minificado | **64,4 KB** (codec 14,6 · core 28,8 · runtime 8,6 · transporte 7,8 · stream 2,4 · persist 2,3) |
 | Documento pequeño típico | 64–68 KB |
 | Caso real (118.004 filas) | **3,36 MB** · gzip 2,47 MB · brotli 2,46 MB |
 | Apertura del caso real, Chromium (HTTP) | 12,2 s |

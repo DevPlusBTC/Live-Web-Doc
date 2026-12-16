@@ -455,6 +455,12 @@ const pyv = /__version__ = "([^"]+)"/.exec(leer("python/lwdpy/__init__.py"));
 const changelogUltimo = /## \[([0-9.]+)\]/.exec(leer("CHANGELOG.md"));
 ok("la versión de paquete y la de Python coinciden",
   pkg.version === (pyv && pyv[1]), pkg.version + " vs " + (pyv && pyv[1]));
+// El metadato de empaquetado Python (lo que se publica en PyPI) también debe
+// coincidir: una `pyproject.toml` vieja publica una versión que no es la del
+// código y rompe `pip install lwdpy==<versión del repo>`.
+const pyproj = /^version = "([0-9.]+)"/m.exec(leer("python/pyproject.toml"));
+ok("la versión de `pyproject.toml` coincide con la del paquete",
+  pyproj && pyproj[1] === pkg.version, pkg.version + " vs " + (pyproj && pyproj[1]));
 ok("el CHANGELOG arranca con la versión del paquete",
   changelogUltimo && changelogUltimo[1] === pkg.version,
   changelogUltimo ? changelogUltimo[1] : "sin sección");

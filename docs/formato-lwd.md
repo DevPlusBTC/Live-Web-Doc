@@ -15,7 +15,7 @@ servidor, base de datos ni dependencias.
   <title>…</title>
   <script type="application/ld+json">{ … } JSON-LD del documento … </script>
   <style>…</style>
-  <script>/* runtime inline (64,1 KB minificado) */</script>
+  <script>/* runtime inline (64,4 KB minificado) */</script>
 </head>
 <body>
   <lwd-schema>…</lwd-schema>
