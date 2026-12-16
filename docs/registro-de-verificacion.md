@@ -502,6 +502,7 @@ Pendiente únicamente `twine upload` (requiere token de PyPI).
 | Contratos de agente | **11/11** |
 | Presupuesto de tamaño | **65,7 KB** (presupuesto 66 KB) |
 | Inflado 64 MiB en Chromium | buffer exacto · **0 MB de delta en el heap JS** |
+| **Instalación limpia** (`git clone` + `npm ci` en `/tmp/limpio`, rama `cierra-aud-014`) | `npm ci` rc=0 · **287 tests, 0 fallos** (4 omitidos: 2 sin la caché `datasets/csn/`, 1 sin `BroadcastChannel`, 1 sin servidor) · `build:examples` ok · `validate` 97/0 |
 
 ## Cifras después de la cuarta auditoría (AUD-013)
 
