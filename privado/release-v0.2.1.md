@@ -1,5 +1,3 @@
-## v0.2.1 — revisión de seguridad (AUD-011)
-
 Cierra los **siete fallos** de la segunda auditoría externa y endurece la CI.
 El **formato de documento no cambia** (`meta.version` sigue en `0.2`, binario
 `LWD2C`); es una revisión de runtime y de higiene.
