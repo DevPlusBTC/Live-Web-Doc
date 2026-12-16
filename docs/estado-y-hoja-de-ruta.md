@@ -79,12 +79,18 @@ regresión que fallan antes de la corrección:
 
 ## 3. Pendiente (honestamente)
 
-**Pendiente de token (requiere el token de GitHub):**
+**Release `v0.2.1` publicada** (id `484092135`,
+<https://github.com/DevPlusBTC/Live-Web-Doc/releases/tag/v0.2.1>): cuerpo con los
+siete fallos, las mejoras y las cifras. `v0.2.0` queda marcada como **publicada
+con fallos conocidos** (AUD-011); su cuerpo también queda viejo (6 ms, 83
+comprobaciones).
 
-- **Release `v0.2.1`**: el tag se creó por SSH, pero la Release (el cuerpo y la
-  aprobación) se hace con la API. `privado/release-v0.2.1.md` lleva el cuerpo
-  listo. `v0.2.0` queda marcada como **publicada con fallos conocidos** (AUD-011);
-  su cuerpo también queda viejo (6 ms, 83 comprobaciones).
+**Pendiente de credenciales:**
+
+- **Revocar el token de GitHub** usado para crear la Release. El token va por el
+  chat, así que debe revocarse en
+  <https://github.com/settings/personal-access-tokens> (y el granular, en el mismo
+  sitio).
 
 **Externo (requiere a terceros):**
 
