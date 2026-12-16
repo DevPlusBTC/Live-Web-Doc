@@ -57,23 +57,17 @@ El runtime es inline; el documento trae lo que necesita. Para incrustarlo en un
 necesita `script-src 'unsafe-inline'` (el runtime inline) y `style-src
 'unsafe-inline'`.
 
-### d) npm
+### d) Desde el repositorio
 
-El paquete está registrado en npm (`livewebdoc@0.2.1`). npm retiene la primera
-versión de un paquete nuevo en un *stage* hasta que un mantenedor la aprueba con
-2FA; mientras tanto, la vía verificada es instalar directamente desde git:
+La vía verificada es instalar directamente desde git, sin pasar por el registro:
 
 ```bash
-# Instalación directa desde el repositorio (verificada):
 npm install github:DevPlusBTC/Live-Web-Doc
 node tools/serve.js node_modules/livewebdoc/examples 8080
-
-# Cuando la versión se apruebe en el registro:
-npm install livewebdoc
 ```
 
-El `package.json` lleva declarados `repository`, `homepage` y `bugs`, así que
-npmjs enlaza bien.
+El `package.json` lleva declarados `repository`, `homepage` y `bugs`, así que el
+paquete queda bien enlazado si algún día se publica en el registro.
 
 ## 3. Seguridad
 

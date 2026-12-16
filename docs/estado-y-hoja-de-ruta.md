@@ -137,11 +137,17 @@ comprobaciones).
   <https://github.com/settings/personal-access-tokens> (y el granular, en el mismo
   sitio). Es el único pendiente que no puede cerrarse desde el código: falta el
   secreto o el acceso a la cuenta.
-- **Publicar `0.2.3`** en npm (requiere el *stage* aprobado con 2FA) y en PyPI
-  (requiere token de PyPI). El paquete está verificado localmente: `npm pack` +
-  `npm install` en un proyecto vacío, con las herramientas y los 11 ejemplos
-  funcionando (ver el registro). `0.2.2` quedó como tag sin publicar: sus
-  artefactos se generaron y verificaron, pero el cierre de AUD-012 llegó después.
+- **Publicar `0.2.3` en PyPI** (requiere token de PyPI). `lwdpy-0.2.3` está
+  construido y verificado: `twine check` pasa y la rueda se instaló en un `venv`
+  limpio con la CLI, la firma y las 39 pruebas funcionando.
+
+**Decisiones de publicación (tomadas, no pendientes):**
+
+- **No se publica en npm.** La primera versión de un paquete nuevo queda retenida
+  en un *stage* hasta que un mantenedor la aprueba con 2FA, y no se va a mover
+  nada en ese registro hasta que todo esté cerrado. La vía verificada de
+  instalación sigue siendo la directa desde el repositorio. `0.2.2` y `0.2.3`
+  quedan como tags con artefactos verificados localmente y sin publicar.
 
 **Externo (requiere a terceros):**
 
@@ -153,11 +159,6 @@ comprobaciones).
 
 **Pendiente de cuenta (requiere tus credenciales, no código):**
 
-- **npm**: la cuenta es `dev-plus` y el paquete `livewebdoc@0.2.0` está
-  **registrado**, pero npm retiene la primera versión de un paquete nuevo en un
-  *stage* (versión visible `0.0.0-stage`) hasta que un mantenedor la aprueba con
-  **2FA**. Al activar el 2FA: *Staged Packages* → aprobar. Mientras tanto, la vía
-  verificada es `npm install github:DevPlusBTC/Live-Web-Doc`.
 - **Imagen de social preview** (`assets/social-preview.png`): solo se sube a mano
   en Settings → *Social preview*; la API no la admite.
 
