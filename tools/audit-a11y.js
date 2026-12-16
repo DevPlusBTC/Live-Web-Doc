@@ -20,7 +20,9 @@ const RAIZ = path.join(__dirname, "..");
 const DEMOS = path.join(RAIZ, "examples");
 
 function argumentos() {
-  const out = { base: "http://127.0.0.1:8080", demos: [] };
+  // Sin `--base`, el auditor arranca su propio `tools/serve.js`: la CI (y
+  // cualquier persona que clona el repo) no tiene un servidor en el 8080.
+  const out = { base: null, demos: [] };
   const a = process.argv.slice(2);
   for (let i = 0; i < a.length; i++) {
     if (a[i] === "--base") out.base = a[++i];
@@ -35,19 +37,34 @@ function argumentos() {
 
 function arrancarServidor(puerto) {
   return new Promise((resolve, reject) => {
+    // `puerto = 0`: el SO asigna uno libre, así el auditor no compite con un
+    // servidor que ya esté corriendo (el preview del desarrollo, otro job…).
     const p = spawn(process.execPath, [path.join(RAIZ, "tools", "serve.js"), DEMOS, String(puerto)],
       { stdio: ["ignore", "pipe", "pipe"] });
     let buf = "";
+    let resuelto = false;
     const sobre = (d) => {
+      if (resuelto) return;
       buf += String(d);
-      const m = buf.match(/:(\d+)\/?\s/);
-      if (m && buf.includes("sirviendo")) { resolve({ p, puerto: Number(m[1]) }); return true; }
-      return false;
+      const m = buf.match(/http:\/\/[^/]+:(\d+)\/\s+sirviendo/);
+      if (m) {
+        resuelto = true;
+        resolve({ p, puerto: Number(m[1]) });
+      }
     };
     p.stdout.on("data", sobre);
     p.stderr.on("data", sobre);
-    p.on("exit", (c) => reject(new Error("el servidor murió con código " + c)));
-    setTimeout(() => reject(new Error("el servidor no arrancó: " + buf)), 5000);
+    p.on("exit", (c) => {
+      if (resuelto) return;
+      resuelto = true;
+      reject(new Error("el servidor murió con código " + c + ": " + buf.trim()));
+    });
+    setTimeout(() => {
+      if (resuelto) return;
+      resuelto = true;
+      p.kill();
+      reject(new Error("el servidor no arrancó: " + buf.trim()));
+    }, 8000);
   });
 }
 
@@ -55,9 +72,8 @@ async function main() {
   const opts = argumentos();
   let servidor = null;
   let base = opts.base;
-  if (!/^https?:\/\//.test(base)) {
-    const puerto = 8080;
-    servidor = await arrancarServidor(puerto);
+  if (!base) {
+    servidor = await arrancarServidor(0);
     base = "http://127.0.0.1:" + servidor.puerto;
   }
   const demos = opts.demos.length
