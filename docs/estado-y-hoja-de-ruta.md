@@ -44,6 +44,22 @@ Estado al cierre del P0 de producción y del caso de uso real.
 
 La auditoría adversarial se ejecuta con `npm run audit` (189 casos, 0 fallos).
 
+### 2.5 Quinta revisión externa (2026-12-16, AUD-014)
+
+Informe `AUD-014`, sobre `ee23fa6`. Veredicto: **no aprobado para cierre de
+seguridad** (igual que las dos rondas anteriores: la aprobación pide pentest,
+revisión ajena y evaluación humana de accesibilidad). Confirma H1–H12 y añade
+cuatro hallazgos, **los cuatro reales y cerrados**:
+
+| Hallazgo | Prioridad | Estado | Corrección |
+|---|---|---|---|
+| H14 amplificación de memoria en la descompresión | P1 | ✅ | `BufAcotado()`: buffer tipado con crecimiento por duplicación, sin array de JS ni segunda copia en `leerLimitado()`; en Chromium, 64 MiB inflados con **0 MB de delta de heap JS** |
+| H15 `<base>` fuera del manifiesto | P2 | ✅ | se huellan `bases` y `preloads`/`modulepreload`/`prefetch` |
+| H16 fixture externa opcional | P2 | ✅ | la fixture es requisito y se verifica su SHA-256 |
+| H17 procedencia ambigua sin caché | P2 | ✅ | `metadatosDeRecuperacion()`: `recovered`/`retrievedAt`/`source`/`sha256` por colección, con `buildAt` aparte |
+
+Ver el detalle en `docs/registro-de-verificacion.md`.
+
 ### 2.4 Cuarta auditoría externa (2026-12-16, AUD-013)
 
 Veredicto del auditor: **no aprobado para cierre de seguridad**. El informe

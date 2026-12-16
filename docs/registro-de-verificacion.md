@@ -131,6 +131,73 @@ hasta resolverlos. Siete hallazgos: cinco P1 y dos P2.
 
 ---
 
+## AUD-014 — quinta revisión externa (2026-12-16)
+
+Informe `AUD-014`, sobre `ee23fa6`. Veredicto: **no aprobado para cierre de
+seguridad**. Confirma H1–H12 y añade cuatro hallazgos (H14–H17). Los cuatro son
+reales y están cerrados; el veredicto de «cierre de seguridad» depende, como en
+las rondas anteriores, de validación que no es código (pentest, revisión ajena,
+evaluación humana de accesibilidad).
+
+### H14 (P1) — amplificación de memoria en la descompresión
+
+- **Contrato:** el límite acota el **consumo de memoria**, no sólo los bytes
+  descomprimidos.
+- **Antes:** `inflateRaw()` guardaba la salida en un array normal de JS
+  (`var out = []` + `push`). Cada byte ocupaba un número con etiqueta, así que
+  un output de 256 MiB consumía bastantes cientos de MB. `leerLimitado()` además
+  guardaba todos los trozos y luego hacía una segunda asignación para
+  concatenar.
+- **Corrección:** `BufAcotado()` — un `Uint8Array` tipado que crece por
+  duplicación y entrega una copia exacta con `aUint8()`. `leerLimitado()` acumula
+  directamente en ese buffer, sin trozos ni segunda copia. El consumo queda
+  acotado por una constante pequeña (≈2× la salida) en vez de por la
+  representación de JS.
+- **Evidencia:** en Chromium, inflar **64 MiB** desde 65 KB de gzip da un buffer
+  exacto y **0 MB de delta en el heap JS** (`performance.memory`), donde antes el
+  array de JS lo habría ocupado entero. Tests: «la salida inflada usa buffer
+  tipado», «un output justo por debajo del límite se infla; por encima, se
+  rechaza».
+
+### H15 (P2) — `<base>` fuera del manifiesto
+
+- **Contrato:** ningún cambio relevante en la resolución de recursos o de
+  navegación pasa inadvertido dentro del alcance declarado.
+- **Antes:** el manifiesto no registraba `<base>`, que cambia la resolución de
+  **todas** las URL relativas sin tocar el `body` ni las referencias ya
+  huelladas. Tampoco `preload`/`modulepreload`/`prefetch`/`dns-prefetch`.
+- **Corrección:** `recursosDe()` registra `bases` (`href`, `target`) y
+  `preloads` (`rel`, `href`, `as`, `type`, `crossorigin`); el manifiesto los
+  huella y la política de SRI los tiene en cuenta.
+- **Tests:** «`<base>` y los preloads quedan cubiertos» — insertar, cambiar la
+  URL y añadir un preload rompen el manifiesto.
+
+### H16 (P2) — fixture externa opcional
+
+- **Contrato:** una prueba crítica no puede convertirse en opcional.
+- **Antes:** `if (!fs.existsSync(ruta)) return;` hacía que la prueba pasara sin
+  comprobar el parser si faltaba la fixture: cobertura aparente.
+- **Corrección:** la fixture es requisito (`assert.ok(fs.existsSync(...))`) y se
+  verifica su **SHA-256** (`71320f29…1271f3`); si cambia sin revisión, la prueba
+  falla.
+- **Tests:** «el parser de la portada contra la respuesta real».
+
+### H17 (P2) — procedencia ambigua sin caché
+
+- **Contrato:** cada colección informa inequívocamente si fue recuperada, cuándo,
+  desde dónde y con qué contenido.
+- **Antes:** `hayCache` era un único booleano agregado y, si faltaba una caché,
+  se sustituía por la fecha de build: un `retrievedAt` «reciente» podía ser en
+  realidad la fecha de compilar.
+- **Corrección:** `metadatosDeRecuperacion()` devuelve por colección
+  `{recovered, retrievedAt, source, sha256}` y aparte `buildAt`. Sin caché:
+  `recovered:false`, `retrievedAt:null`, `sha256:null`. El documento lleva esos
+  campos en `provenance`.
+- **Tests:** «la procedencia de cada colección es la suya» (ampliado) y «la fecha
+  de recuperación es determinista».
+
+---
+
 ## AUD-013 — cuarta auditoría externa (2026-12-16)
 
 Informe `AUD-LWD-2026-03`. Veredicto: **no aprobado para cierre de seguridad**.
@@ -420,6 +487,21 @@ una copia.
 Pendiente únicamente `twine upload` (requiere token de PyPI).
 
 ---
+
+## Cifras después de la quinta revisión (AUD-014)
+
+| Comprobación | Resultado |
+|---|---|
+| `npm test` | **287 tests, 0 fallos** (285 en verde, 2 omitidos) |
+| Suite Python | **39 casos, OK** |
+| Diferenciación JS ↔ Python | **1107 operaciones, 0 diferencias** |
+| Auditoría adversarial | **118 + 12 + 33 + 26 casos, 0 fallos** |
+| Accesibilidad (axe-core, WCAG 2.2 AA) | **0 violaciones** en las 11 demos |
+| e2e Chromium | **44/44** |
+| Validación integral | **97 comprobaciones, 0 fallos** |
+| Contratos de agente | **11/11** |
+| Presupuesto de tamaño | **65,7 KB** (presupuesto 66 KB) |
+| Inflado 64 MiB en Chromium | buffer exacto · **0 MB de delta en el heap JS** |
 
 ## Cifras después de la cuarta auditoría (AUD-013)
 

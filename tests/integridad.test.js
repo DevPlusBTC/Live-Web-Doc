@@ -257,3 +257,27 @@ test("integridad: sriDe/sriCoincide calculan el resumen del cuerpo (AUD-013 H10)
   assert.ok(!I.sriCoincide("sha384-abc", cuerpo), "un SRI arbitrario no valida");
   assert.ok(I.sriCoincide(I.sriDe(cuerpo, "sha256"), cuerpo), "admite sha256");
 });
+
+test("integridad: `<base>` y los preloads quedan cubiertos (AUD-014 H15)", () => {
+  // `<base>` cambia la resolución de todas las URL relativas sin tocar el body:
+  // si no se huella, el manifiesto verifica bien mientras el documento navega a
+  // otro sitio.
+  const base = `<html><head><meta name="livewebdoc-data-sha256" content="x"></head><body>hola</body></html>`;
+  const con = base.replace("<head>", '<head><base href="https://docs.ejemplo/">');
+  const m = I.manifiestoDeDocumento(base);
+  assert.equal(m.recursos.bases.length, 0, "sin <base> no hay base que registrar");
+  assert.notDeepEqual(I.manifiestoDeDocumento(con).recursos, m.recursos,
+    "insertar <base> no cambió el manifiesto");
+  assert.equal(I.manifiestoDeDocumento(con).recursos.bases.length, 1);
+
+  const cambiada = con.replace('href="https://docs.ejemplo/"', 'href="https://otro.ejemplo/"');
+  assert.notDeepEqual(I.manifiestoDeDocumento(cambiada).recursos, I.manifiestoDeDocumento(con).recursos,
+    "cambiar la URL de <base> no cambió el manifiesto");
+
+  // preload / modulepreload también son carga externa.
+  const pre = base.replace("<head>",
+    '<head><link rel="preload" href="https://cdn.ejemplo/fuente.woff2" as="font">');
+  const mPre = I.manifiestoDeDocumento(pre);
+  assert.equal(mPre.recursos.preloads.length, 1, "registra el preload");
+  assert.notDeepEqual(mPre.recursos, m.recursos, "el preload no quedó huellado");
+});

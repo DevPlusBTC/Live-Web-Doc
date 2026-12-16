@@ -202,7 +202,7 @@ function parsearHtml(html) {
 /** Recoge los `<script>` con `src`, las hojas externas y los manejadores inline. */
 function recursosDe(html) {
   const nodos = parsearHtml(html);
-  const scripts = [], hojas = [], handlers = [], metas = [];
+  const scripts = [], hojas = [], handlers = [], metas = [], bases = [], preloads = [];
   for (const nodo of nodos) {
     if (nodo.tipo !== "apertura") continue;
     if (nodo.nombre === "script") {
@@ -236,11 +236,29 @@ function recursosDe(html) {
           disabled: presente(nodo, "disabled")
         });
       }
+      /* AUD-014 (H15): `preload` / `modulepreload` / `prefetch` /
+       * `dns-prefetch` también son carga externa: si no se registran,
+       * cambiarlos no rompe la firma. Va en la misma rama `link`: si fuera un
+       * `else if` aparte, la rama de `stylesheet` (que también es `link`) lo
+       * tragaría y el preload no se registraría nunca. */
+      if (/(^|\s)(preload|modulepreload|prefetch|dns-prefetch)(\s|$)/.test(rel)) {
+        preloads.push({
+          rel: attr(nodo, "rel"), href: attr(nodo, "href"),
+          as: attr(nodo, "as"), type: attr(nodo, "type"),
+          crossorigin: attr(nodo, "crossorigin")
+        });
+      }
     } else if (nodo.nombre === "meta") {
       const equiv = (attr(nodo, "http-equiv") || "").toLowerCase();
       if (NOMBRES_META_SEGURIDAD.has(equiv) || equiv === "set-cookie") {
         metas.push({ httpEquiv: equiv, content: attr(nodo, "content") });
       }
+    } else if (nodo.nombre === "base") {
+      /* AUD-014 (H15): `<base>` cambia la resolución de **todas** las URL
+       * relativas del documento sin tocar el `body` ni las referencias que ya
+       * están en el manifiesto. Sin huellarlo, el manifiesto verificaba bien
+       * mientras el documento navegaba a otro sitio. */
+      bases.push({ href: attr(nodo, "href"), target: attr(nodo, "target") });
     }
     for (const atr of nodo.atributos || []) {
       if (NOMBRES_EVENTOS.has(atr.nombre) && atr.valor !== null) {
@@ -248,7 +266,7 @@ function recursosDe(html) {
       }
     }
   }
-  return { scripts, hojas, handlers, metas };
+  return { scripts, hojas, handlers, metas, bases, preloads };
 }
 
 /** AUD-013 (H10): SRI de un cuerpo de recurso.
@@ -274,13 +292,15 @@ function sriCoincide(integrity, bytes) {
  * no que el contenido siga siendo el firmado.
  */
 function politicaDeRecursos(recursos) {
-  const sinIntegridad = { scripts: [], hojas: [] };
+  const sinIntegridad = { scripts: [], hojas: [], preloads: [] };
   for (const s of recursos.scripts) if (!s.integrity) sinIntegridad.scripts.push(s.src);
   for (const h of recursos.hojas) if (!h.integrity) sinIntegridad.hojas.push(h.href);
+  for (const p of recursos.preloads) if (!p.integrity) sinIntegridad.preloads.push(p.href);
   return {
     sriExigido: true,
     sinIntegridad,
-    verificables: sinIntegridad.scripts.length === 0 && sinIntegridad.hojas.length === 0
+    verificables: sinIntegridad.scripts.length === 0 &&
+      sinIntegridad.hojas.length === 0 && sinIntegridad.preloads.length === 0
   };
 }
 
@@ -335,7 +355,7 @@ function manifiestoDeDocumento(html) {
     vistas: [],
     runtime: null,
     estilos: [],
-    recursos: { scripts: [], hojas: [], handlers: [], metas: [] },
+    recursos: { scripts: [], hojas: [], handlers: [], metas: [], bases: [], preloads: [] },
     body: null
   };
   BLOQUES_UNICOS.forEach((nombre) => {
@@ -348,7 +368,9 @@ function manifiestoDeDocumento(html) {
     scripts: recursos.scripts.map((s) => sha256Hex("script|" + JSON.stringify(s))),
     hojas: recursos.hojas.map((s) => sha256Hex("hoja|" + JSON.stringify(s))),
     handlers: recursos.handlers.map((s) => sha256Hex("handler|" + JSON.stringify(s))),
-    metas: recursos.metas.map((s) => sha256Hex("meta|" + JSON.stringify(s)))
+    metas: recursos.metas.map((s) => sha256Hex("meta|" + JSON.stringify(s))),
+    bases: recursos.bases.map((s) => sha256Hex("base|" + JSON.stringify(s))),
+    preloads: recursos.preloads.map((s) => sha256Hex("preload|" + JSON.stringify(s)))
   };
   /* AUD-013 (H10): la política queda **dentro del manifiesto firmado**: un
    * documento con scripts externos sin SRI queda marcado como no verificable
