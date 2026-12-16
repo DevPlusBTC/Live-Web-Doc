@@ -172,6 +172,21 @@ Además, `stream.subscribe` entregaba **referencias vivas** a las filas (el
 payload de un evento se reescribía con posteriores `insert`); ahora entrega
 una copia.
 
+### Empaquetado PyPI (`lwdpy`)
+
+`python/pyproject.toml` se corrigió a la forma SPDX (`license = "MIT"` con
+`license-files`, `setuptools>=77`, sin el clasificador de licencia obsoleto):
+`python -m build` ya no emite avisos. Verificado:
+
+- `twine check dist/*` → **PASSED** en el `sdist` y en la rueda.
+- Rueda instalada en un `venv` limpio: `import lwdpy` resuelve desde
+  `site-packages`, la CLI `lwdpy` arranca y `state_signature`, `query` y
+  `agent_contract` responden.
+- Metadatos de la rueda: `Name: lwdpy`, `Version: 0.2.2`,
+  `License-Expression: MIT`, `Requires-Python: >=3.9`, `LICENSE` incluido.
+
+Pendiente únicamente `twine upload` (requiere token de PyPI).
+
 ---
 
 ## Cifras después de la remediación
@@ -190,5 +205,6 @@ una copia.
 | Contratos de agente | **11/11** |
 | Presupuesto de tamaño | **64,4 KB** (presupuesto 66 KB) |
 | `npm pack` (0.2.2) | 169 ficheros, 6,39 MB, shasum `ff205e94357e59e5…`, 0 menciones a `privado` |
+| Empaquetado PyPI (`lwdpy` 0.2.2) | `python -m build` sin avisos; `twine check` **PASSED** en `lwdpy-0.2.2.tar.gz` y `lwdpy-0.2.2-py3-none-any.whl`; instalada la rueda en un `venv` limpio: `import lwdpy` desde `site-packages`, `lwdpy` CLI, firma, `query` y contrato OK; metadatos `License-Expression: MIT`, `Requires-Python: >=3.9`, `LICENSE` incluido |
 | Paquete instalado (`.tgz` en un proyecto vacío) | `npm install` rc=0; 11 `.lwd` de ejemplo; `require("livewebdoc/src/core.js")` OK; `lwdpy` OK; `audit` 118/0, `audit-codec` 33/0, `audit-net` 26/0, `agent-check --strict` 11/11, `vector-codec` 20.811/20.811; `size-budget` y `build-lwd` avisan y salen con rc=0 sin `terser` | el paquete se instala y sus herramientas funcionan sin devDeps |
 | Build de demos | byte-idéntico (dos pasadas) |

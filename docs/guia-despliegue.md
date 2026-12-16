@@ -123,11 +123,16 @@ runtime no crece con los datos (viaja una vez por documento); los datos sí.
 por HTTP y las mide en un navegador real. Con **20.000 filas** (id, región,
 producto, monto, fecha):
 
-| variante | bytes | agregado (Chromium) | agregado (WebKit) |
+| variante | bytes (deterministas) | agregado (Chromium) | agregado (WebKit) |
 |---|---|---|---|
-| HTML estático (tabla pre-renderizada) | 1.574,7 KB | 71 ms | 40 ms |
-| JSON embebido + pintado con JS | 1.557,2 KB | 60 ms | 13 ms |
-| **`.lwd`** | **143,0 KB** | 125 ms | 71 ms |
+| HTML estático (tabla pre-renderizada) | 1.574,7 KB | ~35 ms | ~35 ms |
+| JSON embebido + pintado con JS | 1.557,2 KB | ~5 ms | ~5 ms |
+| **`.lwd`** | **147,1 KB** | ~95 ms | ~26 ms |
+
+Los **bytes son deterministas** (misma entrada, mismas variantes); los tiempos
+dependen de la máquina y varián entre ejecuciones (p. ej. el `reduce` de JSON
+osciló entre 2 y 46 ms en el mismo sandbox). Son del entorno de desarrollo de
+este repositorio (2 CPU, ~2 GB de RAM).
 
 ```bash
 npm run benchmarks                    # 20.000 filas, Chromium
@@ -140,8 +145,8 @@ Qué dice esto, sin adornos:
 - **El documento es ~11 veces más pequeño** que la página equivalente, porque el
   columnar+gzip sustituye al HTML repetido. Esa es la ganancia que importa en la
   descarga.
-- **El agregado es más lento que un `reduce` sobre un array** (125 ms frente a
-  60 ms en Chromium): `query` pasa por el núcleo reactivo, la gobernanza y el
+- **El agregado es más lento que un `reduce` sobre un array** (~95 ms frente a
+  ~5 ms en Chromium): `query` pasa por el núcleo reactivo, la gobernanza y el
   linaje. Es el precio de que la vista sea declarativa y con linaje.
 - En este sandbox **Firefox no se pudo medir con la suite completa** (2 GB de RAM;
   el navegador muere tras la primera página). El `.lwd` sí abre en Firefox

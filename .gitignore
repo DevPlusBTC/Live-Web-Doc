@@ -11,6 +11,11 @@ datasets/
 
 # Salidas de empaquetado
 *.tgz
+python/dist/
+python/build/
+python/*.egg-info/
+__pycache__/
+*.pyc
 
 # Harness real de WPT: se descarga bajo demanda y se verifica por huella
 # (tools/wpt-harness.js). No se versiona: es código de W3C (BSD-3-Clause).
