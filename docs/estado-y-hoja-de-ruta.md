@@ -39,7 +39,8 @@ Estado al cierre del P0 de producción y del caso de uso real.
 | **Auditoría externa consolidada** | **10 de 10 hallazgos cerrados** (ver §2.1) |
 | **Segunda auditoría (AUD-011)** | **H1–H7 cerrados + CI endurecido + vectores** (ver §2.2 y `docs/registro-de-verificacion.md`) |
 | **Tercera auditoría (AUD-012)** | **H1–H7 cerrados** (ver §2.3 y `docs/registro-de-verificacion.md`) |
-| **CI** | **4/4 SUCCESS** en `b6b68b2` (Node 22 LTS; tras tres correcciones de portabilidad) |
+| **CI en `0dd6a91`** | **5/5 SUCCESS**, incluido el job de accesibilidad |
+| **CI** | **5/5 SUCCESS** en `0dd6a91` (Node 22 LTS; 3 motores + tests + accesibilidad WCAG 2.2 AA) |
 
 La auditoría adversarial se ejecuta con `npm run audit` (189 casos, 0 fallos).
 

@@ -309,6 +309,7 @@ Pendiente únicamente `twine upload` (requiere token de PyPI).
 | `npm test` | **274 tests, 0 fallos** (272 en verde, 2 omitidos) |
 | Suite Python | **39 casos, OK** |
 | e2e Chromium | **44/44** |
+| CI en `0dd6a91` | **5/5 SUCCESS** (3 motores + tests + accesibilidad) |
 | Auditoría de accesibilidad (axe-core, WCAG 2.2 AA) | **0 violaciones** en las 11 demos |
 | Vectores JS↔referencia | **20 811 / 20 811 conformes** |
 | Diferenciación JS ↔ Python | **1107 operaciones, 0 diferencias** |
