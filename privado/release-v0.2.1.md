@@ -29,6 +29,10 @@ El **formato de documento no cambia** (`meta.version` sigue en `0.2`, binario
   ficheros de test pudieran elegir el mismo puerto y romper `npm test`).
 - **`audit-codec` comprueba el contrato** («rechaza»), no el mensaje de error,
   que depende del runtime.
+- **`build:examples` ya no depende de la red**: `gen-sismos.js --si-cache`
+  sólo regenera el caso real si existe la caché `datasets/csn/` (el paso de
+  «build idempotente» de la CI descargaba el catálogo a Zenodo y fallaba si la
+  red no respondía).
 - **`docs/registro-de-verificacion.md`**: evidencia de que cada corrección
   **falla antes y pasa después**, con el método y el corpus.
 

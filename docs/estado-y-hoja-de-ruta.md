@@ -37,7 +37,7 @@ Estado al cierre del P0 de producción y del caso de uso real.
 | `npm pack --dry-run` | 160 ficheros · 11,2 MB desempaquetado · 6,6 MB tarball · 0 de `wpt/upstream` |
 | **Auditoría externa consolidada** | **10 de 10 hallazgos cerrados** (ver §2.1) |
 | **Segunda auditoría (AUD-011)** | **H1–H7 cerrados + CI endurecido + vectores** (ver §2.2 y `docs/registro-de-verificacion.md`) |
-| **CI** | **#34 `27ce4fc`, 4/4 SUCCESS** (Node 22 LTS; tras dos correcciones de portabilidad) |
+| **CI** | **4/4 SUCCESS** en `b6b68b2` (Node 22 LTS; tras tres correcciones de portabilidad) |
 
 La auditoría adversarial se ejecuta con `npm run audit` (189 casos, 0 fallos).
 
