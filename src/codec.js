@@ -742,17 +742,54 @@
    * *bytes* no acotaba la *memoria*. Aquí el buffer es tipado y crece por
    * duplicación, de modo que el consumo está acotado por una constante pequeña
    * (≈2× la salida) y no por una amplificación de estructuras JS. */
-  /* AUD-015 (H14): registro de asignaciones del inflador. `performance.memory`
-   * no mide los buffers externos y no existe en Firefox/WebKit, así que la
-   * evidencia de «ninguna ruta asigna por encima del presupuesto» se toma de
-   * aquí: bytes reservados, pico concurrente, ampliaciones y copias finales. */
-  var registroInflado = { reservado: 0, pico: 0, transitorio: 0, ampliaciones: 0, copias: 0 };
+  /* AUD-015/016 (H14): registro de asignaciones del inflador.
+   *
+   * `performance.memory` no mide los buffers externos y no existe en
+   * Firefox/WebKit, así que la evidencia de «ninguna ruta asigna por encima
+   * del presupuesto» se toma de aquí. La clave es `concurrente`: el **máximo de
+   * bytes vivos a la vez** (entrada + buffers de salida + el trozo que se está
+   * copiando). `pico` es el mayor buffer **individual**, y `transitorio` el
+   * mayor solape (viejo + nuevo) durante una ampliación o copia: `concurrente`
+   * sí representa el total, `pico` no.
+   *
+   * Presupuesto máximo real:
+   *   - ruta gzip (`inflateGzip`): **1× la salida** + la entrada. El buffer se
+   *     reserva exacto con el ISIZE, sin ampliaciones ni copia final.
+   *   - ruta `leerLimitado` (longitud desconocida): **≈2× la salida** + la
+   *     entrada, porque al ampliar conviven el buffer viejo y el nuevo. Es el
+   *     peor caso documentado y el que se verifica en las pruebas.
+   *   - en ninguna ruta se asigna **por encima de `GZIP_MAX` para un solo
+   *     buffer**; el solape de `leerLimitado` es el único multiplicador. */
+  var registroInflado = {
+    reservado: 0, pico: 0, transitorio: 0, ampliaciones: 0, copias: 0,
+    concurrente: 0, entrada: 0
+  };
+  var vivas = 0; // bytes de buffers que están vivos ahora mismo
   function reiniciarRegistroInflado() {
     registroInflado.reservado = 0;
     registroInflado.pico = 0;
     registroInflado.transitorio = 0;
     registroInflado.ampliaciones = 0;
     registroInflado.copias = 0;
+    registroInflado.concurrente = 0;
+    registroInflado.entrada = 0;
+    vivas = 0;
+  }
+  function reservarBuf(n) {
+    vivas += n;
+    if (vivas > registroInflado.concurrente) registroInflado.concurrente = vivas;
+    if (n > registroInflado.pico) registroInflado.pico = n;
+  }
+  function soltarBuf(n) { vivas -= n; }
+  function fijarEntrada(n) {
+    registroInflado.entrada = n;
+    vivas += n;
+    if (vivas > registroInflado.concurrente) registroInflado.concurrente = vivas;
+  }
+  function notarTrozo(n) {
+    var solape = vivas + n;
+    if (solape > registroInflado.transitorio) registroInflado.transitorio = solape;
+    if (solape > registroInflado.concurrente) registroInflado.concurrente = solape;
   }
   function estadisticasDeInflado() {
     return {
@@ -760,7 +797,10 @@
       pico: registroInflado.pico,
       transitorio: registroInflado.transitorio,
       ampliaciones: registroInflado.ampliaciones,
-      copias: registroInflado.copias
+      copias: registroInflado.copias,
+      concurrente: registroInflado.concurrente,
+      entrada: registroInflado.entrada,
+      presupuesto: GZIP_MAX
     };
   }
 
@@ -771,18 +811,20 @@
     var buf = new Uint8Array(cap);
     var len = 0;
     registroInflado.reservado = cap;
-    registroInflado.pico = Math.max(registroInflado.pico, cap);
+    reservarBuf(cap);
     function reemplazar(nuevoCap) {
       if (nuevoCap > topeCap) err("salida inflada demasiado grande");
-      /* El buffer viejo y el nuevo coexisten durante la copia: es el pico real. */
+      /* El buffer viejo y el nuevo coexisten durante la copia: es el solape. */
       registroInflado.transitorio = Math.max(registroInflado.transitorio, cap + nuevoCap);
       registroInflado.ampliaciones += 1;
+      var viejo = cap;
+      reservarBuf(nuevoCap);            // el nuevo vive mientras copia
       var nb = new Uint8Array(nuevoCap);
       nb.set(buf.subarray(0, len));
       buf = nb;
       cap = nuevoCap;
+      soltarBuf(viejo);                 // el viejo queda libre tras la copia
       registroInflado.reservado = cap;
-      registroInflado.pico = Math.max(registroInflado.pico, cap);
     }
     return {
       get length() { return len; },
@@ -801,6 +843,7 @@
        * encima del presupuesto se materializara entero. */
       pushBloque: function (u8) {
         if (len + u8.length > topeCap) err("salida inflada demasiado grande");
+        notarTrozo(u8.length);          // el trozo entrante convive con el buffer
         if (len + u8.length > cap) reemplazar(len + u8.length);
         buf.set(u8, len);
         len += u8.length;
@@ -810,7 +853,9 @@
       aUint8: function () {
         if (cap === len) return buf;
         registroInflado.copias += len;
-        return buf.slice(0, len);
+        notarTrozo(len);                // la copia convive con el buffer interno
+        var copia = buf.slice(0, len);
+        return copia;
       }
     };
   }
@@ -926,6 +971,7 @@
 
   function inflateGzip(input) {
     var u8 = input instanceof Uint8Array ? input : new Uint8Array(input);
+    fijarEntrada(u8.length); // el gzip de entrada vive mientras se infla
     if (u8.length < 18) err("gzip truncado");
     if (u8[0] !== 0x1F || u8[1] !== 0x8B) err("gzip: magic inválido");
     if (u8[2] !== 8) err("gzip: método no soportado");
@@ -957,26 +1003,13 @@
     return bytes;
   }
 
-  /* AUD-012 (H3): `gunzipSync` y `DecompressionStream` no tienen cota propia
-   * de inflado. Un gzip de 1 KB puede declarar gigabytes y el proceso los
-   * reserva antes de fallar. El inflador propio ya respeta `GZIP_MAX`; estas
-   * dos rutas necesitan la misma cota. */
-  function limitarInflado(bytes) {
-    if (bytes.byteLength > GZIP_MAX) err("salida inflada demasiado grande");
-  }
-
-  /* AUD-013 (H8): `Response.arrayBuffer()` materializa **toda** la salida antes
-   * de poder comprobarla, así que una bomba inflada a gigabytes agota la
-   * memoria de la pestaña antes de que el límite actúe. Aquí se lee por bloques
-   * con `getReader()`, se suman los bytes al vuelo y se cancela el stream en
-   * cuanto la suma supera `GZIP_MAX`: la salida nunca llega a materializarse
-   * entera por encima del límite. */
   function leerLimitado(stream) {
     var Lector = stream.getReader();
     var out = BufAcotado(4096, GZIP_MAX);
     return (function siguiente() {
       return Lector.read().then(function (paso) {
         if (paso.done) return out.aUint8().buffer;
+        registroInflado.entrada += paso.value.byteLength;
         /* AUD-015 (H14): la comprobación va **antes** de la copia. Un bloque que
          * supere el presupuesto se rechaza sin llegar a materializarse. */
         if (out.length + paso.value.byteLength > GZIP_MAX) {
@@ -994,50 +1027,18 @@
 
   function ungzip(input) {
     var bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
-    if (typeof require === "function") {
-      try {
-        var zlib = require("zlib");
-        if (zlib && zlib.gunzipSync) {
-          /* AUD-015 (H14): se infla con el inflador propio, **exacto** y
-           * acotado, en vez de `zlib.gunzipSync({maxOutputLength})`. Con un
-           * ISIZE pequeño (p. ej. 4 KiB) y una salida de 1 MiB, el inflador de
-           * Node duplicaba el buffer (4, 8, 16… MiB) y dejaba el viejo y el
-           * nuevo vivos; el test de AUD-014 corría en Node, así que no lo veía.
-           * `maxOutputLength` sólo recorta al final. `zlib` queda para `gzip`. */
-          return Promise.resolve(inflateGzip(bytes).buffer);
-        }
-      } catch (e) {
-        // `maxOutputLength` agotado (`ERR_BUFFER_TOO_LARGE`): es la cota de
-        // inflado actuando, no un gzip corrupto. Se propaga en vez de caer al
-        // inflador propio, que inflaría lo mismo sin tope.
-        if (e && (e.code === "ERR_BUFFER_TOO_LARGE" || /maxOutputLength|salida inflada/.test(String(e.message)))) {
-          return Promise.reject(e);
-        }
-        /* otros fallos (gzip corrupto): sigue por el inflador propio */
-      }
-    }
-    // El inflador propio es determinista y no depende de DecompressionStream,
-    // que en Firefox 159 es ~430x más lento. Si falla, se intenta la API.
+    /* AUD-015/016 (H14): un único inflador, el propio, en Node y en el
+     * navegador. Antes Node usaba `zlib.gunzipSync` (duplicaba el buffer y
+     * dejaba viejo y nuevo vivos) y ambos caían a `DecompressionStream` cuando
+     * el inflador propio fallaba: eso **re-inflaba** y, peor, enmascaraba el
+     * motivo real con el error de la API. El inflador propio es determinista,
+     * cubre todo el formato (stored, Huffman fijo y dinámico, FEXTRA, FNAME,
+     * FCOMMENT, FHCRC), está verificado contra `zlib` y tiene el mismo límite.
+     * Si falla, se propaga el motivo de verdad. */
     try {
       return Promise.resolve(inflateGzip(bytes).buffer);
     } catch (err) {
-      /* AUD-015 (H14): el rechazo por presupuesto es definitivo. Reintentar con
-       * `DecompressionStream` volvería a inflar (aunque `leerLimitado` lo acote)
-       * y, peor, **enmascaraba** el motivo real con el error de la API. */
-      if (err && /salida inflada demasiado grande/.test(String(err.message))) {
-        return Promise.reject(err);
-      }
-      if (typeof DecompressionStream !== "function") {
-        return Promise.reject(err);
-      }
-      var ds = new DecompressionStream("gzip");
-      var stream = new Blob([bytes]).stream().pipeThrough(ds);
-      // La API de streams no admite `maxOutputLength`: se lee por bloques y se
-      // aborta en cuanto la suma supera `GZIP_MAX`.
-      return leerLimitado(stream).then(function (buf) {
-        limitarInflado(new Uint8Array(buf));
-        return buf;
-      });
+      return Promise.reject(err);
     }
   }
 

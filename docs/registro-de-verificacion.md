@@ -198,6 +198,50 @@ evaluación humana de accesibilidad).
 
 ---
 
+## AUD-016 — verificación del cierre de AUD-015 (2026-12-17)
+
+Informe `AUD-016`, sobre `f6d7c7b` (`0.2.4`). Veredicto: **no aprobado para
+cierre técnico**. Confirma **H15**, **H17** y **H19**, y reabre **H14** y
+**H18** como parciales. Ambos se cierran en `0.2.5`.
+
+### H14 (P1) — la memoria concurrente no se medía
+
+- **Antes:** `pico` era el mayor buffer **individual**, no el total concurrente;
+  `transitorio` no estaba cubierto por aserciones; no se probaba el límite exacto
+  de ISIZE con contenido inválido ni el consumo transitorio de `leerLimitado`.
+- **Corrección:** el registro distingue `pico` (buffer individual) de
+  **`concurrente`** (máximo de bytes vivos: entrada + buffers de salida + trozo
+  que se copia) y `transitorio` (solape viejo + nuevo). `leerLimitado` valida
+  antes de copiar y registra la entrada acumulada. Presupuesto máximo real
+  documentado: **1× la salida** en la ruta gzip (reserva exacta con el ISIZE) y
+  **≈2× la salida** en `leerLimitado` (longitud desconocida: conviven el buffer
+  viejo y el nuevo). Ninguna ruta asigna por encima de `GZIP_MAX` para un solo
+  buffer.
+- **Evidencia:** 1 MiB en Chromium y WebKit → `concurrente == salida + entrada`,
+  `transitorio == 0`, `ampliaciones == 0`, `copias == 0`; `leerLimitado` con dos
+  trozos → `transitorio > pico` y `concurrente <= 2× salida`; ISIZE = `GZIP_MAX`
+  exacto con contenido inválido → se reserva exacto y falla la **estructura**;
+  `GZIP_MAX + 1` → se rechaza sin reservar (`pico == 0`). Entradas malformadas
+  (magic, cabecera truncada, cuerpo corrupto, CRC, ISIZE) se rechazan sin
+  reserva desproporcionada.
+
+### H18 (P2) — validación semántica del parser
+
+- **Antes:** sólo se exigía `id` numérico y fecha con forma; no se validaban las
+  horas, la unicidad, la positividad, los campos obligatorios ni la coherencia
+  con el esquema.
+- **Corrección:** `validarFilas` exige identificador **entero positivo y único**,
+  fecha **real** (`fechaReal`: 29 de febrero solo si existe, año 1970–2100),
+  hora **real** (`horaReal`, con o sin segundos), lugar no vacío y
+  profundidad/magnitud numéricos no negativos si están. La generación
+  (`asegurarVivos`) también valida, y el script embebido inyecta los helpers.
+- **Tests:** fecha imposible, fecha fuera de rango, fecha mal formada, hora
+  imposible, hora mal formada, id negativo/decimal/texto, id duplicado, lugar
+  vacío, profundidad negativa, magnitud no numérica, más de 200 filas y
+  respuestas **parcialmente corruptas** sobre la fixture real.
+
+---
+
 ## AUD-015 — sexta revisión externa (2026-12-17)
 
 Informe `AUD-015`, sobre `ad4a7d2`. Veredicto: **no aprobado para cierre
@@ -546,6 +590,24 @@ una copia.
 Pendiente únicamente `twine upload` (requiere token de PyPI).
 
 ---
+
+## Cifras después de la séptima revisión (AUD-016)
+
+| Comprobación | Resultado |
+|---|---|
+| `npm test` | **296 tests, 0 fallos** (4 omitidos por RAM en el sandbox) |
+| e2e Chromium | **45/45** |
+| e2e WebKit | **45/45** |
+| Diferenciación JS ↔ Python | **1107 operaciones, 0 diferencias** |
+| Auditoría adversarial | **118 + 12 + 33 + 26 casos, 0 fallos** |
+| Accesibilidad (axe-core, WCAG 2.2 AA) | **0 violaciones** en las 11 demos |
+| Validación integral | **97 comprobaciones, 0 fallos** |
+| Contratos de agente | **11/11** |
+| Presupuesto de tamaño | **66,5 KB** (presupuesto 68 KB) |
+| Inflado 1 MiB (Chromium/WebKit) | `concurrente == salida + entrada` · `transitorio 0` |
+| `leerLimitado` (2 trozos) | `transitorio > pico` · `concurrente <= 2× salida` |
+| ISIZE = `GZIP_MAX` con contenido inválido | reserva exacta + fallo estructural |
+| ISIZE = `GZIP_MAX + 1` | rechazado con `pico == 0` |
 
 ## Cifras después de la sexta revisión (AUD-015)
 

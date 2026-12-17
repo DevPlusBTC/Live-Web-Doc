@@ -4,6 +4,29 @@ Formato inspirado en [Keep a Changelog](https://keepachangelog.com/). Versionado
 semántico: la **versión de documento** (`meta.version`) evoluciona con la spec;
 la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompatible.
 
+## [0.2.5] — 2026-12-17
+
+Cierra los dos puntos que **AUD-016** dejó parciales de AUD-015. No cambia el
+binario (`LWD2C`) ni la versión de documento (`meta.version` 0.2).
+
+### Corregido
+- **H14 (P1) — memoria concurrente medida de verdad.** El registro distingue
+  `pico` (buffer individual) de **`concurrente`** (máximo de bytes vivos:
+  entrada + buffers de salida + trozo copiado) y `transitorio` (solape viejo +
+  nuevo). `leerLimitado` registra la entrada acumulada. Presupuesto máximo real
+  documentado: **1× la salida** en la ruta gzip y **≈2×** en `leerLimitado`.
+  Además, `ungzip` ya no cae a `DecompressionStream` cuando el inflador propio
+  falla: ese reintento **re-inflaba** y enmascaraba el motivo real.
+- **H18 (P2) — validación semántica del parser CSN.** `validarFilas` exige id
+  entero positivo y único, fecha real, hora real, lugar no vacío y
+  profundidad/magnitud no negativas si están; la generación también valida.
+
+### Añadido
+- Pruebas del límite exacto de ISIZE (`GZIP_MAX` y `GZIP_MAX + 1`), de entradas
+  malformadas y del solape de `leerLimitado`.
+- Pruebas adversariales de validación semántica y de respuestas parcialmente
+  corruptas.
+
 ## [0.2.4] — 2026-12-17
 
 Cierra los pendientes de la **sexta revisión externa (AUD-015)** — el

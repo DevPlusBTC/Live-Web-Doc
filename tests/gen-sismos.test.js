@@ -221,3 +221,66 @@ test("gen-sismos: la fecha de recuperación es inequívoca (AUD-015 H17)", () =>
   assert.equal(ausente.catalogo.retrievedAt, null);
   assert.ok(/ausente/.test(ausente.catalogo.retrievedAtBasis), "la ausencia se documenta");
 });
+
+test("gen-sismos: validarFilas rechaza datos semánticamente inválidos (AUD-016 H18)", () => {
+  const { validarFilas, script } = require("../tools/gen-sismos.js");
+  const buena = {
+    id: 1, fechaLocal: "2026-12-09", horaLocal: "07:47:00",
+    lugar: "22 km al O de Mina Collahuasi", profundidadKm: 107, magnitud: 2.8
+  };
+  assert.deepEqual(validarFilas([buena]), [buena], "una fila válida se rechazó");
+
+  const casos = [
+    ["fecha imposible", { ...buena, fechaLocal: "2026-02-30" }, /fecha local incompatible/],
+    ["fecha fuera de rango", { ...buena, fechaLocal: "1800-01-01" }, /fecha local incompatible/],
+    ["fecha mal formada", { ...buena, fechaLocal: "09-12-2026" }, /fecha local incompatible/],
+    ["hora imposible", { ...buena, horaLocal: "25:00" }, /hora local incompatible/],
+    ["hora mal formada", { ...buena, horaLocal: "7:47" }, /hora local incompatible/],
+    ["id negativo", { ...buena, id: -1 }, /identificador/],
+    ["id decimal", { ...buena, id: 1.5 }, /identificador/],
+    ["id texto", { ...buena, id: "396824" }, /identificador/],
+    ["lugar vacío", { ...buena, lugar: "   " }, /sin lugar/],
+    ["profundidad negativa", { ...buena, profundidadKm: -3 }, /profundidad/],
+    ["magnitud texto", { ...buena, magnitud: "2.8" }, /magnitud/]
+  ];
+  for (const [nombre, fila, esperado] of casos) {
+    assert.throws(() => validarFilas([fila]), esperado, nombre + " no se rechazó");
+  }
+
+  // La hora sin segundos es válida (la portada a veces la omite).
+  assert.equal(validarFilas([{ ...buena, horaLocal: "07:47" }]).length, 1, "hora sin segundos");
+
+  // Identificadores duplicados dentro de la misma respuesta.
+  assert.throws(() => validarFilas([buena, { ...buena }]), /repite el identificador/);
+
+  // Tope de la colección viva.
+  const muchas = [];
+  for (let i = 1; i <= 201; i++) muchas.push({ ...buena, id: i });
+  assert.throws(() => validarFilas(muchas), /tope de 200/);
+
+  // El script embebido lleva los helpers de validación (si no, `validarFilas`
+  // fallaría en el navegador por referencias sin definir).
+  assert.ok(script.includes("var fechaReal = function fechaReal"), "fechaReal no se inyectó");
+  assert.ok(script.includes("var horaReal = function horaReal"), "horaReal no se inyectó");
+});
+
+test("gen-sismos: una respuesta parcialmente corrupta no sustituye la colección (AUD-016 H18)", () => {
+  const { filasDePortada, validarFilas } = require("../tools/gen-sismos.js");
+  const fixture = path.join(RAIZ, "tests", "fixtures", "csn-portada-real.html");
+  const html = fs.readFileSync(fixture, "utf8");
+  const filas = filasDePortada(html);
+  assert.ok(filas.length > 0, "la fixture produce filas");
+  assert.deepEqual(validarFilas(filas), filas, "la fixture real es válida");
+
+  // Corromper UNA fila de una respuesta en otro aspecto correcta debe bastar.
+  const corrupta = filas.map((f, i) => i === 2 ? { ...f, fechaLocal: "2026-13-40" } : f);
+  assert.throws(() => validarFilas(corrupta), /fecha local incompatible/);
+
+  // Corromper el identificador de una fila intermedia.
+  const sinId = filas.map((f, i) => i === 1 ? { ...f, id: -7 } : f);
+  assert.throws(() => validarFilas(sinId), /identificador/);
+
+  // Una fila sin lugar en medio de la respuesta.
+  const sinLugar = filas.map((f, i) => i === 0 ? { ...f, lugar: "" } : f);
+  assert.throws(() => validarFilas(sinLugar), /sin lugar/);
+});

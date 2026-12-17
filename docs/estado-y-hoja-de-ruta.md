@@ -140,6 +140,12 @@ regresión que fallan antes de la corrección:
 
 ## 3. Pendiente (honestamente)
 
+**`0.2.5`** cierra los dos puntos que **AUD-016** dejó parciales: la memoria
+concurrente del inflador se mide de verdad (`pico` vs `concurrente` vs
+`transitorio`, con el presupuesto máximo documentado) y el parser CSN valida
+semánticamente (id positivo y único, fecha y hora reales, campos obligatorios).
+Ver el [registro de verificación](registro-de-verificacion.md#aud-016--verificacin-del-cierre-de-aud-015-2026-12-17).
+
 **`0.2.4`** cierra los pendientes de la **sexta revisión externa (AUD-015)**:
 el inflador reserva exacto y se mide en el navegador (H14), los preloads
 registraban `integrity` y `referrerpolicy` (H15), la fecha de recuperación
