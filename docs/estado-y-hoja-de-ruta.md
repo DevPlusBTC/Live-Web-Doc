@@ -171,6 +171,15 @@ declarado (1,5×) no estaba demostrado** y era el mejor caso. El límite real es
 (byte a byte y por bloque) y con medida de memoria externa real. Ver el
 [registro de verificación](registro-de-verificacion.md#aud-017--octava-revisin-externa-2026-12-17).
 
+**Release `v0.2.7` publicada** (id `487163295`,
+<https://github.com/DevPlusBTC/Live-Web-Doc/releases/tag/v0.2.7>): etiqueta
+`v0.2.7` → `20ac7af`; fusión del PR #14 en `0688f56` con la CI 5/5. Artefactos
+verificados localmente: `livewebdoc-0.2.7.tgz` (npm pack, 6.832.302 B) y
+`lwdpy-0.2.7-py3-none-any.whl` + `lwdpy-0.2.7.tar.gz` (`twine check` PASSED).
+Instalación limpia desde el tag: `npm ci` rc=0 · **316 tests, 0 fallos** (6
+omitidos por RAM en el sandbox) · `validate` **97/0**. Siguen sin publicarse en
+npm (decisión tomada) y en PyPI (pendiente de token).
+
 **Release `v0.2.6` publicada** (id `486561956`,
 <https://github.com/DevPlusBTC/Live-Web-Doc/releases/tag/v0.2.6>): etiqueta
 `v0.2.6` → `2ea23cd`; fusión del PR #10 en `46c0506` con la CI 5/5. Artefactos
