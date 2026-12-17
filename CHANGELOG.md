@@ -43,6 +43,13 @@ y **H18** (P2). No cambia el binario (`LWD2C`) ni la versión de documento
 - **CI 5/5** en la PR #9 y en `main`. **Instalación limpia** de la rama
   (`git clone --branch cierra-aud-017` + `npm ci`): **308 tests, 0 fallos** y
   `validate` **97/0**.
+### Nota posterior a la publicación
+
+El PR #12 (fusionado después del tag `v0.2.6`) **dividió las pruebas agrupadas**
+para que cada identificador del pliego sea una prueba independiente: `npm test`
+pasa de **308** a **313** (309 pass, 4 skip). La versión **publicada**
+`v0.2.6` se verificó con 308; el código de esa versión es el mismo.
+
 - Evidencia H14: ISIZE 256 MiB con cuerpo de 1 byte → rechazo con `pico 4096`;
   1 MiB válido → `pico 1 MiB`, `transitorio 1,5 MiB`, `ampliaciones 8`,
   `copias 0`.

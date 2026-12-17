@@ -686,6 +686,7 @@ resultado.
 | Commit | `66d9dd7` + `c7c9793` + `5777f4a` (firmados SSH `livewebdoc@arena`) · PR #9 → `7da5179` |
 | Release | `v0.2.6` → `2ea23cd` · Release `486561956` · PR #10 → `46c0506` (CI 5/5) |
 | **Instalación limpia** (`git clone --branch v0.2.6` + `npm ci`) | rc=0 · **308 tests, 0 fallos** · `validate` **97/0** |
+| PR #12 (post-tag) | divide las pruebas agrupadas: `npm test` **313** (309 pass, 4 skip), `H14-T01…T10` y `H18-T01…T10` uno a uno |
 
 Pendiente de cierre humano: **pentest independiente** (plígo en
 `docs/pentest-pliego.md`) y **evaluación humana de a11y/UX**
