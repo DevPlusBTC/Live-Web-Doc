@@ -98,44 +98,64 @@ async function runSuite(browserName, type, urlBase) {
     assert(h["x-frame-options"] === "SAMEORIGIN", "x-frame-options: " + h["x-frame-options"]);
   });
 
-  // ---------- AUD-015 (H14): inflador en el navegador real ----------
-  await check("inflado: el ISIZE es techo y el pico ≤ 1,5× la salida (AUD-017 H14)", async () => {
+  // ---------- AUD-017 (H14): inflador en el navegador real ----------
+  await check("inflado: el ISIZE es techo y el pico < 2× la salida (AUD-017 H14)", async () => {
     const zlib = require("zlib");
-    const grande = Buffer.alloc(1024 * 1024, 7); // 1 MiB
-    const gz = zlib.gzipSync(grande);
+    const MIB = 1024 * 1024;
+    // Mejor caso (2^20) y peor caso (2^20 + 1): el último salto deja vivos el
+    // buffer viejo y el nuevo, y con el ISIZE como techo el nuevo nunca pasa de
+    // la salida, así que el solape es < 2× la salida. Se envían en base64: son
+    // 1-2 KB, no 2 MB de array por el canal de depuración.
+    const casos = [
+      ["2^20", zlib.gzipSync(Buffer.alloc(MIB, 7)).toString("base64")],
+      ["2^20+1", zlib.gzipSync(Buffer.alloc(MIB + 1, 7)).toString("base64")]
+    ];
     // AUD-017 (H14): un ISIZE enorme NO puede pre-reservar. Con un cuerpo de un
     // solo byte, el registro debe quedar en el buffer inicial de 4 KiB.
     const bomba = Buffer.from(zlib.gzipSync(Buffer.from("x")));
     const L = bomba.length;
     bomba[L - 4] = 0x00; bomba[L - 3] = 0x00; bomba[L - 2] = 0x00; bomba[L - 1] = 0x12; // 0x12000000
 
-    const r = await page.evaluate(async ({ gz, bomba }) => {
-      const a = new Uint8Array(gz), b = new Uint8Array(bomba);
-      LWDCodec.reiniciarRegistroInflado();
-      const out = new Uint8Array(await LWDCodec.ungzip(a));
-      const stats = LWDCodec.estadisticasDeInflado();
+    const r = await page.evaluate(async ({ casos, bomba }) => {
+      function base64AUint8(t) {
+        const bin = atob(t);
+        const u8 = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        return u8;
+      }
+      const out = [];
+      for (const [nombre, b64] of casos) {
+        const gz = base64AUint8(b64);
+        LWDCodec.reiniciarRegistroInflado();
+        const inflado = new Uint8Array(await LWDCodec.ungzip(gz));
+        out.push({ nombre, n: inflado.length, primero: inflado[0], gz: gz.length, stats: LWDCodec.estadisticasDeInflado() });
+      }
       let rechazada = null;
       LWDCodec.reiniciarRegistroInflado();
-      try { await LWDCodec.ungzip(b); } catch (e) { rechazada = String((e && e.message) || e); }
-      return { n: out.length, primero: out[0], gz: a.length, stats, rechazada, statsBomba: LWDCodec.estadisticasDeInflado() };
-    }, { gz: Array.from(gz), bomba: Array.from(bomba) });
+      try { await LWDCodec.ungzip(base64AUint8(bomba)); } catch (e) { rechazada = String((e && e.message) || e); }
+      return { out, rechazada, statsBomba: LWDCodec.estadisticasDeInflado() };
+    }, { casos, bomba: bomba.toString("base64") });
 
-    assert(r.n === 1024 * 1024, "tamaño: " + r.n);
-    assert(r.primero === 7, "contenido");
-    assert(r.stats.copias === 0, "copia final: " + JSON.stringify(r.stats));
-    assert(r.stats.reservado === 1024 * 1024, "la capacidad no siguió la salida: " + JSON.stringify(r.stats));
-    assert(r.stats.pico <= 1024 * 1024, "un buffer por encima de la salida: " + JSON.stringify(r.stats));
-    // AUD-017 (H14): el ISIZE es un techo, no una pre-reserva. El buffer crece
-    // por duplicación y el peor solape es el último salto: 1,5× la salida.
-    assert(r.stats.ampliaciones > 0, "no creció: " + JSON.stringify(r.stats));
-    assert(r.stats.transitorio === Math.round(1.5 * 1024 * 1024), "solape: " + JSON.stringify(r.stats));
-    assert(r.stats.concurrente === r.stats.transitorio + r.stats.entrada,
-      "concurrente != solape + entrada: " + JSON.stringify(r.stats));
-    assert(r.stats.entrada === r.gz, "la entrada no se registró: " + JSON.stringify(r.stats));
-    assert(r.stats.concurrente <= 1.5 * 1024 * 1024 + r.gz, "concurrente inflado: " + JSON.stringify(r.stats));
+    for (const c of r.out) {
+      assert(c.primero === 7, c.nombre + ": contenido");
+      assert(c.stats.copias === 0, c.nombre + ": copia final " + JSON.stringify(c.stats));
+      assert(c.stats.reservado === c.n, c.nombre + ": la capacidad no siguió la salida " + JSON.stringify(c.stats));
+      assert(c.stats.pico <= c.n, c.nombre + ": un buffer por encima de la salida " + JSON.stringify(c.stats));
+      assert(c.stats.ampliaciones > 0, c.nombre + ": no creció " + JSON.stringify(c.stats));
+      assert(c.stats.transitorio <= 2 * c.n, c.nombre + ": solape ≥ 2× la salida " + JSON.stringify(c.stats));
+      assert(c.stats.concurrente === c.stats.transitorio + c.stats.entrada,
+        c.nombre + ": concurrente != solape + entrada " + JSON.stringify(c.stats));
+      assert(c.stats.entrada === c.gz, c.nombre + ": la entrada no se registró " + JSON.stringify(c.stats));
+      assert(c.stats.concurrente <= 2 * c.n + c.gz, c.nombre + ": concurrente fuera de presupuesto " + JSON.stringify(c.stats));
+    }
+    // El peor caso (2^20 + 1) tiene un solape ≈ 2×; el mejor (2^20), ≈ 1,5×.
+    const peor = r.out.find((c) => c.nombre === "2^20+1");
+    const mejor = r.out.find((c) => c.nombre === "2^20");
+    assert(peor.stats.transitorio > 1.5 * peor.n, "el peor caso no llega a 2×: " + JSON.stringify(peor.stats));
+    assert(mejor.stats.transitorio === Math.round(1.5 * mejor.n), "el mejor caso no es 1,5×: " + JSON.stringify(mejor.stats));
     assert(/inflada/.test(String(r.rechazada)), "la bomba no se rechazó: " + r.rechazada);
     assert(r.statsBomba.pico <= 4096, "la bomba reservó: " + JSON.stringify(r.statsBomba));
-    assert(r.statsBomba.transitorio <= 4096 + r.gz, "la bomba solapó: " + JSON.stringify(r.statsBomba));
+    assert(r.statsBomba.transitorio <= 8192, "la bomba solapó: " + JSON.stringify(r.statsBomba));
   });
 
   // ---------- informe ----------

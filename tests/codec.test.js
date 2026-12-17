@@ -639,3 +639,58 @@ test("hostil: leerLimitado registra el solape de la ampliación (AUD-016 H14)", 
   assert.ok(s.concurrente <= 1.5 * out.length + 4096, "por encima de 1,5× la salida: " + JSON.stringify(s));
   assert.equal(s.entrada, 128 * 1024, "la entrada acumulada: " + JSON.stringify(s));
 });
+
+/* AUD-017 (H14) — fronteras de memoria. La cifra «1,5×» de 0.2.6 era el mejor
+ * caso (salida 2^k); el peor está en salida = 2^k + 1, donde el último salto
+ * deja vivos 2^k y 2^k + 1. El límite real es < 2× la salida + la entrada. */
+
+test("hostil: frontera byte a byte — el solape es < 2× la salida (AUD-017 H14-T11)", async () => {
+  const zlib = require("node:zlib");
+  const tamaños = [4096, 4097, 8191, 8192, 8193, 65536, 65537, 1048576, 1048577];
+  for (const n of tamaños) {
+    const gz = new Uint8Array(zlib.gzipSync(Buffer.alloc(n, 7)));
+    LWDCodec.reiniciarRegistroInflado();
+    const out = new Uint8Array(await LWDCodec.ungzip(gz));
+    assert.equal(out.length, n, "tamaño " + n);
+    const s = LWDCodec.estadisticasDeInflado();
+    const base = Math.max(4096, n);
+    assert.ok(s.pico <= base, n + ": un buffer por encima de la salida " + JSON.stringify(s));
+    assert.ok(s.transitorio <= 2 * base, n + ": solape ≥ 2× la salida " + JSON.stringify(s));
+    assert.ok(s.concurrente <= 2 * base + gz.length, n + ": concurrente fuera de presupuesto " + JSON.stringify(s));
+  }
+});
+
+test("hostil: frontera por bloque — leerLimitado con solape < 2× la salida (AUD-017 H14-T12)", async () => {
+  const casos = [[4096, 4096], [4096, 1], [1, 4096, 4096], [8192, 1], [8191, 2], [1048576, 1], [3, 3, 3]];
+  for (const trozos of casos) {
+    const total = trozos.reduce((a, b) => a + b, 0);
+    const stream = new ReadableStream({
+      start(c) { for (const t of trozos) c.enqueue(new Uint8Array(t)); c.close(); }
+    });
+    LWDCodec.reiniciarRegistroInflado();
+    const out = await LWDCodec.leerLimitado(stream);
+    assert.equal(out.byteLength, total, "tamaño " + JSON.stringify(trozos));
+    const s = LWDCodec.estadisticasDeInflado();
+    assert.equal(s.entrada, total, "entrada " + JSON.stringify(trozos) + " " + JSON.stringify(s));
+    // El buffer inicial es de 4 KiB: por debajo de eso el «pico» es el inicial.
+    const base = Math.max(4096, total);
+    assert.ok(s.pico <= base, JSON.stringify(trozos) + ": pico " + JSON.stringify(s));
+    assert.ok(s.transitorio <= 2 * base, JSON.stringify(trozos) + ": solape " + JSON.stringify(s));
+    assert.ok(s.concurrente <= 2 * base + total, JSON.stringify(trozos) + ": concurrente " + JSON.stringify(s));
+  }
+});
+
+test("hostil: la memoria externa real crece del orden de la salida (AUD-017 H14-T13)", async () => {
+  if (typeof process === "undefined" || !process.memoryUsage) return; // navegador
+  const zlib = require("node:zlib");
+  const n = 1024 * 1024;
+  const gz = new Uint8Array(zlib.gzipSync(Buffer.alloc(n, 7)));
+  const antes = process.memoryUsage().external;
+  const out = new Uint8Array(await LWDCodec.ungzip(gz));
+  const despues = process.memoryUsage().external;
+  assert.equal(out.length, n, "tamaño");
+  // La salida son n bytes; el registro acota el solape < 2n. En RSS/«external»
+  // caben además el runtime y el GC, así que se comprueba el **orden de
+  // magnitud**: nada que ver con una pre-reserva de 256 MiB.
+  assert.ok(despues - antes < 8 * n, "memoria externa " + (despues - antes) + " para " + n + " de salida");
+});

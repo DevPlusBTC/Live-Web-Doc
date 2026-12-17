@@ -4,6 +4,35 @@ Formato inspirado en [Keep a Changelog](https://keepachangelog.com/). Versionado
 semántico: la **versión de documento** (`meta.version`) evoluciona con la spec;
 la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompatible.
 
+## [0.2.7] — 2026-12-17
+
+Cierra la **segunda vuelta de AUD-017**: el auditor aceptó la corrección de la
+reserva (el ISIZE es techo) pero señaló que el **límite de memoria declarado
+(1,5×) no estaba demostrado** y era, de hecho, el mejor caso. No cambia el
+binario (`LWD2C`) ni la versión de documento (`meta.version` 0.2).
+
+### Corregido
+- **H14 (P1) — el límite real es < 2× la salida + la entrada.** Con el ISIZE
+  como techo, la capacidad nunca pasa de la salida verificada (`salida ===
+  ISIZE`), por lo que un salto deja vivos `viejo < salida` y `nuevo ≤ salida`.
+  En `leerLimitado` el crecimiento es exacto por bloque. El peor caso es
+  `salida = 2^k + 1`: el último salto pasa de `2^k` a `2^k + 1` y el solape es
+  `2^(k+1) + 1` ≈ 2× la salida. La cifra «1,5×» de `0.2.6` queda registrada como
+  el **mejor** caso (`salida = 2^k`).
+- **H14 — evidencia de frontera.** `H14-T11` recorre `4096, 4097, 8191, 8192,
+  8193, 65536, 65537, 2^20, 2^20 + 1` y acota `transitorio ≤ 2× salida`;
+  `H14-T12` hace lo propio con `leerLimitado` por bloque; `H14-T13` mide la
+  **memoria externa real** (`process.memoryUsage().external`) y comprueba que
+  crece del orden de la salida. El check de navegador infla `2^20` y `2^20 + 1`
+  y asienta `concurrente`, `transitorio` y `ampliaciones`.
+
+### Cifras
+- `npm test` **316 tests, 0 fallos** (4 omitidos por RAM) · `validate` **97/0** ·
+  e2e Chromium **45/45** · `cross:check` **1107/0** · `agent:check` **11/11** ·
+  axe-core AA **0 violaciones** · runtime **66,6 KB** (presupuesto 68 KB).
+- Frontera byte a byte: `transitorio/salida` = **1,50** en `2^k` y **2,00** en
+  `2^k + 1` (peor caso), nunca por encima.
+
 ## [0.2.6] — 2026-12-17
 
 Cierra los dos puntos que **AUD-017** dejó abiertos sobre `0.2.5`: **H14** (P1)

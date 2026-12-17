@@ -164,6 +164,13 @@ de la fuente. Se añaden el **plígo de pentest** (`docs/pentest-pliego.md`) y e
 (`docs/evaluacion-humana-a11y-ux.md`), que requiere personas y no se ha ejecutado.
 Ver el [registro de verificación](registro-de-verificacion.md#aud-017--octava-revisin-externa-2026-12-17).
 
+**`0.2.7`** cierra la **segunda vuelta de AUD-017**: el auditor aceptó que el
+ISIZE dejara de autorizar la reserva, pero marcó que el **límite de memoria
+declarado (1,5×) no estaba demostrado** y era el mejor caso. El límite real es
+**< 2× la salida + la entrada**, demostrado en las fronteras `2^k` y `2^k ± 1`
+(byte a byte y por bloque) y con medida de memoria externa real. Ver el
+[registro de verificación](registro-de-verificacion.md#aud-017--octava-revisin-externa-2026-12-17).
+
 **Release `v0.2.6` publicada** (id `486561956`,
 <https://github.com/DevPlusBTC/Live-Web-Doc/releases/tag/v0.2.6>): etiqueta
 `v0.2.6` → `2ea23cd`; fusión del PR #10 en `46c0506` con la CI 5/5. Artefactos
