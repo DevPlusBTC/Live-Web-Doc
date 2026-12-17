@@ -147,6 +147,14 @@ documenta su base (H17), la actualización en vivo no puede vaciar la colección
 (H18) y la versión queda publicada (H19). Ver el
 [registro de verificación](registro-de-verificacion.md#aud-015--sexta-revisin-externa-2026-12-17).
 
+**Release `v0.2.4` publicada** (id `485678889`,
+<https://github.com/DevPlusBTC/Live-Web-Doc/releases/tag/v0.2.4>): etiqueta
+`v0.2.4` → `0e28cfd`; fusión del PR #5 en `e593a29` con la CI 5/5. Artefactos
+verificados localmente: `livewebdoc-0.2.4.tgz` (npm pack) y
+`lwdpy-0.2.4-py3-none-any.whl` + `lwdpy-0.2.4.tar.gz` (`twine check` PASSED).
+Siguen sin publicarse en npm y en PyPI (decisión tomada y pendiente de token,
+respectivamente).
+
 **`0.2.3`** cierra los siete hallazgos de la **tercera auditoría externa
 (AUD-012)**, con veredicto de aprobación condicionada: se eliminan las
 capacidades públicas del visor (H1), los límites pasan a ser por documento (H2),
