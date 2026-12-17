@@ -117,7 +117,7 @@ async function runSuite(browserName, type, urlBase) {
       let rechazada = null;
       LWDCodec.reiniciarRegistroInflado();
       try { await LWDCodec.ungzip(b); } catch (e) { rechazada = String((e && e.message) || e); }
-      return { n: out.length, primero: out[0], stats, rechazada, statsBomba: LWDCodec.estadisticasDeInflado() };
+      return { n: out.length, primero: out[0], gz: a.length, stats, rechazada, statsBomba: LWDCodec.estadisticasDeInflado() };
     }, { gz: Array.from(gz), bomba: Array.from(bomba) });
 
     assert(r.n === 1024 * 1024, "tamaño: " + r.n);
@@ -125,7 +125,13 @@ async function runSuite(browserName, type, urlBase) {
     assert(r.stats.ampliaciones === 0, "ampliaciones: " + JSON.stringify(r.stats));
     assert(r.stats.copias === 0, "copias: " + JSON.stringify(r.stats));
     assert(r.stats.reservado === 1024 * 1024, "reservado: " + JSON.stringify(r.stats));
-    assert(r.stats.pico <= 1024 * 1024, "pico por encima del presupuesto: " + JSON.stringify(r.stats));
+    assert(r.stats.pico <= 1024 * 1024, "un buffer por encima de la salida: " + JSON.stringify(r.stats));
+    assert(r.stats.transitorio === 0, "solape inesperado: " + JSON.stringify(r.stats));
+    // La memoria concurrente es la salida + el gzip de entrada. Nada de 2×.
+    assert(r.stats.concurrente === 1024 * 1024 + r.stats.entrada,
+      "concurrente != salida + entrada: " + JSON.stringify(r.stats));
+    assert(r.stats.entrada === r.gz, "la entrada no se registró: " + JSON.stringify(r.stats));
+    assert(r.stats.concurrente <= 1024 * 1024 + r.gz, "concurrente inflado: " + JSON.stringify(r.stats));
     assert(/inflada/.test(String(r.rechazada)), "la bomba no se rechazó: " + r.rechazada);
     assert(r.statsBomba.pico === 0, "la bomba reservó: " + JSON.stringify(r.statsBomba));
   });

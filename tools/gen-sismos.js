@@ -220,21 +220,64 @@ function parsearPortada(html, opts) {
   return filas;
 }
 
-/* AUD-015 (H18): una respuesta no vacía pero estructuralmente distinta tampoco
- * puede reemplazar la colección válida. Exige tipos y formatos mínimos. */
+/* AUD-015/016 (H18): una respuesta no vacía pero estructuralmente o
+ * semánticamente distinta tampoco puede reemplazar la colección válida.
+ * Autónoma (se inyecta con `.toString()`): los identificadores tienen que ser
+ * enteros positivos y únicos; la fecha y la hora tienen que ser reales; el lugar
+ * es obligatorio; profundidad y magnitud, si están, tienen que ser números no
+ * negativos. */
 function validarFilas(filas) {
   if (!Array.isArray(filas) || !filas.length) {
     throw new Error("la respuesta no produjo filas (¿estructura cambiada o fuente caída?)");
   }
+  if (filas.length > 200) {
+    throw new Error("la respuesta supera el tope de 200 filas (" + filas.length + ")");
+  }
+  var vistos = {};
   for (const f of filas) {
-    if (!f || typeof f.id !== "number" || !isFinite(f.id)) {
-      throw new Error("la respuesta trae una fila sin identificador válido");
+    if (!f || typeof f !== "object") {
+      throw new Error("la respuesta trae una fila que no es un objeto");
     }
-    if (typeof f.fechaLocal !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(f.fechaLocal)) {
-      throw new Error("la respuesta trae una fila con fecha local incompatible");
+    if (typeof f.id !== "number" || !isFinite(f.id) || f.id <= 0 || f.id !== Math.floor(f.id)) {
+      throw new Error("la respuesta trae un identificador inválido (entero positivo): " + JSON.stringify(f.id));
+    }
+    if (vistos[f.id]) {
+      throw new Error("la respuesta repite el identificador " + f.id);
+    }
+    vistos[f.id] = true;
+    if (typeof f.fechaLocal !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(f.fechaLocal) || !fechaReal(f.fechaLocal)) {
+      throw new Error("la respuesta trae una fecha local incompatible: " + JSON.stringify(f.fechaLocal));
+    }
+    if (typeof f.horaLocal !== "string" || !/^\d{2}:\d{2}(:\d{2})?$/.test(f.horaLocal) || !horaReal(f.horaLocal)) {
+      throw new Error("la respuesta trae una hora local incompatible: " + JSON.stringify(f.horaLocal));
+    }
+    if (typeof f.lugar !== "string" || !f.lugar.trim()) {
+      throw new Error("la respuesta trae una fila sin lugar de referencia");
+    }
+    if (f.profundidadKm != null && (typeof f.profundidadKm !== "number" || !isFinite(f.profundidadKm) || f.profundidadKm < 0)) {
+      throw new Error("la respuesta trae una profundidad inválida: " + JSON.stringify(f.profundidadKm));
+    }
+    if (f.magnitud != null && (typeof f.magnitud !== "number" || !isFinite(f.magnitud) || f.magnitud < 0)) {
+      throw new Error("la respuesta trae una magnitud inválida: " + JSON.stringify(f.magnitud));
     }
   }
   return filas;
+}
+
+function fechaReal(texto) {
+  var p = texto.split("-");
+  var y = Number(p[0]), m = Number(p[1]), d = Number(p[2]);
+  if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+  if (y < 1970 || y > 2100) return false;
+  var f = new Date(Date.UTC(y, m - 1, d));
+  return f.getUTCFullYear() === y && f.getUTCMonth() === m - 1 && f.getUTCDate() === d;
+}
+
+function horaReal(texto) {
+  var p = texto.split(":");
+  if (p.length < 2 || p.length > 3) return false;
+  var h = Number(p[0]), m = Number(p[1]), s = p.length === 3 ? Number(p[2]) : 0;
+  return h >= 0 && h <= 23 && m >= 0 && m <= 59 && s >= 0 && s <= 59;
 }
 
 function asegurarVivos() {
@@ -251,6 +294,7 @@ function asegurarVivos() {
     if (!vivos.length) {
       throw new Error("gen:sismos: la portada no produjo filas (¿estructura cambiada o fuente caída?).");
     }
+    validarFilas(vivos); // AUD-016 (H18): la generación tampoco publica datos inválidos
     for (const a of avisos) console.log("gen:sismos  aviso: " + a);
     fs.mkdirSync(DIR_DATASETS, { recursive: true });
     fs.writeFileSync(JSON_VIVOS, JSON.stringify(vivos, null, 2));
@@ -521,6 +565,8 @@ document.addEventListener("lwd:ready", function () {
   // Mismo parser que la generación (AUD-015 H18): se inyecta, no se duplica.
   var filasDePortada = ${filasDePortada.toString()};
   var validarFilas = ${validarFilas.toString()};
+  var fechaReal = ${fechaReal.toString()};
+  var horaReal = ${horaReal.toString()};
 
   function pull() {
     // URL relativa: el servidor hace de proxy (la fuente no tiene CORS).
@@ -645,7 +691,7 @@ async function main() {
   console.log("gen:sismos  caso real generado: examples/sismos.lwd");
 }
 
-module.exports = { extraerCSVZip, metadatosDeRecuperacion, parsearPortada, filasDePortada, validarFilas, script: SCRIPT };
+module.exports = { extraerCSVZip, metadatosDeRecuperacion, parsearPortada, filasDePortada, validarFilas, fechaReal, horaReal, script: SCRIPT };
 
 if (require.main === module) {
   main().catch(function (e) {
