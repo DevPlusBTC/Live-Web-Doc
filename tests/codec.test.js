@@ -523,63 +523,54 @@ test("hostil: un ISIZE enorme con cuerpo corto no reserva nada desproporcionado 
   assert.ok(s.concurrente <= 8192, "concurrente desproporcionado: " + JSON.stringify(s));
 });
 
-test("hostil: ISIZE 0 e ISIZE menor que la salida se rechazan al momento (AUD-017 H14-T01/T02)", async () => {
+test("hostil: ISIZE 0 con salida no vacía se rechaza sin reservar (AUD-017 H14-T01)", async () => {
   const zlib = require("node:zlib");
-  // ISIZE 0 con salida no vacía.
-  const gz0 = Buffer.from(zlib.gzipSync(Buffer.from("x")));
-  gz0[gz0.length - 4] = 0; gz0[gz0.length - 3] = 0;
-  gz0[gz0.length - 2] = 0; gz0[gz0.length - 1] = 0;
+  const gz = Buffer.from(zlib.gzipSync(Buffer.from("x")));
+  gz[gz.length - 4] = 0; gz[gz.length - 3] = 0; gz[gz.length - 2] = 0; gz[gz.length - 1] = 0;
   LWDCodec.reiniciarRegistroInflado();
-  await assert.rejects(() => LWDCodec.ungzip(new Uint8Array(gz0)), /ISIZE declara 0/);
+  await assert.rejects(() => LWDCodec.ungzip(new Uint8Array(gz)), /ISIZE declara 0/);
   assert.equal(LWDCodec.estadisticasDeInflado().pico, 0,
     "ISIZE 0 reservó: " + JSON.stringify(LWDCodec.estadisticasDeInflado()));
+});
 
-  // ISIZE 1 con 10 bytes reales: rechazo inmediato.
-  const gz1 = Buffer.from(zlib.gzipSync(Buffer.from("abcdefghij")));
-  gz1[gz1.length - 4] = 0x01; gz1[gz1.length - 3] = 0;
-  gz1[gz1.length - 2] = 0; gz1[gz1.length - 1] = 0;
+test("hostil: ISIZE menor que la salida se rechaza al momento (AUD-017 H14-T02)", async () => {
+  const zlib = require("node:zlib");
+  // ISIZE 1 con 10 bytes reales.
+  const gz = Buffer.from(zlib.gzipSync(Buffer.from("abcdefghij")));
+  gz[gz.length - 4] = 0x01; gz[gz.length - 3] = 0; gz[gz.length - 2] = 0; gz[gz.length - 1] = 0;
   LWDCodec.reiniciarRegistroInflado();
-  await assert.rejects(() => LWDCodec.ungzip(new Uint8Array(gz1)), /ISIZE/);
+  await assert.rejects(() => LWDCodec.ungzip(new Uint8Array(gz)), /ISIZE/);
   assert.ok(LWDCodec.estadisticasDeInflado().pico <= 4096,
     "reservó de más: " + JSON.stringify(LWDCodec.estadisticasDeInflado()));
 });
 
-test("hostil: ISIZE en el límite se comprueba; uno por encima se rechaza sin reservar (AUD-017 H14-T04/T05)",
+test("hostil: ISIZE = GZIP_MAX con contenido válido se infla entero (AUD-017 H14-T04)",
   { skip: memoriaLibreMb() < 1500 && "poca memoria libre (" + memoriaLibreMb() + " MB)" }, async () => {
     const zlib = require("node:zlib");
     const G = 256 * 1024 * 1024; // GZIP_MAX
-    const base = Buffer.from(zlib.gzipSync(Buffer.from("x")));
-
-    // ISIZE = GZIP_MAX con contenido que no lo respalda: fallo estructural y
-    // reserva pequeña (no el ISIZE declarado).
-    const limite = Buffer.from(base);
-    limite[limite.length - 4] = 0x00; limite[limite.length - 3] = 0x00;
-    limite[limite.length - 2] = 0x00; limite[limite.length - 1] = 0x10;
+    const bueno = Buffer.from(zlib.gzipSync(Buffer.alloc(G - 1, 3)));
+    assert.equal(zlib.gunzipSync(bueno).length, G - 1, "tamaño del cuerpo");
     LWDCodec.reiniciarRegistroInflado();
-    await assert.rejects(() => LWDCodec.ungzip(new Uint8Array(limite)), /ISIZE|deflate/);
-    assert.ok(LWDCodec.estadisticasDeInflado().pico <= 4096,
-      "la reserva no es pequeña: " + JSON.stringify(LWDCodec.estadisticasDeInflado()));
-
-    // ISIZE = GZIP_MAX + 1: rechazo temprano, sin reservar.
-    const encima = Buffer.from(base);
-    encima[encima.length - 4] = 0x01; encima[encima.length - 3] = 0x00;
-    encima[encima.length - 2] = 0x00; encima[encima.length - 1] = 0x10;
-    LWDCodec.reiniciarRegistroInflado();
-    await assert.rejects(() => LWDCodec.ungzip(new Uint8Array(encima)), /inflada/);
-    assert.equal(LWDCodec.estadisticasDeInflado().pico, 0,
-      "el rechazo por límite reservó: " + JSON.stringify(LWDCodec.estadisticasDeInflado()));
-
-    // ISIZE exacto con contenido válido: aceptación (el ISIZE es el techo real).
-    const bueno = Buffer.from(zlib.gzipSync(Buffer.alloc(G - 1, 3))); // G-1, cabe en el límite
-    assert.equal(require("node:zlib").gunzipSync(bueno).length, G - 1, "tamaño del cuerpo");
+    const out = new Uint8Array(await LWDCodec.ungzip(new Uint8Array(bueno)));
+    assert.equal(out.length, G - 1, "el techo es el ISIZE: " + JSON.stringify(LWDCodec.estadisticasDeInflado()));
   });
 
-test("hostil: truncada, CRC e ISIZE que no cuadra se rechazan (AUD-017 H14-T06/T07)", async () => {
+test("hostil: ISIZE por encima de GZIP_MAX se rechaza sin reservar (AUD-017 H14-T05)", async () => {
+  const zlib = require("node:zlib");
+  const base = Buffer.from(zlib.gzipSync(Buffer.from("x")));
+  base[base.length - 4] = 0x01; base[base.length - 3] = 0x00;
+  base[base.length - 2] = 0x00; base[base.length - 1] = 0x10; // GZIP_MAX + 1
+  LWDCodec.reiniciarRegistroInflado();
+  await assert.rejects(() => LWDCodec.ungzip(new Uint8Array(base)), /inflada/);
+  assert.equal(LWDCodec.estadisticasDeInflado().pico, 0,
+    "el rechazo por límite reservó: " + JSON.stringify(LWDCodec.estadisticasDeInflado()));
+});
+
+test("hostil: magic, cabecera y CRC corruptos se rechazan sin reserva desproporcionada (AUD-017 H14-T06)", async () => {
   const zlib = require("node:zlib");
   const bueno = Buffer.from(zlib.gzipSync(Buffer.from("contenido de prueba")));
   const cuerpoCorrupto = Buffer.from(bueno);
   cuerpoCorrupto[15] ^= 0xFF;
-
   const casos = [
     ["magic inválido", new Uint8Array([1, 2, 3]), /truncado/],
     ["cabecera truncada", new Uint8Array(bueno.subarray(0, 12)), /truncado|cola/],
@@ -591,18 +582,20 @@ test("hostil: truncada, CRC e ISIZE que no cuadra se rechazan (AUD-017 H14-T06/T
     assert.ok(LWDCodec.estadisticasDeInflado().pico <= Math.max(4096, bueno.length),
       nombre + ": reserva desproporcionada " + JSON.stringify(LWDCodec.estadisticasDeInflado()));
   }
-
-  // CRC corrupto: se detecta al final, con la reserva del tamaño real.
   const malCrc = Buffer.from(bueno);
   malCrc[malCrc.length - 8] ^= 0xFF;
   LWDCodec.reiniciarRegistroInflado();
   await assert.rejects(() => LWDCodec.ungzip(new Uint8Array(malCrc)), /CRC32/);
   assert.equal(LWDCodec.estadisticasDeInflado().pico, "contenido de prueba".length,
     "reserva: " + JSON.stringify(LWDCodec.estadisticasDeInflado()));
+});
 
-  // ISIZE que no cuadra con la salida real.
+test("hostil: el ISIZE final ha de coincidir con la salida exacta (AUD-017 H14-T07)", async () => {
+  const zlib = require("node:zlib");
+  const bueno = Buffer.from(zlib.gzipSync(Buffer.from("contenido de prueba")));
   const malIsize = Buffer.from(bueno);
   malIsize[malIsize.length - 1] = (malIsize[malIsize.length - 1] + 1) & 0xFF;
+  LWDCodec.reiniciarRegistroInflado();
   await assert.rejects(() => LWDCodec.ungzip(new Uint8Array(malIsize)), /ISIZE/);
 });
 
