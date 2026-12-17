@@ -153,6 +153,15 @@ documenta su base (H17), la actualización en vivo no puede vaciar la colección
 (H18) y la versión queda publicada (H19). Ver el
 [registro de verificación](registro-de-verificacion.md#aud-015--sexta-revisin-externa-2026-12-17).
 
+
+**Release `v0.2.5` publicada** (id `485770025`,
+<https://github.com/DevPlusBTC/Live-Web-Doc/releases/tag/v0.2.5>): etiqueta
+`v0.2.5` → `5763011`; fusión del PR #7 en `6f36541` con la CI 5/5. Artefactos
+verificados localmente: `livewebdoc-0.2.5.tgz` (npm pack) y
+`lwdpy-0.2.5-py3-none-any.whl` + `lwdpy-0.2.5.tar.gz` (`twine check` PASSED).
+Instalación limpia desde el tag: **296 tests, 0 fallos**. Siguen sin publicarse
+en npm y en PyPI (decisión tomada y pendiente de token, respectivamente).
+
 **Release `v0.2.4` publicada** (id `485678889`,
 <https://github.com/DevPlusBTC/Live-Web-Doc/releases/tag/v0.2.4>): etiqueta
 `v0.2.4` → `0e28cfd`; fusión del PR #5 en `e593a29` con la CI 5/5. Artefactos
