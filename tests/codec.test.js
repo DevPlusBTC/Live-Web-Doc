@@ -490,3 +490,46 @@ test("hostil: un output justo por debajo del límite se infla; por encima, se re
   const gzBomba = new Uint8Array(zlib.gzipSync(bomba));
   await assert.rejects(() => LWDCodec.ungzip(gzBomba), /TOO_LARGE|inflada/);
 });
+
+test("hostil: el inflador reserva exacto, sin ampliaciones ni copia (AUD-015 H14)", async () => {
+  // AUD-015 (H14): los tests de AUD-014 corrían en Node por la ruta
+  // `zlib.gunzipSync` y no ejercitaban `BufAcotado`. Ahora el registro de
+  // asignaciones demuestra que la ruta real infla con **una** asignación
+  // exacta: ni ampliaciones por duplicación ni copia final.
+  const zlib = require("node:zlib");
+  const grande = Buffer.alloc(1024 * 1024, 7);
+  const gz = new Uint8Array(zlib.gzipSync(grande));
+  LWDCodec.reiniciarRegistroInflado();
+  const out = new Uint8Array(await LWDCodec.ungzip(gz));
+  const s = LWDCodec.estadisticasDeInflado();
+  assert.equal(out.length, grande.length, "tamaño");
+  assert.equal(s.reservado, grande.length, "reservado: " + JSON.stringify(s));
+  assert.equal(s.pico, grande.length, "pico por encima del presupuesto: " + JSON.stringify(s));
+  assert.equal(s.ampliaciones, 0, "ampliaciones: " + JSON.stringify(s));
+  assert.equal(s.copias, 0, "copia final: " + JSON.stringify(s));
+});
+
+test("hostil: un ISIZE por encima del presupuesto se rechaza sin reservar (AUD-015 H14)", async () => {
+  const zlib = require("node:zlib");
+  const gz = Buffer.from(zlib.gzipSync(Buffer.from("x")));
+  // ISIZE = 0x12000000 (300 MiB), little-endian en las últimas 4 posiciones.
+  gz[gz.length - 4] = 0x00; gz[gz.length - 3] = 0x00;
+  gz[gz.length - 2] = 0x00; gz[gz.length - 1] = 0x12;
+  LWDCodec.reiniciarRegistroInflado();
+  await assert.rejects(() => LWDCodec.ungzip(new Uint8Array(gz)), /inflada/);
+  const s = LWDCodec.estadisticasDeInflado();
+  assert.equal(s.pico, 0, "la bomba reservó: " + JSON.stringify(s));
+});
+
+test("hostil: leerLimitado no copia al final si el último bloque encaja (AUD-015 H14)", async () => {
+  const pedazos = [new Uint8Array(64 * 1024).fill(1), new Uint8Array(64 * 1024).fill(2)];
+  const stream = new ReadableStream({
+    start(c) { for (const p of pedazos) c.enqueue(p); c.close(); }
+  });
+  LWDCodec.reiniciarRegistroInflado();
+  const out = new Uint8Array(await LWDCodec.leerLimitado(stream));
+  const s = LWDCodec.estadisticasDeInflado();
+  assert.equal(out.length, 128 * 1024);
+  assert.equal(s.copias, 0, "copia final: " + JSON.stringify(s));
+  assert.ok(s.pico <= 128 * 1024, "pico por encima de la salida: " + JSON.stringify(s));
+});

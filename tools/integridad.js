@@ -245,7 +245,13 @@ function recursosDe(html) {
         preloads.push({
           rel: attr(nodo, "rel"), href: attr(nodo, "href"),
           as: attr(nodo, "as"), type: attr(nodo, "type"),
-          crossorigin: attr(nodo, "crossorigin")
+          /* AUD-015 (H15): sin `integrity` y `referrerpolicy` no sólo no se
+           * huellaban: `politicaDeRecursos()` lee `p.integrity` para decidir si
+           * el recurso es verificable, así que un preload **con** SRI se
+           * clasificaba como sin integridad. */
+          integrity: attr(nodo, "integrity"),
+          crossorigin: attr(nodo, "crossorigin"),
+          referrerpolicy: attr(nodo, "referrerpolicy")
         });
       }
     } else if (nodo.nombre === "meta") {

@@ -181,3 +181,43 @@ test("gen-sismos: una portada vacía o cambiada no se vuelve datos válidos (AUD
   assert.ok(rota.some((a) => /sin magnitud/.test(a)), "el campo ausente se avisa");
   assert.ok(rota.some((a) => /sin lugar/.test(a)), "la plaza ausente se avisa");
 });
+
+test("gen-sismos: la actualización en vivo no puede vaciar una colección válida (AUD-015 H18)", () => {
+  const { filasDePortada, validarFilas, script } = require("../tools/gen-sismos.js");
+  const fixture = path.join(RAIZ, "tests", "fixtures", "csn-portada-real.html");
+  const buenas = filasDePortada(fs.readFileSync(fixture, "utf8"));
+  assert.ok(buenas.length > 0, "la fixture produce filas");
+
+  // Respuesta vacía o con estructura cambiada: se rechaza, no se sustituyen los datos.
+  assert.throws(() => validarFilas(filasDePortada("<html><body>sin tabla</body></html>")), /no produjo filas/);
+  assert.throws(() => validarFilas(filasDePortada("<tr><td>nada que reconocer</td></tr>")), /no produjo filas/);
+  assert.throws(() => validarFilas([]), /no produjo filas/);
+
+  // Respuesta no vacía pero incompatible: tampoco reemplaza la colección.
+  assert.throws(() => validarFilas([{ id: 1, fechaLocal: "fecha rara" }]), /fecha local incompatible/);
+  assert.throws(() => validarFilas([{ id: "396824", fechaLocal: "2026-12-09" }]), /identificador/);
+  assert.throws(() => validarFilas([{ id: 1 }]), /fecha local incompatible/);
+
+  // Una colección válida atraviesa intacta.
+  assert.equal(validarFilas(buenas), buenas);
+
+  // El script embebido usa el **mismo** parser, inyectado (no duplicado).
+  assert.ok(script.includes("var filasDePortada = function filasDePortada"), "el parser no se inyectó");
+  assert.ok(script.includes("validarFilas(filasDePortada(html))"), "la validación no se invoca");
+  assert.ok(!script.includes("var filas = [];\n      var bloques"), "el parser sigue duplicado en el script");
+});
+
+test("gen-sismos: la fecha de recuperación es inequívoca (AUD-015 H17)", () => {
+  const fixture = path.join(RAIZ, "tests", "fixtures", "csn-portada-real.html");
+  const m = metadatosDeRecuperacion({ catalogo: fixture, vivos: fixture });
+  assert.equal(m.catalogo.recovered, true);
+  assert.ok(/^\d{4}-\d{2}-\d{2}T/.test(m.catalogo.retrievedAt), "retrievedAt es ISO");
+  assert.ok(/mtime/i.test(m.catalogo.retrievedAtBasis),
+    "la base de la fecha se documenta: " + m.catalogo.retrievedAtBasis);
+  assert.ok(m.buildAt && /^\d{4}-\d{2}-\d{2}T/.test(m.buildAt), "buildAt es ISO");
+  // La ausencia también se explica, en silencio.
+  const ausente = metadatosDeRecuperacion({ catalogo: "/no/existe.csv", vivos: "/no/existe.json" });
+  assert.equal(ausente.catalogo.recovered, false);
+  assert.equal(ausente.catalogo.retrievedAt, null);
+  assert.ok(/ausente/.test(ausente.catalogo.retrievedAtBasis), "la ausencia se documenta");
+});

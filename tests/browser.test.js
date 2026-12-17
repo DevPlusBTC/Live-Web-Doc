@@ -59,6 +59,12 @@ async function runSuite(browserName, type, urlBase) {
   ctx.on("pageerror", (e) => errors.push(String(e)));
   ctx.on("console", (m) => { if (m.type() === "error") errors.push("console: " + m.text()); });
 
+  /* AUD-015 (H14): el inflador se mide en la ruta **real** del navegador, no en
+   * Node. `performance.memory` no mide los buffers externos y no existe en
+   * Firefox/WebKit, así que la evidencia es el registro de asignaciones del
+   * propio códec (`estadisticasDeInflado`). */
+  await page.addScriptTag({ path: path.join(__dirname, "..", "src", "codec.js") });
+
   const rowsIn = (id) =>
     page.evaluate((sel) => {
       const el = document.querySelector(sel);
@@ -90,6 +96,38 @@ async function runSuite(browserName, type, urlBase) {
     assert(/frame-ancestors 'self'/.test(String(h["content-security-policy"] || "")), "anti-clickjacking ausente");
     assert(h["x-content-type-options"] === "nosniff", "nosniff: " + h["x-content-type-options"]);
     assert(h["x-frame-options"] === "SAMEORIGIN", "x-frame-options: " + h["x-frame-options"]);
+  });
+
+  // ---------- AUD-015 (H14): inflador en el navegador real ----------
+  await check("inflado: asignación exacta, sin ampliaciones ni copia (AUD-015 H14)", async () => {
+    const zlib = require("zlib");
+    const grande = Buffer.alloc(1024 * 1024, 7); // 1 MiB
+    const gz = zlib.gzipSync(grande);
+    // Un gzip minúsculo cuyo ISIZE declara 300 MiB: debe rechazarse antes de
+    // reservar nada (no hace falta materializar 300 MiB para probarlo).
+    const bomba = Buffer.from(zlib.gzipSync(Buffer.from("x")));
+    const L = bomba.length;
+    bomba[L - 4] = 0x00; bomba[L - 3] = 0x00; bomba[L - 2] = 0x00; bomba[L - 1] = 0x12; // 0x12000000
+
+    const r = await page.evaluate(async ({ gz, bomba }) => {
+      const a = new Uint8Array(gz), b = new Uint8Array(bomba);
+      LWDCodec.reiniciarRegistroInflado();
+      const out = new Uint8Array(await LWDCodec.ungzip(a));
+      const stats = LWDCodec.estadisticasDeInflado();
+      let rechazada = null;
+      LWDCodec.reiniciarRegistroInflado();
+      try { await LWDCodec.ungzip(b); } catch (e) { rechazada = String((e && e.message) || e); }
+      return { n: out.length, primero: out[0], stats, rechazada, statsBomba: LWDCodec.estadisticasDeInflado() };
+    }, { gz: Array.from(gz), bomba: Array.from(bomba) });
+
+    assert(r.n === 1024 * 1024, "tamaño: " + r.n);
+    assert(r.primero === 7, "contenido");
+    assert(r.stats.ampliaciones === 0, "ampliaciones: " + JSON.stringify(r.stats));
+    assert(r.stats.copias === 0, "copias: " + JSON.stringify(r.stats));
+    assert(r.stats.reservado === 1024 * 1024, "reservado: " + JSON.stringify(r.stats));
+    assert(r.stats.pico <= 1024 * 1024, "pico por encima del presupuesto: " + JSON.stringify(r.stats));
+    assert(/inflada/.test(String(r.rechazada)), "la bomba no se rechazó: " + r.rechazada);
+    assert(r.statsBomba.pico === 0, "la bomba reservó: " + JSON.stringify(r.statsBomba));
   });
 
   // ---------- informe ----------
