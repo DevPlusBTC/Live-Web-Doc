@@ -232,16 +232,39 @@ cierre técnico**. Confirma **H15**, **H17** y **H19**, y reabre **H14** y
   de 256 MiB; el ISIZE es metadato de la entrada, no una autorización.
 - **Corrección:** el ISIZE pasa a ser **techo**, nunca pre-reserva. La capacidad
   parte de 4 KiB y **crece con lo que el cuerpo produce** (por duplicación).
-  Un solo buffer nunca supera `min(GZIP_MAX, ISIZE)`; el **pico concurrente** es
-  ≤ **1,5× la salida** + la entrada (el peor solape es el último salto, que
-  convive con la mitad anterior). `ISIZE > GZIP_MAX` se rechaza; `ISIZE == 0`
-  significa salida vacía y el primer byte ya se rechaza; el tamaño final ha de
-  coincidir exactamente con el ISIZE.
-- **Evidencia:** ISIZE 256 MiB con cuerpo de 1 byte → rechazo y `pico 4096`
-  (antes habría reservado 256 MiB); ISIZE 0 → `pico 0`; 1 MiB real → `reservado
-  1048576`, `pico 1048576`, `transitorio 1572864` (1,5×), `ampliaciones 8`,
-  `copias 0`, `concurrente 1573916`. Tests H14-T01…T10 en `tests/codec.test.js` y
-  check de navegador que asienta `concurrente`, `transitorio` y `ampliaciones`.
+  Un solo buffer nunca supera `min(GZIP_MAX, ISIZE)`. `ISIZE > GZIP_MAX` se
+  rechaza; `ISIZE == 0` significa salida vacía y el primer byte ya se rechaza;
+  el tamaño final ha de coincidir exactamente con el ISIZE.
+- **Presupuesto real: pico concurrente < 2× la salida + la entrada.** Razón:
+  en la ruta gzip, al terminar se verifica `salida === ISIZE`, así que la
+  capacidad nunca pasa de la salida; un salto deja vivos `viejo` y `nuevo`, con
+  `viejo < salida` y `nuevo ≤ salida`. En `leerLimitado` el crecimiento es
+  exacto por bloque (`nuevo = len + bloque`). La copia final de `aUint8()` no
+  ocurre en la ruta gzip (`cap === len`). *(La cifra «1,5×» de `0.2.6` era el
+  **mejor** caso —salida `2^k`—, no el peor; el auditor la señaló y se
+  corrige.)*
+- **Evidencia de frontera (byte a byte):**
+
+  | salida | `pico` | `transitorio` | `transitorio`/salida |
+  |---|---|---|---|
+  | 4096 | 4096 | 0 | 0,00 |
+  | 4097 | 4097 | 8193 | 2,00 |
+  | 8192 | 8192 | 12288 | 1,50 |
+  | 8193 | 8193 | 16385 | 2,00 |
+  | 65536 | 65536 | 98304 | 1,50 |
+  | 65537 | 65537 | 131073 | 2,00 |
+  | 1 048 576 | 1 048 576 | 1 572 864 | 1,50 |
+  | 1 048 577 | 1 048 577 | 2 097 153 | 2,00 |
+
+  El peor caso es `salida = 2^k + 1`: el último salto pasa de `2^k` a `2^k + 1`
+  y el solape es `2^(k+1) + 1`. Además: ISIZE 256 MiB con cuerpo de 1 byte →
+  rechazo y `pico 4096`; ISIZE 0 → `pico 0`.
+- **Tests:** `H14-T01…T10` en `tests/codec.test.js` (incluidos `T01` ISIZE 0 y
+  `T02` ISIZE menor que la salida), más `H14-T11` (frontera byte a byte en
+  `2^k` y `2^k ± 1`), `H14-T12` (frontera por bloque en `leerLimitado`) y
+  `H14-T13` (memoria externa real: el crecimiento es del orden de la salida).
+  El check de navegador infla `2^20` y `2^20 + 1` y asienta `concurrente`,
+  `transitorio` y `ampliaciones`.
 
 ### H18 (P2) — validación semántica del parser
 
@@ -633,9 +656,42 @@ como **`0.2.6`** (`v0.2.6` → `2ea23cd`, Release `486561956`).
   `ISIZE > GZIP_MAX` se rechaza; `ISIZE == 0` rechaza el primer byte; el tamaño
   final debe coincidir exactamente con el ISIZE.
 - **Presupuesto:** un solo buffer ≤ `min(GZIP_MAX, ISIZE)`; **pico concurrente
-  ≤ 1,5× la salida + la entrada**.
-- **Tests:** los 4 hostiles de AUD-016 pasan a ser **H14-T01…T10**; el check de
-  navegador asienta `concurrente`, `transitorio` y `ampliaciones`.
+  < 2× la salida + la entrada** (demostrado por fronteras, más abajo).
+- **Tests:** **H14-T01…T10** (ISIZE 0, ISIZE menor que la salida, ISIZE enorme,
+  límites `GZIP_MAX`, CRC/ISIZE que no cuadra, simultáneas, límite global) y
+  **H14-T11…T13** (frontera byte a byte, frontera por bloque y memoria externa
+  real). El check de navegador infla `2^20` y `2^20 + 1`.
+
+### H14 (P1) — segunda vuelta: el límite declarado era el mejor caso
+
+- **Rechazo del auditor (sobre `0.2.6`):** la reserva basada en ISIZE se
+  corrigió, pero **no estaba demostrado** que el crecimiento respetara el
+  límite declarado de 1,5×. Era de hecho el **mejor** caso.
+- **Corrección:** el límite real es **< 2× la salida + la entrada**, y se
+  demuestra en las fronteras. Con el ISIZE como techo, la capacidad nunca pasa
+  de la salida verificada; un salto deja vivos `viejo < salida` y
+  `nuevo ≤ salida`. El peor caso es `salida = 2^k + 1` (solape
+  `2^(k+1) + 1`).
+- **Evidencia de frontera:**
+
+  | salida | `pico` | `transitorio` | `transitorio`/salida |
+  |---|---|---|---|
+  | 4096 | 4096 | 0 | 0,00 |
+  | 4097 | 4097 | 8193 | 2,00 |
+  | 8191 | 8191 | 12287 | 1,50 |
+  | 8192 | 8192 | 12288 | 1,50 |
+  | 8193 | 8193 | 16385 | 2,00 |
+  | 65536 | 65536 | 98304 | 1,50 |
+  | 65537 | 65537 | 131073 | 2,00 |
+  | 1 048 575 | 1 048 575 | 1 572 863 | 1,50 |
+  | 1 048 576 | 1 048 576 | 1 572 864 | 1,50 |
+  | 1 048 577 | 1 048 577 | 2 097 153 | 2,00 |
+
+- **Tests nuevos:** `H14-T11` (byte a byte en `2^k` y `2^k ± 1`), `H14-T12`
+  (por bloque en `leerLimitado`), `H14-T13` (memoria externa real: el
+  crecimiento es del orden de la salida, no una pre-reserva). El check de
+  navegador asienta `concurrente`, `transitorio` y `ampliaciones` en `2^20` y
+  `2^20 + 1`.
 
 ### H18 (P2) — el validador sigue la policy documental
 
@@ -654,6 +710,7 @@ como **`0.2.6`** (`v0.2.6` → `2ea23cd`, Release `486561956`).
 | ISIZE 0, salida no vacía | — | «ISIZE declara 0…», `pico 0` |
 | ISIZE 1, 10 bytes de salida | — | rechazo inmediato |
 | 1 MiB válido | `reservado == pico == 1 MiB`, `transitorio 0` | `reservado 1 MiB`, `pico 1 MiB`, `transitorio 1,5 MiB`, `ampliaciones 8`, `copias 0` |
+| 1 MiB + 1 válido | — | `transitorio 2 MiB + 1` (el peor caso, ≈ 2×) |
 
 ### Instalación limpia independiente
 
@@ -661,6 +718,19 @@ como **`0.2.6`** (`v0.2.6` → `2ea23cd`, Release `486561956`).
 `npm ci` rc=0 · **308 tests, 0 fallos** (6 omitidos por RAM en el sandbox) ·
 `validate` **97/0**. Repetido desde el tag `v0.2.6` (`/tmp/limpio026`): mismo
 resultado.
+
+---
+
+## Cifras después de la segunda vuelta de AUD-017 (límite de memoria)
+
+| Comprobación | Resultado |
+|---|---|
+| `npm test` | **316 tests, 0 fallos** (4 omitidos por RAM) |
+| Frontera byte a byte (`H14-T11`) | `transitorio ≤ 2× salida` en `4096, 4097, 8191, 8192, 8193, 65536, 65537, 2^20, 2^20+1` |
+| Frontera por bloque (`H14-T12`) | `leerLimitado` con trozos `4096+4096`, `4096+1`, `1+4096+4096`, `8192+1`, `8191+2`, `2^20+1`, `3+3+3`: `transitorio ≤ 2× salida` |
+| Memoria externa real (`H14-T13`) | inflar 1 MiB → `process.memoryUsage().external` crece del orden de la salida (< 8×), no de 256 MiB |
+| Navegador (Chromium) | `2^20` → `transitorio 1,5×`; `2^20 + 1` → `transitorio 2×`; `concurrente = transitorio + entrada` |
+| `validate` | **97/0** · e2e Chromium **45/45** · `size-budget` **66,6 KB/68 KB** |
 
 ---
 
@@ -681,6 +751,8 @@ resultado.
 | Contratos de agente | **11/11** |
 | Presupuesto de tamaño | **66,6 KB** (presupuesto 68 KB) |
 | Inflado 1 MiB (Chromium/WebKit) | `pico 1 MiB` · `transitorio 1,5 MiB` · `ampliaciones 8` |
+| Inflado 1 MiB + 1 (peor caso) | `transitorio 2 MiB + 1` (≈ 2×) · `pico 1 MiB + 1` |
+| Fronteras `2^k` / `2^k ± 1` | `transitorio/salida ≤ 2,00` en los 10 tamaños |
 | ISIZE 256 MiB con cuerpo corto | rechazado, `pico 4096` |
 
 | Commit | `66d9dd7` + `c7c9793` + `5777f4a` (firmados SSH `livewebdoc@arena`) · PR #9 → `7da5179` |

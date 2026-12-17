@@ -752,18 +752,26 @@
    * mayor solape (viejo + nuevo) durante una ampliación o copia: `concurrente`
    * sí representa el total, `pico` no.
    *
-   * Presupuesto máximo real (AUD-017):
+   * Presupuesto máximo real (AUD-017, **corregido tras `0.2.6`**):
    *   - **Ninguna ruta pre-reserva el ISIZE declarado.** La capacidad crece con
    *     lo que el cuerpo produce, así que una entrada pequeña no puede provocar
    *     una reserva grande. El ISIZE se usa solo como **techo** (nunca por
    *     encima de lo declarado) y como comprobación final.
    *   - un **único buffer** nunca supera `min(GZIP_MAX, ISIZE)`.
-   *   - el **pico concurrente** es ≤ **1,5× la salida** + la entrada: al
-   *     ampliar por duplicación conviven el buffer viejo y el nuevo, y el peor
-   *     caso es el último salto (mitad + total). Es el peor caso documentado y
-   *     el que verifican las pruebas.
-   *   - `leerLimitado` (longitud desconocida) tiene el mismo límite global
-   *     `GZIP_MAX` y el mismo solape ≤ 1,5× la salida. */
+   *   - **Pico concurrente < 2× la salida + la entrada.** Demostración:
+   *     · ruta gzip: al terminar se verifica `salida === ISIZE`, así que la
+   *       capacidad nunca pasa de la salida. Un salto deja vivos `viejo` y
+   *       `nuevo`, con `viejo < salida` y `nuevo ≤ salida` → solape < 2× salida.
+   *     · `leerLimitado`: el crecimiento es **exacto** por bloque
+   *       (`nuevo = len + bloque`), con `viejo < nuevo ≤ salida`.
+   *     · la copia final de `aUint8()` solo ocurre si `capacidad > salida`, y
+   *       entonces `capacidad ≤ salida` por lo anterior: en la ruta gzip no hay
+   *       copia (`cap === len`).
+   *     El peor caso está en `salida = 2^k + 1`: el último salto pasa de `2^k` a
+   *     `2^k + 1` y el solape es `2^(k+1) + 1` ≈ 2× la salida. Las pruebas de
+   *     frontera H14-T11 (byte a byte) y H14-T12 (por bloque) lo verifican.
+   *     *(La cifra «1,5×» de `0.2.6` era el **mejor** caso —salida `2^k`—, no el
+   *     peor; se corrige aquí.)* */
   var registroInflado = {
     reservado: 0, pico: 0, transitorio: 0, ampliaciones: 0, copias: 0,
     concurrente: 0, entrada: 0
