@@ -4,6 +4,49 @@ Formato inspirado en [Keep a Changelog](https://keepachangelog.com/). Versionado
 semántico: la **versión de documento** (`meta.version`) evoluciona con la spec;
 la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompatible.
 
+## [0.2.6] — 2026-12-17
+
+Cierra los dos puntos que **AUD-017** dejó abiertos sobre `0.2.5`: **H14** (P1)
+y **H18** (P2). No cambia el binario (`LWD2C`) ni la versión de documento
+(`meta.version` 0.2).
+
+### Corregido
+- **H14 (P1) — el ISIZE no autoriza la reserva.** `inflateRaw` usaba el ISIZE
+  para **pre-reservar** la salida: un gzip de 21 bytes podía declarar 256 MiB y
+  provocar una reserva de 256 MiB. Ahora el ISIZE es solo un **techo**; la
+  capacidad parte de 4 KiB y crece con lo que el cuerpo produce (duplicando).
+  `BufAcotado` admite `tope >= 0` (ISIZE 0 ≡ salida vacía) y el aviso de exceso
+  es específico por ruta. `ISIZE > GZIP_MAX` se rechaza, `ISIZE == 0` rechaza
+  el primer byte y el tamaño final debe coincidir exactamente con el ISIZE.
+  Presupuesto: un solo buffer ≤ `min(GZIP_MAX, ISIZE)` y **pico concurrente
+  ≤ 1,5× la salida + la entrada**.
+- **H18 (P2) — el validador sigue la policy documental.** `validarFilas`
+  admitía `profundidadKm`/`magnitud` ausentes o `null`, pero la colección
+  `vivos` las declara obligatorias. Ahora `id` ha de ser entero **positivo y
+  seguro** (`Number.isSafeInteger`) y único, y `profundidadKm`/`magnitud` son
+  obligatorias, finitas y están acotadas a **0–750 km** y **0–10**.
+
+### Añadido
+- `docs/pentest-pliego.md`: encargo de pentest independiente, público y
+  autónomo.
+- `docs/evaluacion-humana-a11y-ux.md`: protocolo de evaluación humana de
+  accesibilidad y experiencia (10 tareas, SUS, criterios de aceptación).
+- Tests **H14-T01…T10** (`tests/codec.test.js`) y **H18-T01…T08**
+  (`tests/gen-sismos.test.js`); el check de navegador asienta `concurrente`,
+  `transitorio` y `ampliaciones`.
+
+### Cifras
+- `npm test` **308 tests, 0 fallos** (4 omitidos por RAM) · `validate` **97/0** ·
+  e2e **45/45** en Chromium y WebKit · WPT **99/0** · `cross:check` **1107/0** ·
+  `agent:check` **11/11** · auditorías **118+12+33+26/0** · fuzz **3843/0** ·
+  axe-core AA **0 violaciones** · runtime **66,6 KB** (presupuesto 68 KB).
+- **CI 5/5** en la PR #9 y en `main`. **Instalación limpia** de la rama
+  (`git clone --branch cierra-aud-017` + `npm ci`): **308 tests, 0 fallos** y
+  `validate` **97/0**.
+- Evidencia H14: ISIZE 256 MiB con cuerpo de 1 byte → rechazo con `pico 4096`;
+  1 MiB válido → `pico 1 MiB`, `transitorio 1,5 MiB`, `ampliaciones 8`,
+  `copias 0`.
+
 ## [0.2.5] — 2026-12-17
 
 Cierra los dos puntos que **AUD-016** dejó parciales de AUD-015. No cambia el
