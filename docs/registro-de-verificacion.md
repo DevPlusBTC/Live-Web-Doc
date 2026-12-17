@@ -618,7 +618,8 @@ Pendiente únicamente `twine upload` (requiere token de PyPI).
 Informe `AUD-017`, sobre `v0.2.5` (`5763011`). Veredicto: **no aprobado para
 cierre técnico**. `H14` queda **abierto** (P1) y `H18` **parcial** (P2); el
 resto (`H1`–`H13`, `H15`, `H17`, `H19`) no se reabre. Ambos pendientes se
-cierran en `66d9dd7` (rama `cierra-aud-017`).
+cierran en `66d9dd7` + `c7c9793` + `5777f4a` (PR #9 → `7da5179`) y se publican
+como **`0.2.6`** (`v0.2.6` → `2ea23cd`, Release `486561956`).
 
 ### H14 (P1) — el ISIZE no autoriza la reserva
 
@@ -658,7 +659,8 @@ cierran en `66d9dd7` (rama `cierra-aud-017`).
 
 `git clone --branch cierra-aud-017` en `/tmp/limpio017` + `npm ci`:
 `npm ci` rc=0 · **308 tests, 0 fallos** (6 omitidos por RAM en el sandbox) ·
-`validate` **97/0**.
+`validate` **97/0**. Repetido desde el tag `v0.2.6` (`/tmp/limpio026`): mismo
+resultado.
 
 ---
 
@@ -680,8 +682,10 @@ cierran en `66d9dd7` (rama `cierra-aud-017`).
 | Presupuesto de tamaño | **66,6 KB** (presupuesto 68 KB) |
 | Inflado 1 MiB (Chromium/WebKit) | `pico 1 MiB` · `transitorio 1,5 MiB` · `ampliaciones 8` |
 | ISIZE 256 MiB con cuerpo corto | rechazado, `pico 4096` |
-| **Instalación limpia** (`git clone --branch cierra-aud-017` + `npm ci`) | rc=0 · **308 tests, 0 fallos** · `validate` **97/0** |
-| Commit | `66d9dd7` (firmado SSH `livewebdoc@arena`) |
+
+| Commit | `66d9dd7` + `c7c9793` + `5777f4a` (firmados SSH `livewebdoc@arena`) · PR #9 → `7da5179` |
+| Release | `v0.2.6` → `2ea23cd` · Release `486561956` · PR #10 → `46c0506` (CI 5/5) |
+| **Instalación limpia** (`git clone --branch v0.2.6` + `npm ci`) | rc=0 · **308 tests, 0 fallos** · `validate` **97/0** |
 
 Pendiente de cierre humano: **pentest independiente** (plígo en
 `docs/pentest-pliego.md`) y **evaluación humana de a11y/UX**
