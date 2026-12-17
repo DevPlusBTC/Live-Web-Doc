@@ -721,6 +721,9 @@ resultado.
 
 ---
 
+| Release `v0.2.7` | etiqueta `v0.2.7` → `20ac7af` · Release `487163295` · PR #14 → `0688f56` (CI 5/5) |
+| **Instalación limpia** (`git clone --branch v0.2.7`) | `npm ci` rc=0 · **316 tests, 0 fallos** · `validate` **97/0** |
+
 ## Cifras después de la segunda vuelta de AUD-017 (límite de memoria)
 
 | Comprobación | Resultado |
