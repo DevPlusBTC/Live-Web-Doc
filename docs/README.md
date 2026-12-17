@@ -20,6 +20,8 @@ LiveWebDoc. Todo lo que hay en este directorio forma parte de la entrega.
 | Saber licencias | [Licencias](licencias.md) |
 | Saber dónde vamos | [Estado y hoja de ruta](estado-y-hoja-de-ruta.md) |
 | Comprobar que las correcciones fallan antes y pasan después | [Registro de verificación](registro-de-verificacion.md) |
+| Encargar un pentest independiente | [Plígo de pentest](pentest-pliego.md) |
+| Evaluar accesibilidad y experiencia con personas | [Evaluación humana a11y/UX](evaluacion-humana-a11y-ux.md) |
 | Resolver una duda concreta | [Preguntas frecuentes](preguntas-frecuentes.md) |
 
 ## Documentación por público

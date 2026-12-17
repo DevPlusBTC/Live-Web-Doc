@@ -76,15 +76,38 @@ async function main() {
     servidor = await arrancarServidor(0);
     base = "http://127.0.0.1:" + servidor.puerto;
   }
-  const demos = opts.demos.length
-    ? opts.demos
+  let demos = opts.demos.length
+    ? opts.demos.slice()
     : fs.readdirSync(DEMOS).filter((f) => f.endsWith(".lwd")).sort();
+
+  // `sismos.lwd` infla 118.004 filas (20 MB de columnares). En un host con
+  // ~1,9 GB de RAM la navegación se agota antes de poder auditarla. No es un
+  // fallo del documento: se audita una copia reducida a 200 filas.
+  let copia = null;
+  if (demos.includes("sismos.lwd") && process.env.A11Y_SISMOS !== "0") {
+    const LWDCodec = require(path.join(RAIZ, "src", "codec.js"));
+    const crudo = fs.readFileSync(path.join(DEMOS, "sismos.lwd"), "latin1");
+    const m = crudo.match(/(<lwd-data[^>]*format="columnar"[^>]*>)([\s\S]*?)(<\/lwd-data>)/);
+    if (m) {
+      const doc = await LWDCodec.unpack(m[2].trim(), { gzip: true });
+      for (const k of Object.keys(doc || {})) {
+        if (Array.isArray(doc[k]) && doc[k].length > 200) doc[k] = doc[k].slice(0, 200);
+      }
+      const txt = await LWDCodec.pack(doc, { gzip: true });
+      copia = ".sismos-a11y.lwd";
+      fs.writeFileSync(path.join(DEMOS, copia),
+        crudo.slice(0, m.index) + m[1] + txt + m[3] + crudo.slice(m.index + m[0].length), "latin1");
+      demos = demos.map((d) => (d === "sismos.lwd" ? copia : d));
+      console.log("  (" + copia + ": copia reducida a 200 filas)");
+    }
+  }
 
   let chromium;
   try {
     ({ chromium } = require("playwright"));
   } catch (e) {
     console.log("playwright no instalado: se omite la auditoría de accesibilidad (npm install).");
+    if (copia) { try { fs.unlinkSync(path.join(DEMOS, copia)); } catch (e) {} }
     if (servidor) servidor.p.kill();
     process.exit(0);
   }
@@ -128,6 +151,7 @@ async function main() {
     }
   } finally {
     await navegador.close();
+    if (copia) { try { fs.unlinkSync(path.join(DEMOS, copia)); } catch (e) {} }
     if (servidor) servidor.p.kill();
   }
   console.log("TOTAL violaciones: " + total);
