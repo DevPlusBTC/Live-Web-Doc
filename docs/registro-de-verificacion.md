@@ -217,13 +217,31 @@ cierre técnico**. Confirma **H15**, **H17** y **H19**, y reabre **H14** y
   **≈2× la salida** en `leerLimitado` (longitud desconocida: conviven el buffer
   viejo y el nuevo). Ninguna ruta asigna por encima de `GZIP_MAX` para un solo
   buffer.
-- **Evidencia:** 1 MiB en Chromium y WebKit → `concurrente == salida + entrada`,
-  `transitorio == 0`, `ampliaciones == 0`, `copias == 0`; `leerLimitado` con dos
-  trozos → `transitorio > pico` y `concurrente <= 2× salida`; ISIZE = `GZIP_MAX`
-  exacto con contenido inválido → se reserva exacto y falla la **estructura**;
-  `GZIP_MAX + 1` → se rechaza sin reservar (`pico == 0`). Entradas malformadas
-  (magic, cabecera truncada, cuerpo corrupto, CRC, ISIZE) se rechazan sin
-  reserva desproporcionada.
+- **Evidencia (AUD-016):** 1 MiB en Chromium y WebKit → `concurrente == salida +
+  entrada`, `transitorio == 0`, `ampliaciones == 0`, `copias == 0`; `leerLimitado`
+  con dos trozos → `transitorio > pico` y `concurrente <= 2× salida`; ISIZE =
+  `GZIP_MAX` exacto con contenido inválido → se reserva exacto y falla la
+  **estructura**; `GZIP_MAX + 1` → se rechaza sin reservar (`pico == 0`).
+  Entradas malformadas (magic, cabecera truncada, cuerpo corrupto, CRC, ISIZE)
+  se rechazan sin reserva desproporcionada.
+
+### H14 (P1) — AUD-017: el ISIZE no autoriza la reserva
+
+- **Antes (0.2.5):** `inflateRaw` reservaba **exacto** con el ISIZE. El auditor
+  lo rechaza: un gzip de 21 bytes puede declarar 256 MiB y provocar una reserva
+  de 256 MiB; el ISIZE es metadato de la entrada, no una autorización.
+- **Corrección:** el ISIZE pasa a ser **techo**, nunca pre-reserva. La capacidad
+  parte de 4 KiB y **crece con lo que el cuerpo produce** (por duplicación).
+  Un solo buffer nunca supera `min(GZIP_MAX, ISIZE)`; el **pico concurrente** es
+  ≤ **1,5× la salida** + la entrada (el peor solape es el último salto, que
+  convive con la mitad anterior). `ISIZE > GZIP_MAX` se rechaza; `ISIZE == 0`
+  significa salida vacía y el primer byte ya se rechaza; el tamaño final ha de
+  coincidir exactamente con el ISIZE.
+- **Evidencia:** ISIZE 256 MiB con cuerpo de 1 byte → rechazo y `pico 4096`
+  (antes habría reservado 256 MiB); ISIZE 0 → `pico 0`; 1 MiB real → `reservado
+  1048576`, `pico 1048576`, `transitorio 1572864` (1,5×), `ampliaciones 8`,
+  `copias 0`, `concurrente 1573916`. Tests H14-T01…T10 en `tests/codec.test.js` y
+  check de navegador que asienta `concurrente`, `transitorio` y `ampliaciones`.
 
 ### H18 (P2) — validación semántica del parser
 
@@ -235,6 +253,10 @@ cierre técnico**. Confirma **H15**, **H17** y **H19**, y reabre **H14** y
   hora **real** (`horaReal`, con o sin segundos), lugar no vacío y
   profundidad/magnitud numéricos no negativos si están. La generación
   (`asegurarVivos`) también valida, y el script embebido inyecta los helpers.
+  *(AUD-017, H18: la regla se endureció — el validador pasó a exigir
+  `Number.isSafeInteger`, los cinco campos obligatorios de la colección `vivos`
+  y los límites de dominio 0–750 km / 0–10. El texto de arriba describe la
+  versión de `0.2.4`; la vigente es la de AUD-017.)*
 - **Tests:** fecha imposible, fecha fuera de rango, fecha mal formada, hora
   imposible, hora mal formada, id negativo/decimal/texto, id duplicado, lugar
   vacío, profundidad negativa, magnitud no numérica, más de 200 filas y

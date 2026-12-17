@@ -36,6 +36,11 @@ const RAIZ = path.join(__dirname, "..");
 const DIR_DATASETS = path.join(RAIZ, "datasets", "csn");
 const CSV_CATEGORIA = path.join(DIR_DATASETS, "CHILE_SEISMICITY_RELOCATED.csv");
 const JSON_VIVOS = path.join(DIR_DATASETS, "vivos.json");
+/* AUD-017 (H18): límites de dominio de la fuente CSN, documentados. La zona de
+ * subducción de Chile alcanza ~700 km de profundidad (se deja margen a 750) y la
+ * escala de magnitud no tiene terremotos registrados por encima de ~10. */
+const PROFUNDIDAD_MAX_KM = 750;
+const MAGNITUD_MAX = 10;
 
 const URL_ZIP =
   "https://zenodo.org/records/13146436/files/chilean_seismic_catalogue-1982-2020-publication_release.zip?download=1";
@@ -220,12 +225,18 @@ function parsearPortada(html, opts) {
   return filas;
 }
 
-/* AUD-015/016 (H18): una respuesta no vacía pero estructuralmente o
+/* AUD-015/016/017 (H18): una respuesta no vacía pero estructural o
  * semánticamente distinta tampoco puede reemplazar la colección válida.
- * Autónoma (se inyecta con `.toString()`): los identificadores tienen que ser
- * enteros positivos y únicos; la fecha y la hora tienen que ser reales; el lugar
- * es obligatorio; profundidad y magnitud, si están, tienen que ser números no
- * negativos. */
+ * Autónoma (se inyecta con `.toString()`), y **coherente con la política
+ * documental** de la colección `vivos`, que declara obligatorios `id`,
+ * `fechaLocal`, `lugar`, `profundidadKm` y `magnitud`:
+ *   - `id`: entero **positivo y seguro** (`Number.isSafeInteger`) y único.
+ *   - `fechaLocal`: obligatoria y **real** (29 de febrero solo si existe).
+ *   - `horaLocal`: opcional (la policy no la exige); si está, ha de ser real.
+ *   - `lugar`: obligatorio, no vacío.
+ *   - `profundidadKm` y `magnitud`: obligatorias, finitas y dentro de los
+ *     límites de dominio de la fuente.
+ */
 function validarFilas(filas) {
   if (!Array.isArray(filas) || !filas.length) {
     throw new Error("la respuesta no produjo filas (¿estructura cambiada o fuente caída?)");
@@ -238,8 +249,8 @@ function validarFilas(filas) {
     if (!f || typeof f !== "object") {
       throw new Error("la respuesta trae una fila que no es un objeto");
     }
-    if (typeof f.id !== "number" || !isFinite(f.id) || f.id <= 0 || f.id !== Math.floor(f.id)) {
-      throw new Error("la respuesta trae un identificador inválido (entero positivo): " + JSON.stringify(f.id));
+    if (typeof f.id !== "number" || !Number.isSafeInteger(f.id) || f.id <= 0) {
+      throw new Error("la respuesta trae un identificador inválido (entero positivo y seguro): " + JSON.stringify(f.id));
     }
     if (vistos[f.id]) {
       throw new Error("la respuesta repite el identificador " + f.id);
@@ -248,17 +259,21 @@ function validarFilas(filas) {
     if (typeof f.fechaLocal !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(f.fechaLocal) || !fechaReal(f.fechaLocal)) {
       throw new Error("la respuesta trae una fecha local incompatible: " + JSON.stringify(f.fechaLocal));
     }
-    if (typeof f.horaLocal !== "string" || !/^\d{2}:\d{2}(:\d{2})?$/.test(f.horaLocal) || !horaReal(f.horaLocal)) {
-      throw new Error("la respuesta trae una hora local incompatible: " + JSON.stringify(f.horaLocal));
+    if (f.horaLocal != null && f.horaLocal !== "") {
+      if (typeof f.horaLocal !== "string" || !/^\d{2}:\d{2}(:\d{2})?$/.test(f.horaLocal) || !horaReal(f.horaLocal)) {
+        throw new Error("la respuesta trae una hora local incompatible: " + JSON.stringify(f.horaLocal));
+      }
     }
     if (typeof f.lugar !== "string" || !f.lugar.trim()) {
       throw new Error("la respuesta trae una fila sin lugar de referencia");
     }
-    if (f.profundidadKm != null && (typeof f.profundidadKm !== "number" || !isFinite(f.profundidadKm) || f.profundidadKm < 0)) {
-      throw new Error("la respuesta trae una profundidad inválida: " + JSON.stringify(f.profundidadKm));
+    if (typeof f.profundidadKm !== "number" || !isFinite(f.profundidadKm) ||
+        f.profundidadKm < 0 || f.profundidadKm > PROFUNDIDAD_MAX_KM) {
+      throw new Error("la respuesta trae una profundidad fuera de dominio (0-" + PROFUNDIDAD_MAX_KM + " km): " + JSON.stringify(f.profundidadKm));
     }
-    if (f.magnitud != null && (typeof f.magnitud !== "number" || !isFinite(f.magnitud) || f.magnitud < 0)) {
-      throw new Error("la respuesta trae una magnitud inválida: " + JSON.stringify(f.magnitud));
+    if (typeof f.magnitud !== "number" || !isFinite(f.magnitud) ||
+        f.magnitud < 0 || f.magnitud > MAGNITUD_MAX) {
+      throw new Error("la respuesta trae una magnitud fuera de dominio (0-" + MAGNITUD_MAX + "): " + JSON.stringify(f.magnitud));
     }
   }
   return filas;

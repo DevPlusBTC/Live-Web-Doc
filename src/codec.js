@@ -752,14 +752,18 @@
    * mayor solape (viejo + nuevo) durante una ampliación o copia: `concurrente`
    * sí representa el total, `pico` no.
    *
-   * Presupuesto máximo real:
-   *   - ruta gzip (`inflateGzip`): **1× la salida** + la entrada. El buffer se
-   *     reserva exacto con el ISIZE, sin ampliaciones ni copia final.
-   *   - ruta `leerLimitado` (longitud desconocida): **≈2× la salida** + la
-   *     entrada, porque al ampliar conviven el buffer viejo y el nuevo. Es el
-   *     peor caso documentado y el que se verifica en las pruebas.
-   *   - en ninguna ruta se asigna **por encima de `GZIP_MAX` para un solo
-   *     buffer**; el solape de `leerLimitado` es el único multiplicador. */
+   * Presupuesto máximo real (AUD-017):
+   *   - **Ninguna ruta pre-reserva el ISIZE declarado.** La capacidad crece con
+   *     lo que el cuerpo produce, así que una entrada pequeña no puede provocar
+   *     una reserva grande. El ISIZE se usa solo como **techo** (nunca por
+   *     encima de lo declarado) y como comprobación final.
+   *   - un **único buffer** nunca supera `min(GZIP_MAX, ISIZE)`.
+   *   - el **pico concurrente** es ≤ **1,5× la salida** + la entrada: al
+   *     ampliar por duplicación conviven el buffer viejo y el nuevo, y el peor
+   *     caso es el último salto (mitad + total). Es el peor caso documentado y
+   *     el que verifican las pruebas.
+   *   - `leerLimitado` (longitud desconocida) tiene el mismo límite global
+   *     `GZIP_MAX` y el mismo solape ≤ 1,5× la salida. */
   var registroInflado = {
     reservado: 0, pico: 0, transitorio: 0, ampliaciones: 0, copias: 0,
     concurrente: 0, entrada: 0
@@ -804,16 +808,17 @@
     };
   }
 
-  function BufAcotado(capInicial, tope) {
+  function BufAcotado(capInicial, tope, mensaje) {
     var cap = capInicial || 4096;
-    var topeCap = (typeof tope === "number" && tope > 0) ? tope : Infinity;
+    var topeCap = (typeof tope === "number" && tope >= 0) ? tope : Infinity;
     if (cap > topeCap) cap = topeCap;
+    var aviso = mensaje || "salida inflada demasiado grande";
     var buf = new Uint8Array(cap);
     var len = 0;
     registroInflado.reservado = cap;
     reservarBuf(cap);
     function reemplazar(nuevoCap) {
-      if (nuevoCap > topeCap) err("salida inflada demasiado grande");
+      if (nuevoCap > topeCap) err(aviso);
       /* El buffer viejo y el nuevo coexisten durante la copia: es el solape. */
       registroInflado.transitorio = Math.max(registroInflado.transitorio, cap + nuevoCap);
       registroInflado.ampliaciones += 1;
@@ -832,7 +837,8 @@
       byteEn: function (i) { return buf[i]; },
       push: function (b) {
         if (len === cap) {
-          if (cap >= topeCap) err("salida inflada demasiado grande");
+          if (cap >= topeCap) err(aviso);
+          /* Duplicar minimiza el peor solape (último salto: mitad + total). */
           reemplazar(Math.min(topeCap, Math.max(cap * 2, len + 1)));
         }
         buf[len++] = b;
@@ -842,7 +848,7 @@
        * AUD-015 (H14): copiar antes de medir permitía que un solo bloque por
        * encima del presupuesto se materializara entero. */
       pushBloque: function (u8) {
-        if (len + u8.length > topeCap) err("salida inflada demasiado grande");
+        if (len + u8.length > topeCap) err(aviso);
         notarTrozo(u8.length);          // el trozo entrante convive con el buffer
         if (len + u8.length > cap) reemplazar(len + u8.length);
         buf.set(u8, len);
@@ -860,14 +866,23 @@
     };
   }
 
-  function inflateRaw(data, start, tamanoEsperado) {
+  function inflateRaw(data, start, isize) {
     var pos = start, bitbuf = 0, bitcnt = 0;
-    /* AUD-015 (H14): con el tamaño esperado (el ISIZE del gzip) se reserva
-     * **exacto** desde el principio: una sola asignación, cero ampliaciones y
-     * cero copia final. Sin él, se crece por ampliación acotada a `GZIP_MAX`. */
-    var out = tamanoEsperado > 0
-      ? BufAcotado(tamanoEsperado, GZIP_MAX)
-      : BufAcotado(4096, GZIP_MAX);
+    /* AUD-017 (H14): el ISIZE **no** se usa para pre-reservar. Se usa solo como
+     * techo: la capacidad crece con lo que el cuerpo produce, de forma que una
+     * entrada pequeña con un ISIZE enorme no reserva nada desproporcionado.
+     * ISIZE 0 significa salida vacía: cualquier byte se rechaza al momento. */
+    var tope = GZIP_MAX;
+    var aviso = "salida inflada demasiado grande";
+    if (isize > 0) {
+      if (isize > GZIP_MAX) err("salida inflada demasiado grande");
+      tope = isize;
+      aviso = "la salida supera el tamaño declarado por ISIZE";
+    } else if (isize === 0) {
+      tope = 0;
+      aviso = "ISIZE declara 0 pero la salida no es vacía";
+    }
+    var out = BufAcotado(4096, tope, aviso);
     function bits(n) {
       while (bitcnt < n) {
         if (pos >= data.length) err("deflate truncado");
