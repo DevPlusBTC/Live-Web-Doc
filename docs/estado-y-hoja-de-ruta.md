@@ -154,6 +154,16 @@ documenta su base (H17), la actualización en vivo no puede vaciar la colección
 [registro de verificación](registro-de-verificacion.md#aud-015--sexta-revisin-externa-2026-12-17).
 
 
+**`0.2.6`** cierra los dos puntos que **AUD-017** dejó abiertos sobre `0.2.5`:
+el **ISIZE deja de autorizar la reserva** (H14, P1) — el inflado crece con lo que
+produce el cuerpo y el pico concurrente queda en **1,5× la salida + la entrada** —
+y el **validador del CSN sigue la policy documental** (H18, P2): id entero
+positivo y seguro, `profundidadKm`/`magnitud` obligatorias y acotadas al dominio
+de la fuente. Se añaden el **plígo de pentest** (`docs/pentest-pliego.md`) y el
+**protocolo de evaluación humana de a11y/UX**
+(`docs/evaluacion-humana-a11y-ux.md`), que requiere personas y no se ha ejecutado.
+Ver el [registro de verificación](registro-de-verificacion.md#aud-017--octava-revisin-externa-2026-12-17).
+
 **Release `v0.2.5` publicada** (id `485770025`,
 <https://github.com/DevPlusBTC/Live-Web-Doc/releases/tag/v0.2.5>): etiqueta
 `v0.2.5` → `5763011`; fusión del PR #7 en `6f36541` con la CI 5/5. Artefactos
