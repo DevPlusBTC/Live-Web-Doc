@@ -608,6 +608,8 @@ Pendiente únicamente `twine upload` (requiere token de PyPI).
 | `leerLimitado` (2 trozos) | `transitorio > pico` · `concurrente <= 2× salida` |
 | ISIZE = `GZIP_MAX` con contenido inválido | reserva exacta + fallo estructural |
 | ISIZE = `GZIP_MAX + 1` | rechazado con `pico == 0` |
+| **Instalación limpia** (`git clone --branch v0.2.5` + `npm ci` en `/tmp/limpio025`) | `npm ci` rc=0 · **296 tests, 0 fallos** (6 omitidos por entorno) |
+| Tag / Release | `v0.2.5` → `5763011` · Release `485770025` |
 
 ## Cifras después de la sexta revisión (AUD-015)
 
