@@ -742,38 +742,87 @@
    * *bytes* no acotaba la *memoria*. Aquí el buffer es tipado y crece por
    * duplicación, de modo que el consumo está acotado por una constante pequeña
    * (≈2× la salida) y no por una amplificación de estructuras JS. */
-  function BufAcotado(capInicial) {
-    var cap = capInicial || 4096;
-    var buf = new Uint8Array(cap);
-    var len = 0;
-    function crecer(hasta) {
-      var nuevo = Math.max(cap * 2, hasta || cap * 2);
-      var nb = new Uint8Array(nuevo);
-      nb.set(buf.subarray(0, len));
-      buf = nb;
-      cap = nuevo;
-    }
+  /* AUD-015 (H14): registro de asignaciones del inflador. `performance.memory`
+   * no mide los buffers externos y no existe en Firefox/WebKit, así que la
+   * evidencia de «ninguna ruta asigna por encima del presupuesto» se toma de
+   * aquí: bytes reservados, pico concurrente, ampliaciones y copias finales. */
+  var registroInflado = { reservado: 0, pico: 0, transitorio: 0, ampliaciones: 0, copias: 0 };
+  function reiniciarRegistroInflado() {
+    registroInflado.reservado = 0;
+    registroInflado.pico = 0;
+    registroInflado.transitorio = 0;
+    registroInflado.ampliaciones = 0;
+    registroInflado.copias = 0;
+  }
+  function estadisticasDeInflado() {
     return {
-      get length() { return len; },
-      byteEn: function (i) { return buf[i]; },
-      push: function (b) {
-        if (len === cap) crecer();
-        buf[len++] = b;
-      },
-      pushBloque: function (u8) {
-        if (len + u8.length > cap) crecer(len + u8.length);
-        buf.set(u8, len);
-        len += u8.length;
-      },
-      /* Copia exacta: `subarray().buffer` devolvería la capacidad (hasta el
-       * doble), y el llamador usa `.buffer` como salida. */
-      aUint8: function () { return buf.slice(0, len); }
+      reservado: registroInflado.reservado,
+      pico: registroInflado.pico,
+      transitorio: registroInflado.transitorio,
+      ampliaciones: registroInflado.ampliaciones,
+      copias: registroInflado.copias
     };
   }
 
-  function inflateRaw(data, start) {
+  function BufAcotado(capInicial, tope) {
+    var cap = capInicial || 4096;
+    var topeCap = (typeof tope === "number" && tope > 0) ? tope : Infinity;
+    if (cap > topeCap) cap = topeCap;
+    var buf = new Uint8Array(cap);
+    var len = 0;
+    registroInflado.reservado = cap;
+    registroInflado.pico = Math.max(registroInflado.pico, cap);
+    function reemplazar(nuevoCap) {
+      if (nuevoCap > topeCap) err("salida inflada demasiado grande");
+      /* El buffer viejo y el nuevo coexisten durante la copia: es el pico real. */
+      registroInflado.transitorio = Math.max(registroInflado.transitorio, cap + nuevoCap);
+      registroInflado.ampliaciones += 1;
+      var nb = new Uint8Array(nuevoCap);
+      nb.set(buf.subarray(0, len));
+      buf = nb;
+      cap = nuevoCap;
+      registroInflado.reservado = cap;
+      registroInflado.pico = Math.max(registroInflado.pico, cap);
+    }
+    return {
+      get length() { return len; },
+      get capacidad() { return cap; },
+      byteEn: function (i) { return buf[i]; },
+      push: function (b) {
+        if (len === cap) {
+          if (cap >= topeCap) err("salida inflada demasiado grande");
+          reemplazar(Math.min(topeCap, Math.max(cap * 2, len + 1)));
+        }
+        buf[len++] = b;
+      },
+      /* Crecimiento **exacto**: `pushBloque` sabe cuánto necesita, así que no
+       * reserva de más y al terminar `cap === len`: no hace falta copia final.
+       * AUD-015 (H14): copiar antes de medir permitía que un solo bloque por
+       * encima del presupuesto se materializara entero. */
+      pushBloque: function (u8) {
+        if (len + u8.length > topeCap) err("salida inflada demasiado grande");
+        if (len + u8.length > cap) reemplazar(len + u8.length);
+        buf.set(u8, len);
+        len += u8.length;
+      },
+      /* Sin copia cuando la capacidad ya es exacta (gzip con ISIZE conocido y
+       * `leerLimitado` cuando el último bloque encaja justo). */
+      aUint8: function () {
+        if (cap === len) return buf;
+        registroInflado.copias += len;
+        return buf.slice(0, len);
+      }
+    };
+  }
+
+  function inflateRaw(data, start, tamanoEsperado) {
     var pos = start, bitbuf = 0, bitcnt = 0;
-    var out = BufAcotado();
+    /* AUD-015 (H14): con el tamaño esperado (el ISIZE del gzip) se reserva
+     * **exacto** desde el principio: una sola asignación, cero ampliaciones y
+     * cero copia final. Sin él, se crece por ampliación acotada a `GZIP_MAX`. */
+    var out = tamanoEsperado > 0
+      ? BufAcotado(tamanoEsperado, GZIP_MAX)
+      : BufAcotado(4096, GZIP_MAX);
     function bits(n) {
       while (bitcnt < n) {
         if (pos >= data.length) err("deflate truncado");
@@ -872,7 +921,7 @@
       if (last) break;
     }
     bitbuf = 0; bitcnt = 0;
-    return out.aUint8();
+    return out;
   }
 
   function inflateGzip(input) {
@@ -891,15 +940,21 @@
     if (flg & 16) { while (pos < u8.length && u8[pos] !== 0) pos++; pos++; }
     if (flg & 2) pos += 2;
     if (pos + 8 > u8.length) err("gzip: cola truncada");
-    var out = inflateRaw(u8, pos);
     var tail = u8.subarray(u8.length - 8);
     // `>>> 0`: el OR de bits de JS es int32 con signo y un CRC con el byte alto
     // >= 0x80 saldría negativo, rompiendo la comparación.
     var wantCrc = (tail[0] | (tail[1] << 8) | (tail[2] << 16) | (tail[3] * 0x1000000)) >>> 0;
     var wantSize = (tail[4] | (tail[5] << 8) | (tail[6] << 16) | (tail[7] * 0x1000000)) >>> 0;
-    if ((out.length % 0x100000000) !== wantSize) err("gzip: ISIZE no coincide");
-    if (crc32(out) !== wantCrc) err("gzip: CRC32 no coincide");
-    return out;
+    /* AUD-015 (H14): el ISIZE del gzip acota la salida. Si declara más de
+     * `GZIP_MAX`, se rechaza **antes** de inflar; si declara menos, el buffer
+     * nunca pasa de esa capacidad (y si la salida coincide, no hay copia
+     * final). Evita tanto la sobre-asignación como el copiaón. */
+    if (wantSize > GZIP_MAX) err("salida inflada demasiado grande");
+    var out = inflateRaw(u8, pos, wantSize);
+    var bytes = out.aUint8();
+    if ((bytes.length % 0x100000000) !== wantSize) err("gzip: ISIZE no coincide");
+    if (crc32(bytes) !== wantCrc) err("gzip: CRC32 no coincide");
+    return bytes;
   }
 
   /* AUD-012 (H3): `gunzipSync` y `DecompressionStream` no tienen cota propia
@@ -918,18 +973,20 @@
    * entera por encima del límite. */
   function leerLimitado(stream) {
     var Lector = stream.getReader();
-    var out = BufAcotado();
+    var out = BufAcotado(4096, GZIP_MAX);
     return (function siguiente() {
       return Lector.read().then(function (paso) {
         if (paso.done) return out.aUint8().buffer;
-        out.pushBloque(paso.value);
-        if (out.length > GZIP_MAX) {
+        /* AUD-015 (H14): la comprobación va **antes** de la copia. Un bloque que
+         * supere el presupuesto se rechaza sin llegar a materializarse. */
+        if (out.length + paso.value.byteLength > GZIP_MAX) {
           return Lector.cancel().then(function () {
             err("salida inflada demasiado grande");
           }, function () {
             err("salida inflada demasiado grande");
           });
         }
+        out.pushBloque(paso.value);
         return siguiente();
       });
     })();
@@ -941,10 +998,13 @@
       try {
         var zlib = require("zlib");
         if (zlib && zlib.gunzipSync) {
-          // `maxOutputLength` hace que zlib abandone en cuanto la salida supera
-          // `GZIP_MAX`, en lugar de inflar y luego comprobar.
-          var raw = zlib.gunzipSync(Buffer.from(bytes), { maxOutputLength: GZIP_MAX });
-          return Promise.resolve(new Uint8Array(raw).buffer);
+          /* AUD-015 (H14): se infla con el inflador propio, **exacto** y
+           * acotado, en vez de `zlib.gunzipSync({maxOutputLength})`. Con un
+           * ISIZE pequeño (p. ej. 4 KiB) y una salida de 1 MiB, el inflador de
+           * Node duplicaba el buffer (4, 8, 16… MiB) y dejaba el viejo y el
+           * nuevo vivos; el test de AUD-014 corría en Node, así que no lo veía.
+           * `maxOutputLength` sólo recorta al final. `zlib` queda para `gzip`. */
+          return Promise.resolve(inflateGzip(bytes).buffer);
         }
       } catch (e) {
         // `maxOutputLength` agotado (`ERR_BUFFER_TOO_LARGE`): es la cota de
@@ -961,6 +1021,12 @@
     try {
       return Promise.resolve(inflateGzip(bytes).buffer);
     } catch (err) {
+      /* AUD-015 (H14): el rechazo por presupuesto es definitivo. Reintentar con
+       * `DecompressionStream` volvería a inflar (aunque `leerLimitado` lo acote)
+       * y, peor, **enmascaraba** el motivo real con el error de la API. */
+      if (err && /salida inflada demasiado grande/.test(String(err.message))) {
+        return Promise.reject(err);
+      }
       if (typeof DecompressionStream !== "function") {
         return Promise.reject(err);
       }
@@ -1045,6 +1111,8 @@
     ungzip: ungzip,
     inflateGzip: inflateGzip,
     leerLimitado: leerLimitado,
+    estadisticasDeInflado: estadisticasDeInflado,
+    reiniciarRegistroInflado: reiniciarRegistroInflado,
     pack: pack,
     unpack: unpack,
     packState: packState,

@@ -281,3 +281,28 @@ test("integridad: `<base>` y los preloads quedan cubiertos (AUD-014 H15)", () =>
   assert.equal(mPre.recursos.preloads.length, 1, "registra el preload");
   assert.notDeepEqual(mPre.recursos, m.recursos, "el preload no quedó huellado");
 });
+
+test("integridad: el SRI de un preload se registra y clasifica (AUD-015 H15)", () => {
+  // `politicaDeRecursos()` lee `p.integrity`; si el preload no lo incorporaba,
+  // un preload CON SRI se clasificaba como no verificable.
+  const base = `<html><head><meta name="livewebdoc-data-sha256" content="x"></head><body></body></html>`;
+  const con = base.replace("<head>",
+    '<head><link rel="preload" href="https://cdn.ejemplo/a.js" as="script" integrity="sha384-abc">');
+  const sin = base.replace("<head>",
+    '<head><link rel="preload" href="https://cdn.ejemplo/a.js" as="script">');
+  assert.equal(I.manifiestoDeDocumento(con).politica.verificables, true,
+    "un preload con SRI es verificable");
+  assert.equal(I.manifiestoDeDocumento(sin).politica.verificables, false,
+    "un preload sin SRI no es verificable");
+  assert.deepEqual(I.manifiestoDeDocumento(con).politica.sinIntegridad.preloads, [],
+    "el preload con SRI no aparece como sin integridad");
+
+  // Cambiar o quitar el SRI rompe el manifiesto.
+  const m = I.manifiestoDeDocumento(con);
+  assert.notDeepEqual(I.manifiestoDeDocumento(con.replace('integrity="sha384-abc"', "")).recursos, m.recursos,
+    "quitar el SRI del preload no cambió el manifiesto");
+  assert.notDeepEqual(I.manifiestoDeDocumento(con.replace('sha384-abc', "sha384-otro")).recursos, m.recursos,
+    "cambiar el SRI del preload no cambió el manifiesto");
+  assert.notDeepEqual(I.manifiestoDeDocumento(con.replace('integrity="sha384-abc">', 'integrity="sha384-abc" referrerpolicy="no-referrer">')).recursos, m.recursos,
+    "cambiar referrerpolicy no cambió el manifiesto");
+});

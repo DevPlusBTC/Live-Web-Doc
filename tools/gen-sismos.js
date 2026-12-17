@@ -168,8 +168,14 @@ function leerCatalogo() {
  * El identificador del informe (396824) es la clave estable que asigna el CSN.
  * La hora de la portada es **local** (Chile); el catálogo histórico es UTC.
  */
-function parsearPortada(html, opts) {
-  const avisos = (opts && opts.avisos) || null;
+/**
+ * Núcleo del parse de la portada. **Autónomo a propósito**: se inyecta en el
+ * documento generado (`SCRIPT`) con `filasDePortada.toString()`, de modo que la
+ * actualización en vivo y la generación usan *exactamente* el mismo parser.
+ * AUD-015 (H18): antes el script embebido re-implementaba las expresiones
+ * regulares y podía diverger del parser de referencia.
+ */
+function filasDePortada(html) {
   const filas = [];
   const bloques = html.split(/<tr\b/i).slice(1);
   for (const b of bloques) {
@@ -181,29 +187,52 @@ function parsearPortada(html, opts) {
     const plaza = (resto.match(/<\/a>\s*<br>\s*([^<]+)/i) || [null, ""])[1].trim();
     const prof = (resto.match(/<\/td>\s*<td>\s*([\d.]+)\s*km\s*<\/td>/i) || [])[1];
     const mag = (resto.match(/class="magnitud"\s*>\s*([\d.]+)/i) || [])[1];
-    const fechaHora = m[4].trim(); // "2026-12-09 07:47:00"
-    const partes = fechaHora.split(/\s+/);
-    const fila = {
+    const partes = m[4].trim().split(/\s+/); // "2026-12-09 07:47:00"
+    filas.push({
       id: Number(m[3]),
       fechaLocal: partes[0],
       horaLocal: partes[1] || "",
       lugar: plaza,
       profundidadKm: prof === undefined ? null : Number(prof),
       magnitud: mag === undefined ? null : Number(mag)
-    };
-    /* AUD-013 (H11): un campo ausente no puede convertirse en un `null` mudo
-     * que el documento presente como dato válido. Se registra el aviso. */
-    if (fila.magnitud == null && avisos) avisos.push("fila " + fila.id + ": sin magnitud");
-    if (fila.profundidadKm == null && avisos) avisos.push("fila " + fila.id + ": sin profundidad");
-    if (!fila.lugar && avisos) avisos.push("fila " + fila.id + ": sin lugar de referencia");
-    filas.push(fila);
+    });
     if (filas.length >= 200) break; // tope de la colección viva
+  }
+  return filas;
+}
+
+function parsearPortada(html, opts) {
+  const avisos = (opts && opts.avisos) || null;
+  const filas = filasDePortada(html);
+  /* AUD-013 (H11): un campo ausente no puede convertirse en un `null` mudo
+   * que el documento presente como dato válido. Se registra el aviso. */
+  for (const f of filas) {
+    if (f.magnitud == null && avisos) avisos.push("fila " + f.id + ": sin magnitud");
+    if (f.profundidadKm == null && avisos) avisos.push("fila " + f.id + ": sin profundidad");
+    if (!f.lugar && avisos) avisos.push("fila " + f.id + ": sin lugar de referencia");
   }
   /* AUD-013 (H11): una portada no vacía que no produce ninguna fila es el
    * síntoma de un cambio de estructura. Antes se devolvía `[]` en silencio y
    * el documento quedaba con la colección viva vacía, aparentemente válida. */
   if (filas.length === 0 && html.trim() && avisos) {
     avisos.push("la portada no produjo ninguna fila: ¿cambió la estructura del HTML?");
+  }
+  return filas;
+}
+
+/* AUD-015 (H18): una respuesta no vacía pero estructuralmente distinta tampoco
+ * puede reemplazar la colección válida. Exige tipos y formatos mínimos. */
+function validarFilas(filas) {
+  if (!Array.isArray(filas) || !filas.length) {
+    throw new Error("la respuesta no produjo filas (¿estructura cambiada o fuente caída?)");
+  }
+  for (const f of filas) {
+    if (!f || typeof f.id !== "number" || !isFinite(f.id)) {
+      throw new Error("la respuesta trae una fila sin identificador válido");
+    }
+    if (typeof f.fechaLocal !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(f.fechaLocal)) {
+      throw new Error("la respuesta trae una fila con fecha local incompatible");
+    }
   }
   return filas;
 }
@@ -307,6 +336,7 @@ function documento(catalogo, vivos, procedencia) {
         query: "CHILE_SEISMICITY_RELOCATED.csv · 118.004 filas · columnas: #, year, month, day, hour, minute, seconds, longitude, latitude, depth, rms, magnitude, magnitude_type",
         recovered: procedencia.catalogo.recovered,
         retrievedAt: procedencia.catalogo.retrievedAt,
+        retrievedAtBasis: procedencia.catalogo.retrievedAtBasis,
         sha256: procedencia.catalogo.sha256,
         transform:
           "Se normalizaron nombres de columna y se derivaron fecha (ISO, UTC), hora (HH:MM), anio y macrozona (desde la latitud). No se modificó ningún valor.",
@@ -325,6 +355,7 @@ function documento(catalogo, vivos, procedencia) {
         query: "portada › Últimos sismos · hasta 200 filas",
         recovered: procedencia.vivos.recovered,
         retrievedAt: procedencia.vivos.retrievedAt,
+        retrievedAtBasis: procedencia.vivos.retrievedAtBasis,
         sha256: procedencia.vivos.sha256,
         transform: "Se extrajo el identificador del informe, la hora local, el lugar de referencia, la profundidad y la magnitud.",
         license: "CSN (Centro Sismológico Nacional, Universidad de Chile)",
@@ -468,6 +499,7 @@ document.addEventListener("lwd:ready", function () {
   // Procedencia real, leída del propio documento.
   var p = lwd.provenanceFor("catalogo");
   texto("procedencia", "Fuente: " + p.source + "\\nRecuperado: " + p.retrievedAt +
+    " (" + (p.retrievedAtBasis || "fecha no documentada") + ")" +
     "\\nLicencia: " + p.license + "\\nDOI: " + p.doi + "\\nZona horaria: " + p.timezone +
     "\\nLimitación: " + p.limitacion + "\\n\\nTransformación: " + p.transform);
 
@@ -486,31 +518,19 @@ document.addEventListener("lwd:ready", function () {
   // Streaming de la portada del CSN.
   var handle = null;
   var estado = document.getElementById("vivos-estado");
+  // Mismo parser que la generación (AUD-015 H18): se inyecta, no se duplica.
+  var filasDePortada = ${filasDePortada.toString()};
+  var validarFilas = ${validarFilas.toString()};
+
   function pull() {
     // URL relativa: el servidor hace de proxy (la fuente no tiene CORS).
     return fetch("/proxy/csn").then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r.text();
     }).then(function (html) {
-      var filas = [];
-      var bloques = html.split(/<tr\\b/i).slice(1);
-      for (var i = 0; i < bloques.length && filas.length < 200; i++) {
-        var b = bloques[i];
-        var m = b.match(/href="\\/sismicidad\\/informes\\/(\\d{4})\\/(\\d{2})\\/(\\d+)\\.html"\\s*>([^<]+)/i);
-        if (!m) continue;
-        var resto = b.slice(m.index + m[0].length);
-        var plaza = (resto.match(/<\\/a>\\s*<br>\\s*([^<]+)/i) || [null, ""])[1].trim();
-        var prof = (resto.match(/<\\/td>\\s*<td>\\s*([\\d.]+)\\s*km\\s*<\\/td>/i) || [])[1];
-        var mag = (resto.match(/class="magnitud"\\s*>\\s*([\\d.]+)/i) || [])[1];
-        var fh = m[4].trim().split(/\\s+/);
-        filas.push({
-          id: Number(m[3]), fechaLocal: fh[0], horaLocal: fh[1] || "",
-          lugar: plaza,
-          profundidadKm: prof === undefined ? null : Number(prof),
-          magnitud: mag === undefined ? null : Number(mag)
-        });
-      }
-      return filas;
+      /* AUD-015 (H18): si la respuesta es vacía o incompatible, se **falla**:
+         stream() y el botón conservan la colección anterior e informan. */
+      return validarFilas(filasDePortada(html));
     });
   }
   function pintarEstado() {
@@ -567,12 +587,21 @@ function extraerCSVZip(rutaZip) {
  *  huella; la fecha de build va aparte y nunca se hace pasar por recuperación. */
 function procedenciaDe(ruta, fuente) {
   if (!ruta || !fs.existsSync(ruta)) {
-    return { recovered: false, retrievedAt: null, source: fuente, sha256: null };
+    return {
+      recovered: false, retrievedAt: null,
+      retrievedAtBasis: "ausente: no hay fichero local",
+      source: fuente, sha256: null
+    };
   }
   const bytes = fs.readFileSync(ruta);
   return {
     recovered: true,
+    /* AUD-015 (H17): `retrievedAt` es el momento en que **este fichero local**
+     * se escribió (su mtime), que es cuando los datos entraron en el proyecto.
+     * No es una fecha que la fuente declare. `retrievedAtBasis` lo deja
+     * inequívoco y `buildAt` (arriba) marca cuándo se construyó el documento. */
     retrievedAt: new Date(fs.statSync(ruta).mtimeMs).toISOString(),
+    retrievedAtBasis: "mtime del fichero local (escritura de la recuperación)",
     source: fuente,
     sha256: crypto.createHash("sha256").update(bytes).digest("hex")
   };
@@ -616,7 +645,7 @@ async function main() {
   console.log("gen:sismos  caso real generado: examples/sismos.lwd");
 }
 
-module.exports = { extraerCSVZip, metadatosDeRecuperacion, parsearPortada };
+module.exports = { extraerCSVZip, metadatosDeRecuperacion, parsearPortada, filasDePortada, validarFilas, script: SCRIPT };
 
 if (require.main === module) {
   main().catch(function (e) {

@@ -26,7 +26,11 @@ const FUENTES = [
 /* 0.2.2 suma dos defensas más (el rechazo de surrogates sin pareja y la firma
  * canónica independiente del orden de filas): 64,4 KB. Se sube a 66 KB por el
  * mismo criterio: margen medible y sin recortar correcciones. */
-const PRESUPUESTO_POR_DEFECTO = 66 * 1024;
+/* 0.2.4 (AUD-015, H14) añade el registro de asignaciones del inflador, que es
+ * la evidencia medible de que ninguna ruta reserva por encima del presupuesto
+ * ( `performance.memory` no mide los buffers externos y no existe en
+ * Firefox/WebKit): 66,7 KB. Se sube a 68 KB con el mismo criterio. */
+const PRESUPUESTO_POR_DEFECTO = 68 * 1024;
 
 let presupuesto = PRESUPUESTO_POR_DEFECTO;
 for (const a of process.argv.slice(2)) {
