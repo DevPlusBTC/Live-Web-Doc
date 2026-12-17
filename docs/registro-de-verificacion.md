@@ -644,7 +644,7 @@ como **`0.2.6`** (`v0.2.6` → `2ea23cd`, Release `486561956`).
 - **Corrección:** `id` entero **positivo y seguro** (`Number.isSafeInteger`) y
   único; `profundidadKm` y `magnitud` **obligatorias**, finitas y dentro de
   **0–750 km** / **0–10**; `fechaLocal` obligatoria y real; `horaLocal`
-  opcional pero real. Tests **H18-T01…T08**.
+  opcional pero real. Tests **H18-T01…T10**.
 
 ### Evidencia de la corrección
 

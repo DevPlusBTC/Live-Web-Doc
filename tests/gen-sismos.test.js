@@ -357,3 +357,26 @@ test("gen-sismos H18-T08: ids repetidos siguen rechazándose (AUD-016 H18)", () 
   assert.throws(() => validarFilas([BASE, { ...BASE, fechaLocal: "2026-12-10" }]), /repite/);
   assert.equal(validarFilas([BASE, { ...BASE, id: 2, fechaLocal: "2026-12-10" }]).length, 2, "ids distintos conviven");
 });
+
+test("gen-sismos H18-T09: profundidad y magnitud no numéricas se rechazan (AUD-017 H18)", () => {
+  const { validarFilas } = require("../tools/gen-sismos.js");
+  for (const profundidadKm of ["57", true, NaN, Infinity, {}, []]) {
+    assert.throws(() => validarFilas([{ ...BASE, profundidadKm }]), /profundidad fuera de dominio/,
+      "profundidadKm=" + JSON.stringify(profundidadKm) + " no se rechazó");
+  }
+  for (const magnitud of ["4.6", false, NaN, -Infinity, {}, []]) {
+    assert.throws(() => validarFilas([{ ...BASE, magnitud }]), /magnitud fuera de dominio/,
+      "magnitud=" + JSON.stringify(magnitud) + " no se rechazó");
+  }
+});
+
+test("gen-sismos H18-T10: los extremos del dominio se aceptan; lugar en blanco no (AUD-017 H18)", () => {
+  const { validarFilas } = require("../tools/gen-sismos.js");
+  assert.equal(validarFilas([{ ...BASE, profundidadKm: 0, magnitud: 0 }]).length, 1,
+    "el origen del dominio es válido");
+  assert.equal(validarFilas([{ ...BASE, profundidadKm: 750, magnitud: 10 }]).length, 1,
+    "el extremo superior del dominio es válido");
+  assert.throws(() => validarFilas([{ ...BASE, lugar: "   " }]), /sin lugar/,
+    "un lugar de solo espacios no es un lugar");
+  assert.throws(() => validarFilas([{ ...BASE, lugar: null }]), /sin lugar/);
+});

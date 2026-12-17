@@ -31,7 +31,7 @@ y **H18** (P2). No cambia el binario (`LWD2C`) ni la versión de documento
   autónomo.
 - `docs/evaluacion-humana-a11y-ux.md`: protocolo de evaluación humana de
   accesibilidad y experiencia (10 tareas, SUS, criterios de aceptación).
-- Tests **H14-T01…T10** (`tests/codec.test.js`) y **H18-T01…T08**
+- Tests **H14-T01…T10** (`tests/codec.test.js`) y **H18-T01…T10**
   (`tests/gen-sismos.test.js`); el check de navegador asienta `concurrente`,
   `transitorio` y `ampliaciones`.
 
