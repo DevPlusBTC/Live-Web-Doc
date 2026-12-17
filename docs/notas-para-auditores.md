@@ -71,7 +71,7 @@ Es lo único que mueve el veredicto. Por orden:
 git clone https://github.com/DevPlusBTC/Live-Web-Doc.git
 cd Live-Web-Doc
 npm ci
-npm test                 # 287 tests
+npm test                 # 290 tests
 npm run validate         # 97 comprobaciones
 npm run build:examples   # idempotente
 npm run audit            # 118 + 12 + 33 + 26 casos
@@ -79,9 +79,9 @@ npm run audit:a11y       # 0 violaciones WCAG 2.2 AA
 npm run cross:check      # 1107 operaciones JS↔Python
 ```
 
-Cifras a fecha de hoy: `npm test` **287/0** · `validate` **97/0** · auditorías
-**118+12+33+26/0** · a11y **0 violaciones** · e2e **44/44** · `cross:check`
-**1107/0** · `agent:check` **11/11** · runtime **65,7 KB** (presupuesto 66 KB).
+Cifras a fecha de hoy: `npm test` **290/0** · `validate` **97/0** · auditorías
+**118+12+33+26/0** · a11y **0 violaciones** · e2e **45/45** (Chromium y WebKit) ·
+`cross:check` **1107/0** · `agent:check` **11/11** · runtime **66,7 KB** (presupuesto 68 KB).
 
 ## 6. Limitaciones que asumimos
 

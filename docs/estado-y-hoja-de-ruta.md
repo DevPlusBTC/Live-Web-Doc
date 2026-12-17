@@ -140,6 +140,13 @@ regresión que fallan antes de la corrección:
 
 ## 3. Pendiente (honestamente)
 
+**`0.2.4`** cierra los pendientes de la **sexta revisión externa (AUD-015)**:
+el inflador reserva exacto y se mide en el navegador (H14), los preloads
+registraban `integrity` y `referrerpolicy` (H15), la fecha de recuperación
+documenta su base (H17), la actualización en vivo no puede vaciar la colección
+(H18) y la versión queda publicada (H19). Ver el
+[registro de verificación](registro-de-verificacion.md#aud-015--sexta-revisin-externa-2026-12-17).
+
 **`0.2.3`** cierra los siete hallazgos de la **tercera auditoría externa
 (AUD-012)**, con veredicto de aprobación condicionada: se eliminan las
 capacidades públicas del visor (H1), los límites pasan a ser por documento (H2),

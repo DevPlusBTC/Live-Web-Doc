@@ -4,6 +4,46 @@ Formato inspirado en [Keep a Changelog](https://keepachangelog.com/). Versionado
 semántico: la **versión de documento** (`meta.version`) evoluciona con la spec;
 la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompatible.
 
+## [0.2.4] — 2026-12-17
+
+Cierra los pendientes de la **sexta revisión externa (AUD-015)** — el
+seguimiento de AUD-014 — y publica la versión. No cambia el binario (`LWD2C`)
+ni la versión de documento (`meta.version` 0.2).
+
+### Corregido
+- **H14 (P1, parcial) — el inflador no asigna por encima del presupuesto.**
+  `BufAcotado` reserva **exacto** usando el ISIZE del gzip, comprueba el
+  presupuesto **antes** de copiar cada bloque y `aUint8()` ya no hace una copia
+  completa cuando la capacidad coincide. `leerLimitado` valida antes de añadir.
+  El inflador de Node deja de usar `zlib.gunzipSync`, que duplicaba el buffer y
+  dejaba viejo y nuevo vivos. Nuevo registro de asignaciones
+  (`estadisticasDeInflado`/`reiniciarRegistroInflado`): `performance.memory` no
+  mide los buffers externos y no existe en Firefox/WebKit, así que la evidencia
+  es medible y se comprueba en Chromium, WebKit y Node.
+- **H15 (P2, parcial) — preloads con integridad.** El manifiesto registra
+  `integrity` y `referrerpolicy`; antes un preload **con** SRI se clasificaba
+  como no verificable porque `politicaDeRecursos()` lee `p.integrity`.
+- **H17 — semántica de la fecha de recuperación.** `retrievedAt` documenta su
+  base (`retrievedAtBasis`: mtime del fichero local) y el documento la muestra.
+- **H18 (P2) — la actualización en vivo no puede vaciar la colección.** El
+  script embebido deja de re-implementar el parser: se inyecta el mismo
+  `filasDePortada` de la generación. `validarFilas` rechaza respuestas vacías o
+  incompatibles, por lo que una respuesta mala nunca sustituye la colección
+  válida y el error se informa.
+
+### Añadido
+- Pruebas del inflador en la ruta real del navegador (`tests/browser.test.js`)
+  y del registro de asignaciones (`tests/codec.test.js`).
+- Pruebas de manipulación de `integrity` y `referrerpolicy` en preloads.
+
+### Cifras
+- `npm test` **290/0** (3 omitidos por RAM en el sandbox) · `validate` **97/0** ·
+  auditorías **118+12+33+26/0** · e2e **45/0** en Chromium y WebKit ·
+  `cross:check` **1107/0** · `agent:check` **11/11** · runtime **66,7 KB**
+  (presupuesto 68 KB).
+- Firefox no pudo medirse en el sandbox (faltan `libgtk-3` y `libgdk-3`); la CI
+  lo ejecuta en los tres motores.
+
 ## [0.2.3] — 2026-12-16
 
 Cierra los siete hallazgos de la **tercera auditoría externa (AUD-012)**, con

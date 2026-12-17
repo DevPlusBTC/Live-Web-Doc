@@ -198,6 +198,63 @@ evaluación humana de accesibilidad).
 
 ---
 
+## AUD-015 — sexta revisión externa (2026-12-17)
+
+Informe `AUD-015`, sobre `ad4a7d2`. Veredicto: **no aprobado para cierre
+técnico**. Confirma H16 y reabre H14 y H15 como **parciales**, y añade dos
+hallazgos nuevos (H18, H19). Los cuatro pendientes están cerrados en `0.2.4`.
+
+### H14 (P1) — la copia iba antes que la comprobación
+
+- **Contrato:** ninguna ruta asigna por encima del presupuesto.
+- **Antes:** `leerLimitado()` hacía `out.pushBloque(paso.value)` **antes** de
+  comprobar `GZIP_MAX`; `BufAcotado.aUint8()` devolvía `buf.slice(0, len)`
+  (copia completa que coexiste con el interno) y el crecimiento por duplicación
+  mantenía viejo y nuevo. Los tests de 4 MiB y 256 MiB corrían en Node por la
+  ruta `zlib.gunzipSync` y **no ejercitaban `BufAcotado`**.
+- **Corrección:** `BufAcotado` reserva **exacto** (el ISIZE del gzip) y
+  comprueba antes de copiar; `aUint8()` devuelve el buffer interno cuando la
+  capacidad coincide. `leerLimitado` valida antes de añadir el bloque. El
+  inflador de Node usa el inflador propio (el de `zlib` duplicaba el buffer).
+  Nuevo registro `estadisticasDeInflado()` (`reservado`, `pico`, `transitorio`,
+  `ampliaciones`, `copias`).
+- **Evidencia:** en Chromium y WebKit, inflar 1 MiB desde gzip da `reservado ==
+  pico == 1 MiB`, `ampliaciones == 0`, `copias == 0`; un gzip con ISIZE de
+  300 MiB se rechaza con `pico == 0`. En Node, las mismas tres pruebas.
+
+### H15 (P2) — preloads sin `integrity` ni `referrerpolicy`
+
+- **Contrato:** el manifiesto cubre los atributos que afectan a la carga.
+- **Antes:** `preloads` registraba `rel/href/as/type/crossorigin` pero no
+  `integrity` ni `referrerpolicy`; `politicaDeRecursos()` lee `p.integrity`, así
+  que un preload **con** SRI se clasificaba como sin integridad.
+- **Corrección:** se registran ambos atributos y las pruebas los manipulan de
+  forma individual (cambiar o quitar el SRI rompe el manifiesto).
+
+### H17 — `retrievedAt` sin base documentada
+
+- **Antes:** `retrievedAt` era el `mtime` del fichero local, pero no se decía.
+- **Corrección:** `retrievedAtBasis` explica que es el mtime del fichero local
+  (escritura de la recuperación); el documento lo muestra y la ausencia también
+  se documenta (`ausente: no hay fichero local`).
+
+### H18 (P2) — la actualización en vivo podía vaciar la colección
+
+- **Antes:** `pull()` del script embebido re-implementaba las expresiones
+  regulares y devolvía `filas` sin asegurar que una respuesta no vacía produjera
+  filas; `setData("vivos", filas)` y `stream()` sustituyen la colección por una
+  vacía sin informar.
+- **Corrección:** el parser se inyecta (`filasDePortada.toString()`), de modo que
+  la generación y la actualización usan el mismo código. `validarFilas` rechaza
+  respuestas vacías o incompatibles; al fallar, `stream()` y el botón conservan
+  la colección anterior y registran el error.
+
+### H19 (P2) — versión no publicada
+
+- **Corrección:** `0.2.4` con tag `v0.2.4` y Release de GitHub.
+
+---
+
 ## AUD-013 — cuarta auditoría externa (2026-12-16)
 
 Informe `AUD-LWD-2026-03`. Veredicto: **no aprobado para cierre de seguridad**.
@@ -487,6 +544,22 @@ una copia.
 Pendiente únicamente `twine upload` (requiere token de PyPI).
 
 ---
+
+## Cifras después de la sexta revisión (AUD-015)
+
+| Comprobación | Resultado |
+|---|---|
+| `npm test` | **290 tests, 0 fallos** (3 omitidos por RAM en el sandbox) |
+| Diferenciación JS ↔ Python | **1107 operaciones, 0 diferencias** |
+| Auditoría adversarial | **118 + 12 + 33 + 26 casos, 0 fallos** |
+| Accesibilidad (axe-core, WCAG 2.2 AA) | **0 violaciones** en las 11 demos |
+| e2e Chromium | **45/45** |
+| e2e WebKit | **45/45** |
+| Validación integral | **97 comprobaciones, 0 fallos** |
+| Contratos de agente | **11/11** |
+| Presupuesto de tamaño | **66,7 KB** (presupuesto 68 KB) |
+| Inflado 1 MiB en Chromium/WebKit | `reservado == pico == 1 MiB` · `ampliaciones 0` · `copias 0` |
+| ISIZE de 300 MiB (Chromium/WebKit/Node) | rechazado con `pico == 0` |
 
 ## Cifras después de la quinta revisión (AUD-014)
 
