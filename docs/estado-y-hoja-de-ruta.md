@@ -164,6 +164,15 @@ de la fuente. Se añaden el **plígo de pentest** (`docs/pentest-pliego.md`) y e
 (`docs/evaluacion-humana-a11y-ux.md`), que requiere personas y no se ha ejecutado.
 Ver el [registro de verificación](registro-de-verificacion.md#aud-017--octava-revisin-externa-2026-12-17).
 
+**Release `v0.2.6` publicada** (id `486561956`,
+<https://github.com/DevPlusBTC/Live-Web-Doc/releases/tag/v0.2.6>): etiqueta
+`v0.2.6` → `2ea23cd`; fusión del PR #10 en `46c0506` con la CI 5/5. Artefactos
+verificados localmente: `livewebdoc-0.2.6.tgz` (npm pack, 6.829.224 B) y
+`lwdpy-0.2.6-py3-none-any.whl` + `lwdpy-0.2.6.tar.gz` (`twine check` PASSED).
+Instalación limpia desde el tag: `npm ci` rc=0 · **308 tests, 0 fallos** (6
+omitidos por RAM en el sandbox) · `validate` **97/0**. Siguen sin publicarse en
+npm (decisión tomada) y en PyPI (pendiente de token).
+
 **Release `v0.2.5` publicada** (id `485770025`,
 <https://github.com/DevPlusBTC/Live-Web-Doc/releases/tag/v0.2.5>): etiqueta
 `v0.2.5` → `5763011`; fusión del PR #7 en `6f36541` con la CI 5/5. Artefactos
