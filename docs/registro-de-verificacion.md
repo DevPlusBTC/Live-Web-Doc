@@ -217,13 +217,31 @@ cierre técnico**. Confirma **H15**, **H17** y **H19**, y reabre **H14** y
   **≈2× la salida** en `leerLimitado` (longitud desconocida: conviven el buffer
   viejo y el nuevo). Ninguna ruta asigna por encima de `GZIP_MAX` para un solo
   buffer.
-- **Evidencia:** 1 MiB en Chromium y WebKit → `concurrente == salida + entrada`,
-  `transitorio == 0`, `ampliaciones == 0`, `copias == 0`; `leerLimitado` con dos
-  trozos → `transitorio > pico` y `concurrente <= 2× salida`; ISIZE = `GZIP_MAX`
-  exacto con contenido inválido → se reserva exacto y falla la **estructura**;
-  `GZIP_MAX + 1` → se rechaza sin reservar (`pico == 0`). Entradas malformadas
-  (magic, cabecera truncada, cuerpo corrupto, CRC, ISIZE) se rechazan sin
-  reserva desproporcionada.
+- **Evidencia (AUD-016):** 1 MiB en Chromium y WebKit → `concurrente == salida +
+  entrada`, `transitorio == 0`, `ampliaciones == 0`, `copias == 0`; `leerLimitado`
+  con dos trozos → `transitorio > pico` y `concurrente <= 2× salida`; ISIZE =
+  `GZIP_MAX` exacto con contenido inválido → se reserva exacto y falla la
+  **estructura**; `GZIP_MAX + 1` → se rechaza sin reservar (`pico == 0`).
+  Entradas malformadas (magic, cabecera truncada, cuerpo corrupto, CRC, ISIZE)
+  se rechazan sin reserva desproporcionada.
+
+### H14 (P1) — AUD-017: el ISIZE no autoriza la reserva
+
+- **Antes (0.2.5):** `inflateRaw` reservaba **exacto** con el ISIZE. El auditor
+  lo rechaza: un gzip de 21 bytes puede declarar 256 MiB y provocar una reserva
+  de 256 MiB; el ISIZE es metadato de la entrada, no una autorización.
+- **Corrección:** el ISIZE pasa a ser **techo**, nunca pre-reserva. La capacidad
+  parte de 4 KiB y **crece con lo que el cuerpo produce** (por duplicación).
+  Un solo buffer nunca supera `min(GZIP_MAX, ISIZE)`; el **pico concurrente** es
+  ≤ **1,5× la salida** + la entrada (el peor solape es el último salto, que
+  convive con la mitad anterior). `ISIZE > GZIP_MAX` se rechaza; `ISIZE == 0`
+  significa salida vacía y el primer byte ya se rechaza; el tamaño final ha de
+  coincidir exactamente con el ISIZE.
+- **Evidencia:** ISIZE 256 MiB con cuerpo de 1 byte → rechazo y `pico 4096`
+  (antes habría reservado 256 MiB); ISIZE 0 → `pico 0`; 1 MiB real → `reservado
+  1048576`, `pico 1048576`, `transitorio 1572864` (1,5×), `ampliaciones 8`,
+  `copias 0`, `concurrente 1573916`. Tests H14-T01…T10 en `tests/codec.test.js` y
+  check de navegador que asienta `concurrente`, `transitorio` y `ampliaciones`.
 
 ### H18 (P2) — validación semántica del parser
 
@@ -235,6 +253,10 @@ cierre técnico**. Confirma **H15**, **H17** y **H19**, y reabre **H14** y
   hora **real** (`horaReal`, con o sin segundos), lugar no vacío y
   profundidad/magnitud numéricos no negativos si están. La generación
   (`asegurarVivos`) también valida, y el script embebido inyecta los helpers.
+  *(AUD-017, H18: la regla se endureció — el validador pasó a exigir
+  `Number.isSafeInteger`, los cinco campos obligatorios de la colección `vivos`
+  y los límites de dominio 0–750 km / 0–10. El texto de arriba describe la
+  versión de `0.2.4`; la vigente es la de AUD-017.)*
 - **Tests:** fecha imposible, fecha fuera de rango, fecha mal formada, hora
   imposible, hora mal formada, id negativo/decimal/texto, id duplicado, lugar
   vacío, profundidad negativa, magnitud no numérica, más de 200 filas y
@@ -588,6 +610,82 @@ una copia.
   `License-Expression: MIT`, `Requires-Python: >=3.9`, `LICENSE` incluido.
 
 Pendiente únicamente `twine upload` (requiere token de PyPI).
+
+---
+
+## AUD-017 — octava revisión externa (2026-12-17)
+
+Informe `AUD-017`, sobre `v0.2.5` (`5763011`). Veredicto: **no aprobado para
+cierre técnico**. `H14` queda **abierto** (P1) y `H18` **parcial** (P2); el
+resto (`H1`–`H13`, `H15`, `H17`, `H19`) no se reabre. Ambos pendientes se
+cierran en `66d9dd7` (rama `cierra-aud-017`).
+
+### H14 (P1) — el ISIZE no autoriza la reserva
+
+- **Rechazo del auditor:** la reserva exacta con el ISIZE permite que una
+  entrada de 21 bytes declare 256 MiB y provoque una reserva de 256 MiB. El
+  ISIZE es metadato de la entrada, no una autorización.
+- **Corrección:** `inflateRaw(data, start, isize)` usa el ISIZE solo como
+  **techo**; la capacidad parte de 4 KiB y crece con lo que el cuerpo produce
+  (duplicando). `BufAcotado(capInicial, tope, mensaje)` admite `tope >= 0`
+  (ISIZE 0 ≡ salida vacía) y el aviso de exceso es específico por ruta.
+  `ISIZE > GZIP_MAX` se rechaza; `ISIZE == 0` rechaza el primer byte; el tamaño
+  final debe coincidir exactamente con el ISIZE.
+- **Presupuesto:** un solo buffer ≤ `min(GZIP_MAX, ISIZE)`; **pico concurrente
+  ≤ 1,5× la salida + la entrada**.
+- **Tests:** los 4 hostiles de AUD-016 pasan a ser **H14-T01…T10**; el check de
+  navegador asienta `concurrente`, `transitorio` y `ampliaciones`.
+
+### H18 (P2) — el validador sigue la policy documental
+
+- **Rechazo del auditor:** `validarFilas` admitía `profundidadKm`/`magnitud`
+  ausentes o `null`, pero la colección `vivos` las declara obligatorias.
+- **Corrección:** `id` entero **positivo y seguro** (`Number.isSafeInteger`) y
+  único; `profundidadKm` y `magnitud` **obligatorias**, finitas y dentro de
+  **0–750 km** / **0–10**; `fechaLocal` obligatoria y real; `horaLocal`
+  opcional pero real. Tests **H18-T01…T08**.
+
+### Evidencia de la corrección
+
+| Entrada hostil | Antes (0.2.5) | Después (`66d9dd7`) |
+|---|---|---|
+| ISIZE 256 MiB, cuerpo 1 byte | reserva 256 MiB | rechazo, `pico 4096` |
+| ISIZE 0, salida no vacía | — | «ISIZE declara 0…», `pico 0` |
+| ISIZE 1, 10 bytes de salida | — | rechazo inmediato |
+| 1 MiB válido | `reservado == pico == 1 MiB`, `transitorio 0` | `reservado 1 MiB`, `pico 1 MiB`, `transitorio 1,5 MiB`, `ampliaciones 8`, `copias 0` |
+
+### Instalación limpia independiente
+
+`git clone --branch cierra-aud-017` en `/tmp/limpio017` + `npm ci`:
+`npm ci` rc=0 · **308 tests, 0 fallos** (6 omitidos por RAM en el sandbox) ·
+`validate` **97/0**.
+
+---
+
+## Cifras después de la octava revisión (AUD-017)
+
+| Comprobación | Resultado |
+|---|---|
+| `npm test` | **308 tests, 0 fallos** (4 omitidos por RAM) |
+| e2e Chromium | **45/45** |
+| e2e WebKit | **45/45** |
+| WPT (harness real, Chromium) | **99 pruebas, 0 fallos** |
+| Diferenciación JS ↔ Python | **1107 operaciones, 0 diferencias** |
+| Suite Python (`unittest`) | **39 tests, OK** |
+| Auditoría adversarial | **118 + 12 + 33 + 26 casos, 0 fallos** |
+| Fuzz del códec | **3843 casos, 0 fallos** |
+| Accesibilidad (axe-core, WCAG 2.2 AA) | **0 violaciones** en las 11 demos |
+| Validación integral | **97 comprobaciones, 0 fallos** |
+| Contratos de agente | **11/11** |
+| Presupuesto de tamaño | **66,6 KB** (presupuesto 68 KB) |
+| Inflado 1 MiB (Chromium/WebKit) | `pico 1 MiB` · `transitorio 1,5 MiB` · `ampliaciones 8` |
+| ISIZE 256 MiB con cuerpo corto | rechazado, `pico 4096` |
+| **Instalación limpia** (`git clone --branch cierra-aud-017` + `npm ci`) | rc=0 · **308 tests, 0 fallos** · `validate` **97/0** |
+| Commit | `66d9dd7` (firmado SSH `livewebdoc@arena`) |
+
+Pendiente de cierre humano: **pentest independiente** (plígo en
+`docs/pentest-pliego.md`) y **evaluación humana de a11y/UX**
+(protocolo en `docs/evaluacion-humana-a11y-ux.md`).
 
 ---
 

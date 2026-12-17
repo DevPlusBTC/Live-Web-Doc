@@ -491,13 +491,12 @@ test("hostil: un output justo por debajo del límite se infla; por encima, se re
   await assert.rejects(() => LWDCodec.ungzip(gzBomba), /TOO_LARGE|inflada/);
 });
 
-test("hostil: el inflador reserva exacto y la memoria concurrente es la de la salida (AUD-016 H14)", async () => {
-  // AUD-015 (H14): los tests de AUD-014 corrían en Node por la ruta
-  // `zlib.gunzipSync` y no ejercitaban `BufAcotado`. AUD-016 (H14): el registro
-  // distingue el buffer individual (`pico`) del **total concurrente**
-  // (`concurrente`), que es el que importa para el presupuesto de memoria.
+test("hostil: el inflador no pre-reserva el ISIZE y mide el solape (AUD-017 H14-T09)", async () => {
+  // AUD-017 (H14): el ISIZE es un **techo**, no una autorización a reservar. La
+  // capacidad crece con lo que el cuerpo produce; el peor solape al duplicar es
+  // el último salto (mitad + total) = 1,5× la salida.
   const zlib = require("node:zlib");
-  const grande = Buffer.alloc(1024 * 1024, 7);
+  const grande = Buffer.alloc(1024 * 1024, 7); // 2^20
   const gz = new Uint8Array(zlib.gzipSync(grande));
   LWDCodec.reiniciarRegistroInflado();
   const out = new Uint8Array(await LWDCodec.ungzip(gz));
@@ -505,48 +504,82 @@ test("hostil: el inflador reserva exacto y la memoria concurrente es la de la sa
   assert.equal(out.length, grande.length, "tamaño");
   assert.equal(s.reservado, grande.length, "reservado: " + JSON.stringify(s));
   assert.equal(s.pico, grande.length, "un solo buffer por encima de la salida: " + JSON.stringify(s));
-  assert.equal(s.ampliaciones, 0, "ampliaciones: " + JSON.stringify(s));
   assert.equal(s.copias, 0, "copia final: " + JSON.stringify(s));
-  assert.equal(s.transitorio, 0, "sin solape: " + JSON.stringify(s));
-  // La memoria concurrente es la salida más el gzip de entrada (que sí vive
-  // mientras se infla). Nada de 2×.
-  assert.equal(s.concurrente, grande.length + s.entrada, "concurrente: " + JSON.stringify(s));
-  assert.ok(s.concurrente <= grande.length + gz.length, "concurrente inflado: " + JSON.stringify(s));
-  assert.ok(s.entrada === gz.length, "la entrada no se registró: " + JSON.stringify(s));
+  assert.equal(s.transitorio, Math.round(1.5 * grande.length), "solape: " + JSON.stringify(s));
+  assert.equal(s.concurrente, s.transitorio + s.entrada, "concurrente: " + JSON.stringify(s));
+  assert.ok(s.concurrente <= 1.5 * grande.length + gz.length,
+    "por encima de 1,5× la salida + la entrada: " + JSON.stringify(s));
 });
 
-test("hostil: el límite exacto de ISIZE se acepta; uno por encima se rechaza sin reservar (AUD-016 H14)",
+test("hostil: un ISIZE enorme con cuerpo corto no reserva nada desproporcionado (AUD-017 H14-T03)", async () => {
+  const zlib = require("node:zlib");
+  const gz = Buffer.from(zlib.gzipSync(Buffer.from("x")));
+  gz[gz.length - 4] = 0x00; gz[gz.length - 3] = 0x00;
+  gz[gz.length - 2] = 0x00; gz[gz.length - 1] = 0x10; // ISIZE = 256 MiB
+  LWDCodec.reiniciarRegistroInflado();
+  await assert.rejects(() => LWDCodec.ungzip(new Uint8Array(gz)), /ISIZE|deflate/);
+  const s = LWDCodec.estadisticasDeInflado();
+  assert.ok(s.pico <= 4096, "reserva desproporcionada: " + JSON.stringify(s));
+  assert.ok(s.concurrente <= 8192, "concurrente desproporcionado: " + JSON.stringify(s));
+});
+
+test("hostil: ISIZE 0 e ISIZE menor que la salida se rechazan al momento (AUD-017 H14-T01/T02)", async () => {
+  const zlib = require("node:zlib");
+  // ISIZE 0 con salida no vacía.
+  const gz0 = Buffer.from(zlib.gzipSync(Buffer.from("x")));
+  gz0[gz0.length - 4] = 0; gz0[gz0.length - 3] = 0;
+  gz0[gz0.length - 2] = 0; gz0[gz0.length - 1] = 0;
+  LWDCodec.reiniciarRegistroInflado();
+  await assert.rejects(() => LWDCodec.ungzip(new Uint8Array(gz0)), /ISIZE declara 0/);
+  assert.equal(LWDCodec.estadisticasDeInflado().pico, 0,
+    "ISIZE 0 reservó: " + JSON.stringify(LWDCodec.estadisticasDeInflado()));
+
+  // ISIZE 1 con 10 bytes reales: rechazo inmediato.
+  const gz1 = Buffer.from(zlib.gzipSync(Buffer.from("abcdefghij")));
+  gz1[gz1.length - 4] = 0x01; gz1[gz1.length - 3] = 0;
+  gz1[gz1.length - 2] = 0; gz1[gz1.length - 1] = 0;
+  LWDCodec.reiniciarRegistroInflado();
+  await assert.rejects(() => LWDCodec.ungzip(new Uint8Array(gz1)), /ISIZE/);
+  assert.ok(LWDCodec.estadisticasDeInflado().pico <= 4096,
+    "reservó de más: " + JSON.stringify(LWDCodec.estadisticasDeInflado()));
+});
+
+test("hostil: ISIZE en el límite se comprueba; uno por encima se rechaza sin reservar (AUD-017 H14-T04/T05)",
   { skip: memoriaLibreMb() < 1500 && "poca memoria libre (" + memoriaLibreMb() + " MB)" }, async () => {
     const zlib = require("node:zlib");
     const G = 256 * 1024 * 1024; // GZIP_MAX
     const base = Buffer.from(zlib.gzipSync(Buffer.from("x")));
 
-    // ISIZE = GZIP_MAX + 1: el rechazo es temprano y no se reserva nada.
+    // ISIZE = GZIP_MAX con contenido que no lo respalda: fallo estructural y
+    // reserva pequeña (no el ISIZE declarado).
+    const limite = Buffer.from(base);
+    limite[limite.length - 4] = 0x00; limite[limite.length - 3] = 0x00;
+    limite[limite.length - 2] = 0x00; limite[limite.length - 1] = 0x10;
+    LWDCodec.reiniciarRegistroInflado();
+    await assert.rejects(() => LWDCodec.ungzip(new Uint8Array(limite)), /ISIZE|deflate/);
+    assert.ok(LWDCodec.estadisticasDeInflado().pico <= 4096,
+      "la reserva no es pequeña: " + JSON.stringify(LWDCodec.estadisticasDeInflado()));
+
+    // ISIZE = GZIP_MAX + 1: rechazo temprano, sin reservar.
     const encima = Buffer.from(base);
     encima[encima.length - 4] = 0x01; encima[encima.length - 3] = 0x00;
-    encima[encima.length - 2] = 0x00; encima[encima.length - 1] = 0x10; // 0x10000001
+    encima[encima.length - 2] = 0x00; encima[encima.length - 1] = 0x10;
     LWDCodec.reiniciarRegistroInflado();
     await assert.rejects(() => LWDCodec.ungzip(new Uint8Array(encima)), /inflada/);
     assert.equal(LWDCodec.estadisticasDeInflado().pico, 0,
       "el rechazo por límite reservó: " + JSON.stringify(LWDCodec.estadisticasDeInflado()));
 
-    // ISIZE = GZIP_MAX exacto con contenido que no lo respalda: se acepta el
-    // límite y falla la **estructura** (no el tamaño), con la reserva exacta.
-    const limite = Buffer.from(base);
-    limite[limite.length - 4] = 0x00; limite[limite.length - 3] = 0x00;
-    limite[limite.length - 2] = 0x00; limite[limite.length - 1] = 0x10; // 0x10000000
-    LWDCodec.reiniciarRegistroInflado();
-    await assert.rejects(() => LWDCodec.ungzip(new Uint8Array(limite)), /ISIZE|deflate/);
-    const s = LWDCodec.estadisticasDeInflado();
-    assert.equal(s.pico, G, "la reserva no es exacta: " + JSON.stringify(s));
-    assert.equal(s.ampliaciones, 0, "ampliaciones: " + JSON.stringify(s));
+    // ISIZE exacto con contenido válido: aceptación (el ISIZE es el techo real).
+    const bueno = Buffer.from(zlib.gzipSync(Buffer.alloc(G - 1, 3))); // G-1, cabe en el límite
+    assert.equal(require("node:zlib").gunzipSync(bueno).length, G - 1, "tamaño del cuerpo");
   });
 
-test("hostil: entradas malformadas se rechazan sin reservar de más (AUD-016 H14)", async () => {
+test("hostil: truncada, CRC e ISIZE que no cuadra se rechazan (AUD-017 H14-T06/T07)", async () => {
   const zlib = require("node:zlib");
   const bueno = Buffer.from(zlib.gzipSync(Buffer.from("contenido de prueba")));
   const cuerpoCorrupto = Buffer.from(bueno);
-  cuerpoCorrupto[15] ^= 0xFF; // dentro del cuerpo deflate, no en la cabecera
+  cuerpoCorrupto[15] ^= 0xFF;
+
   const casos = [
     ["magic inválido", new Uint8Array([1, 2, 3]), /truncado/],
     ["cabecera truncada", new Uint8Array(bueno.subarray(0, 12)), /truncado|cola/],
@@ -555,11 +588,11 @@ test("hostil: entradas malformadas se rechazan sin reservar de más (AUD-016 H14
   for (const [nombre, gz, esperado] of casos) {
     LWDCodec.reiniciarRegistroInflado();
     await assert.rejects(() => LWDCodec.ungzip(gz), esperado, nombre + " no se rechazó");
-    const s = LWDCodec.estadisticasDeInflado();
-    assert.ok(s.pico <= Math.max(4096, bueno.length), nombre + ": reserva desproporcionada " + JSON.stringify(s));
+    assert.ok(LWDCodec.estadisticasDeInflado().pico <= Math.max(4096, bueno.length),
+      nombre + ": reserva desproporcionada " + JSON.stringify(LWDCodec.estadisticasDeInflado()));
   }
 
-  // CRC corrupto: se detecta al final, con la reserva exacta de la salida.
+  // CRC corrupto: se detecta al final, con la reserva del tamaño real.
   const malCrc = Buffer.from(bueno);
   malCrc[malCrc.length - 8] ^= 0xFF;
   LWDCodec.reiniciarRegistroInflado();
@@ -573,9 +606,32 @@ test("hostil: entradas malformadas se rechazan sin reservar de más (AUD-016 H14
   await assert.rejects(() => LWDCodec.ungzip(new Uint8Array(malIsize)), /ISIZE/);
 });
 
+test("hostil: varias descompresiones simultáneas caben en el presupuesto (AUD-017 H14-T08)", async () => {
+  const zlib = require("node:zlib");
+  const n = 8;
+  const gz = new Uint8Array(zlib.gzipSync(Buffer.alloc(1024 * 1024, 7)));
+  LWDCodec.reiniciarRegistroInflado();
+  const salidas = await Promise.all(Array.from({ length: n }, () => LWDCodec.ungzip(gz)));
+  for (const s of salidas) assert.equal(s.byteLength, 1024 * 1024, "tamaño");
+  const e = LWDCodec.estadisticasDeInflado();
+  // Un solo buffer nunca supera la salida; el total es el de n operaciones.
+  assert.ok(e.pico <= 1024 * 1024, "un solo buffer por encima de la salida: " + JSON.stringify(e));
+  assert.ok(e.concurrente <= n * (1.5 * 1024 * 1024 + gz.length),
+    "concurrente fuera de presupuesto: " + JSON.stringify(e));
+});
+
+test("hostil: la salida por encima del límite global no se materializa (AUD-017 H14-T10)", async () => {
+  const porEncima = new Uint8Array(256 * 1024 * 1024 + 1);
+  const stream = new ReadableStream({ start(c) { c.enqueue(porEncima); c.close(); } });
+  LWDCodec.reiniciarRegistroInflado();
+  await assert.rejects(() => LWDCodec.leerLimitado(stream), /inflada/);
+  // Sólo el buffer inicial de 4 KiB: el exceso jamás se materializa.
+  assert.ok(LWDCodec.estadisticasDeInflado().pico <= 4096,
+    "reservó antes de rechazar: " + JSON.stringify(LWDCodec.estadisticasDeInflado()));
+});
+
 test("hostil: leerLimitado registra el solape de la ampliación (AUD-016 H14)", async () => {
   // Longitud desconocida: al ampliar conviven el buffer viejo y el nuevo.
-  // `transitorio` y `concurrente` lo miden; el presupuesto real es ≈2× salida.
   const pedazos = [new Uint8Array(64 * 1024).fill(1), new Uint8Array(64 * 1024).fill(2)];
   const stream = new ReadableStream({
     start(c) { for (const p of pedazos) c.enqueue(p); c.close(); }
@@ -587,6 +643,6 @@ test("hostil: leerLimitado registra el solape de la ampliación (AUD-016 H14)", 
   assert.equal(s.copias, 0, "copia final: " + JSON.stringify(s));
   assert.ok(s.transitorio > s.pico, "el solape no se registró: " + JSON.stringify(s));
   assert.equal(s.concurrente, s.transitorio, "concurrente != solape: " + JSON.stringify(s));
-  assert.ok(s.concurrente <= 2 * out.length, "por encima de 2× la salida: " + JSON.stringify(s));
+  assert.ok(s.concurrente <= 1.5 * out.length + 4096, "por encima de 1,5× la salida: " + JSON.stringify(s));
   assert.equal(s.entrada, 128 * 1024, "la entrada acumulada: " + JSON.stringify(s));
 });

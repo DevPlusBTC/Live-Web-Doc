@@ -116,11 +116,11 @@ async function main() {
       { cwd: path.resolve(__dirname, ".."), env, encoding: "utf8", timeout: 1500000 });
     const out = (ultimo.stdout || "") + (ultimo.stderr || "");
     process.stdout.write(out);
-    if (/^39 passed, 0 failed/m.test(out)) break;
+    if (/^[0-9]+ passed, 0 failed/m.test(out)) break;
     console.log(`\n-- reintento ${intento + 1} (inestabilidad del host) --\n`);
   }
   const out = (ultimo.stdout || "") + (ultimo.stderr || "");
-  check("e2e WebKit 39/39", /^39 passed, 0 failed/m.test(out), "ver salida anterior");
+  check("e2e WebKit 45/45", /^45 passed, 0 failed/m.test(out), "ver salida anterior");
 
   console.log(`\nresumen: ${ok} ok, ${mal} fallos`);
   process.exitCode = mal ? 1 : 0;

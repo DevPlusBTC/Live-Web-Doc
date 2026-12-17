@@ -284,3 +284,76 @@ test("gen-sismos: una respuesta parcialmente corrupta no sustituye la colección
   const sinLugar = filas.map((f, i) => i === 0 ? { ...f, lugar: "" } : f);
   assert.throws(() => validarFilas(sinLugar), /sin lugar/);
 });
+
+/* AUD-017 (H18): el validador se alinea con la política documental de la
+ * colección `vivos`, que declara obligatorios `id`, `fechaLocal`, `lugar`,
+ * `profundidadKm` y `magnitud`. Un campo ausente o nulo no es un valor
+ * aceptable: la fila no cumple la colección y no puede sustituirla. */
+const BASE = { id: 1, fechaLocal: "2026-12-09", horaLocal: "07:47:00", lugar: "22 km al O de Mina Collahuasi", profundidadKm: 107, magnitud: 2.8 };
+
+test("gen-sismos H18-T01: la fixture real sigue aceptándose con la policy estricta (AUD-017 H18)", () => {
+  const { filasDePortada, validarFilas } = require("../tools/gen-sismos.js");
+  const html = fs.readFileSync(path.join(RAIZ, "tests", "fixtures", "csn-portada-real.html"), "utf8");
+  const filas = filasDePortada(html);
+  assert.deepEqual(validarFilas(filas), filas, "la fixture real es válida");
+});
+
+test("gen-sismos H18-T02: profundidad ausente o nula se rechaza (AUD-017 H18)", () => {
+  const { validarFilas } = require("../tools/gen-sismos.js");
+  for (const valor of [undefined, null]) {
+    const fila = { ...BASE, profundidadKm: valor };
+    assert.throws(() => validarFilas([fila]), /profundidad fuera de dominio/,
+      "profundidadKm=" + String(valor) + " no se rechazó");
+  }
+  assert.throws(() => validarFilas([{ id: BASE.id, fechaLocal: BASE.fechaLocal, lugar: BASE.lugar, magnitud: 2.8 }]),
+    /profundidad fuera de dominio/, "sin la clave no se rechazó");
+});
+
+test("gen-sismos H18-T03: magnitud ausente o nula se rechaza (AUD-017 H18)", () => {
+  const { validarFilas } = require("../tools/gen-sismos.js");
+  for (const valor of [undefined, null]) {
+    const fila = { ...BASE, magnitud: valor };
+    assert.throws(() => validarFilas([fila]), /magnitud fuera de dominio/,
+      "magnitud=" + String(valor) + " no se rechazó");
+  }
+  assert.throws(() => validarFilas([{ id: BASE.id, fechaLocal: BASE.fechaLocal, lugar: BASE.lugar, profundidadKm: 57 }]),
+    /magnitud fuera de dominio/, "sin la clave no se rechazó");
+});
+
+test("gen-sismos H18-T04: id no entero, no seguro o no positivo se rechaza (AUD-017 H18)", () => {
+  const { validarFilas } = require("../tools/gen-sismos.js");
+  for (const id of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, NaN, "1", null]) {
+    assert.throws(() => validarFilas([{ ...BASE, id }]), /identificador/,
+      "id=" + String(id) + " no se rechazó");
+  }
+  assert.equal(validarFilas([{ ...BASE, id: Number.MAX_SAFE_INTEGER }]).length, 1, "MAX_SAFE_INTEGER es válido");
+});
+
+test("gen-sismos H18-T05: límites de dominio de profundidad y magnitud (AUD-017 H18)", () => {
+  const { validarFilas } = require("../tools/gen-sismos.js");
+  // La zona de subducción de Chile: ~700 km (tope 750) y magnitud ≤ 10.
+  assert.throws(() => validarFilas([{ ...BASE, profundidadKm: 800 }]), /profundidad fuera de dominio/);
+  assert.throws(() => validarFilas([{ ...BASE, profundidadKm: -1 }]), /profundidad fuera de dominio/);
+  assert.throws(() => validarFilas([{ ...BASE, magnitud: 11 }]), /magnitud fuera de dominio/);
+  assert.throws(() => validarFilas([{ ...BASE, magnitud: -0.1 }]), /magnitud fuera de dominio/);
+  assert.equal(validarFilas([{ ...BASE, profundidadKm: 750, magnitud: 10 }]).length, 1, "los extremos del dominio son válidos");
+});
+
+test("gen-sismos H18-T06: una fila sin fecha se rechaza (AUD-017 H18)", () => {
+  const { validarFilas } = require("../tools/gen-sismos.js");
+  assert.throws(() => validarFilas([{ id: BASE.id, lugar: BASE.lugar, profundidadKm: 57, magnitud: 2.8 }]),
+    /fecha local incompatible/, "sin fecha no se rechazó");
+  assert.throws(() => validarFilas([{ ...BASE, fechaLocal: null }]), /fecha local incompatible/);
+});
+
+test("gen-sismos H18-T07: la respuesta no vacía sigue siendo obligatoria (AUD-016 H18)", () => {
+  const { validarFilas } = require("../tools/gen-sismos.js");
+  assert.throws(() => validarFilas([]), /no produjo filas/);
+  assert.throws(() => validarFilas(null), /no produjo filas/);
+});
+
+test("gen-sismos H18-T08: ids repetidos siguen rechazándose (AUD-016 H18)", () => {
+  const { validarFilas } = require("../tools/gen-sismos.js");
+  assert.throws(() => validarFilas([BASE, { ...BASE, fechaLocal: "2026-12-10" }]), /repite/);
+  assert.equal(validarFilas([BASE, { ...BASE, id: 2, fechaLocal: "2026-12-10" }]).length, 2, "ids distintos conviven");
+});
