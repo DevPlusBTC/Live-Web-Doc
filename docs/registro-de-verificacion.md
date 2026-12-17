@@ -251,7 +251,9 @@ hallazgos nuevos (H18, H19). Los cuatro pendientes están cerrados en `0.2.4`.
 
 ### H19 (P2) — versión no publicada
 
-- **Corrección:** `0.2.4` con tag `v0.2.4` y Release de GitHub.
+- **Corrección:** `0.2.4` con tag `v0.2.4` → `0e28cfd` y Release de GitHub
+  (id `485678889`). Fusión del PR #5 en `e593a29` con la CI **5/5**. Artefactos
+  verificados: `livewebdoc-0.2.4.tgz` y `lwdpy-0.2.4` (`twine check` PASSED).
 
 ---
 
@@ -560,6 +562,8 @@ Pendiente únicamente `twine upload` (requiere token de PyPI).
 | Presupuesto de tamaño | **66,7 KB** (presupuesto 68 KB) |
 | Inflado 1 MiB en Chromium/WebKit | `reservado == pico == 1 MiB` · `ampliaciones 0` · `copias 0` |
 | ISIZE de 300 MiB (Chromium/WebKit/Node) | rechazado con `pico == 0` |
+| **Instalación limpia** (`git clone --branch v0.2.4` + `npm ci` en `/tmp/limpio024`) | `npm ci` rc=0 · **293 tests, 0 fallos** (5 omitidos: 2 sin la caché `datasets/csn/`, 1 sin `BroadcastChannel`, 1 sin servidor, 1 por RAM) · `validate` 97/0 |
+| Tag / Release | `v0.2.4` → `0e28cfd` · Release `485678889` |
 
 ## Cifras después de la quinta revisión (AUD-014)
 
