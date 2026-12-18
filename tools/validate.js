@@ -42,6 +42,13 @@ console.log("\n— suites —");
 let r = ejecutar("npm test");
 const m = r.out.match(/# tests (\d+)[\s\S]*?# pass (\d+)[\s\S]*?# fail (\d+)/);
 ok("npm test pasa", r.code === 0 && m && m[3] === "0", m ? `tests ${m[1]}, pass ${m[2]}, fail ${m[3]}` : r.out.slice(-200));
+/* AUD-018: cuando la suite falla, el resumen solo dice cuántos fallan; sin el
+ * nombre del test el gate no es diagnosticable. Se anotan los `not ok`. */
+if (r.code !== 0 || (m && m[3] !== "0")) {
+  const rotos = r.out.split("\n").filter((l) => /^\s*not ok\b/.test(l)).slice(0, 10);
+  if (rotos.length) console.log("tests fallidos:\n  " + rotos.join("\n  "));
+  else console.log("sin líneas 'not ok' (¿fallo del runner?). Últimas líneas:\n  " + r.out.trim().split("\n").slice(-8).join("\n  "));
+}
 
 /* El e2e completo necesita un navegador con RAM de sobra para el documento
  * grande (sismos, 3,4 MB). En un host congestionado el motor se cierra y deja
