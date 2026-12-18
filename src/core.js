@@ -46,6 +46,24 @@
     return v !== null && typeof v === "object" && !Array.isArray(v);
   }
 
+  /* AUD-018 (P2): defineProperty en vez de `obj[clave] = valor`. Con claves
+   * dinámicas que vienen de los datos (`"__proto__"`, `"constructor"`,
+   * `"prototype"`), la asignación simple invoca el setter heredado: la clave se
+   * pierde o contamina el prototipo. Se usa para todo mapa interno con claves
+   * de usuario (índices, estampas, resultados de proyección). */
+  function setOwn(obj, clave, valor) {
+    Object.defineProperty(obj, clave, {
+      value: valor, enumerable: true, configurable: true, writable: true
+    });
+    return obj;
+  }
+
+  /* La lectura simétrica: `obj["__proto__"]` devuelve el prototipo heredado en
+   * vez de la clave propia, así que un mapa con esa clave parecía vacío. */
+  function getOwn(obj, clave) {
+    return Object.prototype.hasOwnProperty.call(obj, clave) ? obj[clave] : undefined;
+  }
+
   function deepClone(v) {
     if (Array.isArray(v)) return v.map(deepClone);
     if (isPlainObject(v)) {
@@ -96,7 +114,7 @@
   function filaCanonica(f) {
     if (!isPlainObject(f)) return f;
     var o = {};
-    Object.keys(f).sort().forEach(function (k) { o[k] = f[k]; });
+    Object.keys(f).sort().forEach(function (k) { setOwn(o, k, f[k]); });
     return o;
   }
 
@@ -191,7 +209,7 @@
     (rows || []).forEach(function (row) {
       if (row == null) return;
       var k = row[key];
-      if (k !== undefined && k !== null) out[String(k)] = row;
+      if (k !== undefined && k !== null) setOwn(out, String(k), row);
     });
     return out;
   }
@@ -342,8 +360,8 @@
   function projectRow(row, items) {
     var out = {};
     items.forEach(function (it) {
-      if (it.kind === "field") out[it.alias] = row[it.field];
-      else out[it.alias] = aggregateFn(it.fn, [row[it.field]]);
+      if (it.kind === "field") setOwn(out, it.alias, row[it.field]);
+      else setOwn(out, it.alias, aggregateFn(it.fn, [row[it.field]]));
     });
     return out;
   }
@@ -359,16 +377,16 @@
     var out = [];
     groups.forEach(function (g) {
       var o = {};
-      keys.forEach(function (f) { o[f] = g.row[f]; });
+      keys.forEach(function (f) { setOwn(o, f, g.row[f]); });
       items.forEach(function (it) {
         if (it.kind === "field") {
           if (keys.indexOf(it.field) === -1) {
             throw new Error("En una vista agrupada, el campo '" + it.field + "' debe estar en groupBy.");
           }
-          o[it.alias] = g.row[it.field];
+          setOwn(o, it.alias, g.row[it.field]);
         } else {
           var values = it.field === "*" ? g.list.map(function () { return 1; }) : g.list.map(function (r) { return r[it.field]; });
-          o[it.alias] = aggregateFn(it.fn, values);
+          setOwn(o, it.alias, aggregateFn(it.fn, values));
         }
       });
       out.push(o);
@@ -607,7 +625,7 @@
         var k = stableStringify(row[field]);
         if (seen[k] !== undefined) {
           violations.push({ row: i, violation: { code: "unique", field: field, value: row[field] } });
-        } else seen[k] = i;
+        } else setOwn(seen, k, i);
       });
     });
     if (pol.maxRows !== null && rows.length > pol.maxRows) {
@@ -704,7 +722,8 @@
     var tabla = this.crdt[name] || (this.crdt[name] = { key: this._keyOf(name), rows: {} });
     tabla.key = this._keyOf(name);
     var clave = String(keyValue);
-    var entry = tabla.rows[clave] || (tabla.rows[clave] = { fields: {}, del: null });
+    var entry = getOwn(tabla.rows, clave);
+    if (!entry) { entry = { fields: {}, del: null }; setOwn(tabla.rows, clave, entry); }
     var stamp = this.hlc.now();
     if (del) { entry.del = stamp; return; }
     entry.del = null;
@@ -718,7 +737,8 @@
     if (!this._isCrdt(name) || keyValue === undefined || keyValue === null) return;
     var tabla = this.crdt[name] || (this.crdt[name] = { key: this._keyOf(name), rows: {} });
     var clave = String(keyValue);
-    var entry = tabla.rows[clave] || (tabla.rows[clave] = { fields: {}, del: null });
+    var entry = getOwn(tabla.rows, clave);
+    if (!entry) { entry = { fields: {}, del: null }; setOwn(tabla.rows, clave, entry); }
     var stamp = this.hlc.now();
     entry.del = null;
     Object.keys(patch || {}).forEach(function (f) {
@@ -731,7 +751,8 @@
     if (!this._isCrdt(name) || keyValue === undefined || keyValue === null) return;
     var tabla = this.crdt[name] || (this.crdt[name] = { key: this._keyOf(name), rows: {} });
     var clave = String(keyValue);
-    var entry = tabla.rows[clave] || (tabla.rows[clave] = { fields: {}, del: null });
+    var entry = getOwn(tabla.rows, clave);
+    if (!entry) { entry = { fields: {}, del: null }; setOwn(tabla.rows, clave, entry); }
     entry.del = this.hlc.now();
   };
 
@@ -773,17 +794,47 @@
       var porClaveB = indexBy(otherData[name], key);
       var tablaA = self.crdt[name] || (self.crdt[name] = { key: key, rows: {} });
       var tablaB = otherCrdt[name];
+      /* AUD-018 (P1-2): las claves no pueden salir sólo de los arrays de datos.
+       * Una fila **borrada** está ausente en los dos arrays, pero su tumba vive
+       * en `rows`; si no se incluye, la tumba se descarta y una réplica que
+       * aún tenga la fila vieja la **resucita** al fusionar. La unión debe
+       * cubrir también las claves estampadas. */
       var claves = {};
-      Object.keys(porClaveA).forEach(function (k) { claves[k] = true; });
-      Object.keys(porClaveB).forEach(function (k) { claves[k] = true; });
+      Object.keys(porClaveA).forEach(function (k) { setOwn(claves, k, true); });
+      Object.keys(porClaveB).forEach(function (k) { setOwn(claves, k, true); });
+      Object.keys(tablaA.rows || {}).forEach(function (k) { setOwn(claves, k, true); });
+      Object.keys(tablaB.rows || {}).forEach(function (k) { setOwn(claves, k, true); });
 
       var filas = [];
       var nuevas = {};
       Object.keys(claves).forEach(function (k) {
-        var r = mergeCrdtRow(porClaveA[k], tablaA.rows[k], porClaveB[k], tablaB.rows[k]);
-        nuevas[k] = { fields: r.stamps, del: r.del };
+        var r = mergeCrdtRow(getOwn(porClaveA, k), getOwn(tablaA.rows, k), getOwn(porClaveB, k), getOwn(tablaB.rows, k));
+        setOwn(nuevas, k, { fields: r.stamps, del: r.del });
         if (r.alive) filas.push(r.row);
       });
+      /* AUD-018 (P2): la fusión no estaba sometida a gobernanza. Una réplica
+       * podía recibir por la red un estado que violara `required`, `unique`,
+       * `maxRows`, `type` o `immutable` y aplicarlo sin más. Ahora el
+       * resultado se valida **antes** de tocar `data`; si bloquea, la
+       * colección no se fusiona y se reporta. Es determinista (mismo estado y
+       * mismas políticas ⇒ misma decisión en todas las réplicas). */
+      var bloqueo = primeraBloqueante(self._policies, setOwn({}, name, filas));
+      if (!bloqueo && pol.immutable) {
+        var previas = indexBy(self.data[name] || [], key);
+        for (var i = 0; i < filas.length; i++) {
+          if (!getOwn(previas, String(filas[i][key]))) {
+            bloqueo = { code: "immutable", collection: name, row: i };
+            break;
+          }
+        }
+      }
+      if (bloqueo) {
+        var detalle = bloqueo.code === "maxRows"
+          ? bloqueo.count + " filas (máximo " + bloqueo.limit + ")"
+          : "fila " + bloqueo.row + (bloqueo.field ? " · campo '" + bloqueo.field + "'" : "");
+        self._policyEvent(new PolicyError(bloqueo.code, name, "la fusión se rechaza: " + detalle));
+        return;
+      }
       tablaA.rows = nuevas;
       tablaA.key = key;
       self.data[name] = filas;
@@ -854,7 +905,7 @@
             if (seen[k] !== undefined) {
               throw new PolicyError("unique", name, "el valor de '" + field + "' está repetido en la fila " + i);
             }
-            seen[k] = i;
+            setOwn(seen, k, i);
           });
         });
         list = applyRetention(list, pol);
@@ -1393,7 +1444,7 @@
           if (seen[clave] !== undefined) {
             return { code: "unique", collection: name, row: r, field: field };
           }
-          seen[clave] = r;
+          setOwn(seen, clave, r);
         }
       }
       if (pol.maxRows !== null && rows.length > pol.maxRows) {

@@ -60,6 +60,12 @@ document.lwd.query({
 Las colecciones `readOnly` lanzan `PolicyError` en `insert`/`update`/`remove`.
 La unicidad se aplica sobre toda la colección.
 
+**La fusión CRDT también está sometida a gobernanza** (AUD-018): `mergeState`
+valida el resultado antes de aplicarlo. Si viola `required`, `type`, `unique`,
+`maxRows` o `immutable`, la colección **no se fusiona** y se emite un evento de
+política; `readOnly` sigue sin fusionarse. La decisión es determinista, de modo
+que todas las réplicas convergen en el mismo estado.
+
 ## 3. Consultas: operadores
 
 Se usan dentro de `where`, como objeto por campo:
@@ -198,7 +204,7 @@ sigue siendo autodeclarada.
 | Método | Notas |
 |---|---|
 | `subscribe(col, fn)` | suscripción a cambios |
-| `stream(col, { pull, interval, immediate })` | cada *pull* **reemplaza** la colección |
+| `stream(col, { pull, interval, immediate })` | cada *pull* **reemplaza** la colección; una respuesta que no es un array se rechaza sin tocar los datos, y no se solapan consultas |
 | `sync(opts)` | sincronización entre pestañas hermanas |
 | `connect(opts)` | transporte: `bus` (por defecto), `http`, `file` |
 | `netStats()` | estadísticas del bus |
@@ -210,6 +216,11 @@ almacenamiento), pero **no** contextos aislados (perfiles/incógnito).
 
 `connect({ tipo: "http", baseURL, peers, interval, fetch, publish })` permite
 inyectar el almacén; `publish` y `fetch` son los puntos de extensión.
+
+`connect({ tipo: "file", dir, peers, interval })` (sólo Node) usa una carpeta
+compartida. La identidad de cada par (`nodeId`) se confina a `dir`: se descarta
+si contiene separadores, `.`/`..` o una unidad, y la ruta escrita se comprueba
+antes de escribir (AUD-018).
 
 ### Cifrado extremo a extremo
 

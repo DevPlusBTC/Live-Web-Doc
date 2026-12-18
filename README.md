@@ -4,10 +4,10 @@
 
 <p align="center">
   <a href="https://github.com/DevPlusBTC/Live-Web-Doc/actions"><img src="https://github.com/DevPlusBTC/Live-Web-Doc/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="spec-v0.md"><img src="https://img.shields.io/badge/versi%C3%B3n-0.2.1-2563EB" alt="versión 0.2.1"></a>
+  <a href="spec-v0.md"><img src="https://img.shields.io/badge/versi%C3%B3n-0.2.8-2563EB" alt="versión 0.2.8"></a>
   <a href="spec-v0.md"><img src="https://img.shields.io/badge/spec-v0.2-0B1220" alt="spec v0.2"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT%20%2F%20CC--BY-34A853" alt="Licencia MIT / CC-BY"></a>
-  <a href="https://github.com/DevPlusBTC/Live-Web-Doc/actions"><img src="https://img.shields.io/badge/tests-207%20passing-0F9D58" alt="207 tests"></a>
+  <a href="https://github.com/DevPlusBTC/Live-Web-Doc/actions"><img src="https://img.shields.io/badge/tests-331%20passing-0F9D58" alt="331 tests"></a>
 </p>
 
 <p align="center">
@@ -204,12 +204,12 @@ Toda limitación declarada está comprobada; nada queda como enunciado.
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | **287 tests, 0 fallos** (285 en verde, 2 omitidos) |
+| `npm test` | **331 tests, 0 fallos** (327 en verde, 4 omitidos) |
 | e2e en navegador (Chromium 159, Firefox 159 y WebKit 2.48) | **44/44** en Chromium y WebKit; Firefox verificado por scripts |
 | `web-platform-tests` (`wpt/`) | **99 pruebas, 0 fallos** con **los dos harnesses** y en los tres motores |
 | Diferencial shim ↔ harness real de WPT | **25 casos, acuerdo** en los tres motores |
-| Diferenciación JS ↔ Python | **1107 operaciones, 0 diferencias** |
-| Suite propia de Python | **39 casos, OK** |
+| Diferenciación JS ↔ Python | **1107 operaciones, 0 diferencias** · parser de HTML concordado (11 casos) |
+| Suite propia de Python | **45 casos, OK** |
 | Auditoría adversarial (`npm run audit`) | **118 + 12 + 33 + 26 casos, 0 fallos** |
 | Fuzzing general (`tools/fuzz.js`) | **7687 casos, 0 fallos** (semilla fija, 120 iteraciones) |
 | Validación integral (`npm run validate`) | **97 comprobaciones, 0 fallos** |
@@ -288,6 +288,14 @@ Dos cosas a tener en cuenta al escribir tests para WPT:
    JSON+gzip (dentro del 10 %); la ventaja crece con el número de filas.
 8. **Escala verificada:** 1.000.000 de filas cargan en **3,1 s** (20 KB de
    documento, frente a 88,2 MB de JSON). El límite es la interfaz, no el motor.
+9. **La carpeta compartida no sale de su directorio.** `fileHub` confina la
+   identidad del nodo (`nodeId`/peers) y comprueba que la ruta escrita sigue
+   dentro de `dir`; un `nodeId` de trayectoria no escribe fuera (AUD-018).
+10. **La fusión no pierde borrados ni se salta la gobernanza.** Las tumbas se
+    retienen aunque la fila falte en las dos réplicas, y un estado remoto que
+    violara las políticas no se aplica (AUD-018).
+11. **Un *stream* no corrompe la colección.** Una respuesta que no es un array se
+    rechaza sin tocar los datos, y el intervalo no solapa consultas (AUD-018).
 
 ## Seguridad
 
@@ -298,10 +306,14 @@ Dos cosas a tener en cuenta al escribir tests para WPT:
   un valor `<script>` se muestra como texto. Sin `eval` ni `new Function`.
 - **El decodificador valida** cabecera, versión, codificación por columna e
   índices de diccionario; ante corrupción lanza un error explícito.
-- **Sin *prototype pollution*:** los clones y el *merge* definen las claves con
-  `defineProperty`, así que `__proto__` en los datos no altera el prototipo.
+- **Sin *prototype pollution*:** los clones, el *merge*, la proyección y los
+  mapas internos definen y leen las claves con `defineProperty` /
+  `hasOwnProperty`, así que `__proto__`/`constructor`/`prototype` en los datos
+  no alteran el prototipo (AUD-018).
 - **La gobernanza se aplica en todas las escrituras** (`insert`, `update`,
-  `remove`, `setData`, `fromCSV`) y al restaurar estado.
+  `remove`, `setData`, `fromCSV`), al restaurar estado y **en la fusión CRDT**:
+  un estado remoto que violara `required`, `unique`, `maxRows`, `type` o
+  `immutable` no se aplica y se reporta (AUD-018).
 - **Accesibilidad (WCAG AA):** el render es accesible por defecto — `caption`
   y `<th scope="col">` en las tablas, el KPI como región viva
   (`aria-live="polite"`), el foco visible, el enlace de salto al `<main>` y

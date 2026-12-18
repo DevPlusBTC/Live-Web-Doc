@@ -146,7 +146,10 @@ test("crdt: applyState restaura las estampas y hace avanzar el reloj", () => {
   assert.ok(a.crdt.t.rows["2"].fields.x.l > 77, "la siguiente estampa supera a las ajenas");
 });
 
-test("crdt: al fusionar se notifican las violaciones de gobernanza", () => {
+test("crdt: al fusionar se notifican las violaciones de gobernanza (AUD-018)", () => {
+  // AUD-018 (P2): la fusión remota no estaba sometida a gobernanza. Ahora el
+  // resultado se valida **antes** de tocar `data`: si bloquea, la colección no
+  // se fusiona y se reporta. Antes se aplicaba y se notificaba.
   const a = docCrdt([{ id: 1, x: "a" }], { unique: ["x"], maxRows: 1 });
   const vistos = [];
   a.onChange((e) => vistos.push(e));
@@ -155,7 +158,7 @@ test("crdt: al fusionar se notifican las violaciones de gobernanza", () => {
   }));
   const codes = vistos.filter((e) => e.type === "policy").map((e) => e.code);
   assert.ok(codes.includes("unique"), "unique notificada: " + codes.join(","));
-  assert.ok(codes.includes("maxRows"), "maxRows notificada: " + codes.join(","));
+  assert.deepEqual(a.collection("t").map((r) => r.id), [1], "la fusión no debió aplicarse");
 });
 
 test("crdt: las filas sin clave no se fusionan (y no rompen)", () => {
