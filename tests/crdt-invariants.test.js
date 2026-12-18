@@ -135,7 +135,9 @@ test("CRDT: readOnly bloquea la fusión; la fusión es aditiva y notifica maxRow
   const B2 = mk("b2");
   B2.insert("t", { id: 50, texto: "extra" });
   C.mergeState(B2.export());
-  assert.equal(C.collection("t").length, 3, "la fusión destruyó datos");
+  /* AUD-018 (P2): la fusión está sometida a gobernanza. Tres filas violan
+   * `maxRows: 2`, así que la colección **no** se fusiona y se reporta. */
+  assert.equal(C.collection("t").length, 2, "la fusión destruyó datos");
   assert.ok(avisos.some((e) => e.code === "maxRows"), "no notificó maxRows: " + JSON.stringify(avisos));
 });
 

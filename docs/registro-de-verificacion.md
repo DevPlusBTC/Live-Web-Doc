@@ -18,6 +18,162 @@ Método por hallazgo:
 
 ---
 
+## AUD-018 — octava revisión externa (2026-12-18)
+
+Informe `AUD-018`, sobre `4537ce3`. Veredicto: **no aprobada**. Tres defectos
+**P1** y cinco **P2**, más documentación. No se reabre ningún hallazgo anterior
+(`H1`–`H19`). Criterios de `AUD-019`: P1 con pruebas de regresión, P2 corregidos
+o justificados, CI completa, instalación limpia, pentest real y evaluación
+humana de accesibilidad/UX.
+
+**Evidencia de fallo previo.** `tests/aud018.test.js` (14 casos) se ejecutó
+contra `4537ce3`: **10 fallan, 4 pasan**; con la corrección, **14 pasan, 0
+fallan**. `python/tests/test_parser.py` (6 casos): **5 fallan y 1 error** antes,
+**6 OK** después. `tests/parser-diferencial.test.js`: falla antes (el primer caso
+que diverge es `comillasSimples`: JS acepta, Python rechaza) y pasa después.
+
+### P1-1 — `fileHub` escribía fuera del directorio (path traversal)
+
+- **Contrato:** el adaptador de carpeta compartida sólo escribe dentro de `dir`.
+- **Antes:** `ficheroDe(id) = path.join(dir, "lwd-" + id + ".lwd.json")`. Con
+  `nodeId = "x/../../../../tmp/otro/pwn"` la ruta se normaliza y **se crea
+  `pwn.lwd.json` fuera de `dir`** (reproducido: fichero creado y leído de nuevo).
+  `normalizarPeers` no filtraba.
+- **Corrección:** `idSeguro(id)` (no vacío, ≤ 128, sin separadores, sin `.`/`..`,
+  sin unidad) y, en profundidad, `ficheroDe()` comprueba que
+  `path.dirname(path.resolve(dir, nombre)) === path.resolve(dir)`. La identidad
+  propia también se confina al escribir.
+- **Tests:** `tests/aud018.test.js` — «un nodeId con trayectoria no escribe fuera
+  del directorio» (falla antes: el fichero aparece en `fuera`), «un peer con
+  trayectoria no se lee», «una identidad normal sigue funcionando».
+
+### P1-2 — la fusión CRDT resucitaba filas borradas
+
+- **Contrato:** una tumba gana a cualquier escritura anterior, sea cual sea la
+  réplica que fusione.
+- **Antes:** `mergeState` construía el conjunto de claves sólo desde
+  `porClaveA` y `porClaveB` (arrays de datos). La tumba de una fila ausente en
+  los dos **se descartaba**; una réplica con la fila vieja la recuperaba.
+- **Corrección:** la unión de claves incluye también `tablaA.rows` y
+  `tablaB.rows`.
+- **Tests:** `tests/aud018.test.js` — «una réplica con la fila vieja no la
+  resucita tras un borrado» y «la tumba sobrevive a una fusión idempotente».
+
+### P1-3 — `stream()` vaciaba la colección con una respuesta inválida
+
+- **Contrato:** una respuesta que no es un array de filas no toca los datos.
+- **Antes:** `doc.setData(collection, Array.isArray(filas) ? filas : [])`
+  convertía `null`, `{}` o `undefined` en un **borrado silencioso**.
+- **Corrección:** se rechaza con error y no se aplica; un array vacío sí vacía
+  (respuesta válida, verificable en el generador: `validarFilas` ya rechazaba
+  la portada vacía).
+- **Tests:** `tests/aud018.test.js` — «una respuesta que no es un array no vacía
+  la colección», «un array vacío sí reemplaza la colección».
+
+### P2-1 — `__proto__`/`constructor`/`prototype`
+
+- **Contrato:** una clave con esos nombres es **dato**, no estructura.
+- **Antes:** `projectRow`, `filaCanonica`, `indexBy`, las estampas, el `unique` y
+  las claves de la fusión usaban asignación simple: con `__proto__` la clave se
+  perdía o tocaba el prototipo. Reproducido: `select:["__proto__"]` devolvía
+  `[{}]`; `insert` con `id:"__proto__"` rompía con
+  `Object.defineProperty called on non-object`.
+- **Corrección:** `setOwn`/`getOwn` (con `defineProperty` y `hasOwnProperty`) en
+  todos los mapas internos con claves de usuario.
+- **Tests:** `tests/aud018.test.js` — proyección, `unique` y ciclo CRDT con clave
+  `__proto__`.
+
+### P2-2 — el parser de Python divergía del runtime
+
+- **Contrato:** las dos implementaciones leen el mismo `.lwd`.
+- **Antes:** tres divergencias reales (diferencial JS↔Python): atributos con
+  comillas simples (`name='v'`) o sin comillas (`name=v`), un `>` dentro de un
+  atributo entrecomillado (`title="a>b"`) y comentarios dentro del bloque
+  (`<!-- c -->`). El runtime los lee; Python los perdía o rechazaba.
+- **Corrección:** `_blocks` escanea la etiqueta respetando comillas y excluye los
+  comentarios; `_attrs` admite las tres formas y normaliza nombres a minúscula.
+- **Tests:** `python/tests/test_parser.py` (6 casos) y
+  `tests/parser-diferencial.test.js` (11 casos frente al runtime).
+
+### P2-3 — límites de decodificación sin validar
+
+- **Contrato:** `decodeColumnar(buffer, límites)` sólo admite cotas válidas.
+- **Antes:** `mezclarLimites` aceptaba cualquier número: `0` desactiva la cota,
+  un negativo hace fallar la primera colección y `NaN` rompe las comparaciones
+  en silencio.
+- **Corrección:** enteros positivos finitos; se lanza con el nombre del límite.
+- **Tests:** `tests/aud018.test.js` — `0`, `-1`, `1.5`, `NaN`, `Infinity`,
+  `"10"` y `null` se rechazan; `10` funciona.
+
+### P2-4 — consultas solapadas en el *stream*
+
+- **Contrato:** una fuente no puede tener dos peticiones en vuelo.
+- **Antes:** `setInterval` lanzaba un `pull` sin esperar al anterior; con una
+  fuente lenta, dos respuestas concurrentes se pisaban y la **más vieja** podía
+  ganar.
+- **Corrección:** guarda de reentrada (`enCurso`).
+- **Tests:** `tests/aud018.test.js` — «el stream no solapa consultas ni se pisaban
+  las respuestas» (antes: `maximoEnVuelo > 1`).
+
+### P2-5 — la fusión no estaba sometida a gobernanza
+
+- **Contrato:** una réplica no aplica por la red un estado que viole sus
+  políticas.
+- **Antes:** `mergeState` validaba `readOnly` y nada más. Reproducido:
+  `maxRows: 1` recibía 3 filas; una colección `immutable` recibía filas nuevas.
+- **Corrección:** el resultado se valida antes de tocar `data` con
+  `primeraBloqueante` (required/type/unique/maxRows) y con `immutable`; si
+  bloquea, la colección **no se fusiona** y se reporta. Es determinista (mismo
+  estado y mismas políticas ⇒ misma decisión), por lo que la convergencia se
+  mantiene.
+- **Tests:** `tests/aud018.test.js` — «la fusión no puede violar maxRows ni
+  immutable», «la fusión rechazada no rompe la conmutatividad». Se actualizaron
+  dos tests que asumían la semántica anterior (`tests/crdt.test.js` y
+  `tests/crdt-invariants.test.js`).
+
+### Verificación de la corrección (`cierra-aud-018`)
+
+| Comprobación | Resultado |
+|---|---|
+| `tests/aud018.test.js` contra `4537ce3` | **10 fallan, 4 pasan** |
+| `tests/aud018.test.js` con la corrección | **14 pasan, 0 fallan** |
+| `python/tests/test_parser.py` contra `4537ce3` | **5 fallos, 1 error** |
+| `python/tests/test_parser.py` con la corrección | **6 OK** |
+| `tests/parser-diferencial.test.js` | falla antes (primer caso: `comillasSimples`), pasa después |
+| `npm test` | **331 tests, 0 fallos** (327 en verde, 4 omitidos) |
+| Suite Python | **45 casos, OK** |
+| Validación integral | **97 comprobaciones, 0 fallos** |
+| e2e Chromium | **45/45** |
+| `npm run audit:a11y` | **0 violaciones** WCAG 2.2 AA |
+| `npm run wpt` | **99/0** |
+| `npm run cross:check` | **1107 operaciones, 0 diferencias** |
+| `npm run audit` | **118 + 12 + 33 + 26 casos, 0 fallos** |
+| Fuzzing | **3839 casos, 0 fallos** |
+| Presupuesto de tamaño | **68,0 KB** (presupuesto 68 KB) |
+| Build de demos | byte-idéntico (dos pasadas) |
+
+### Pentest ejecutado
+
+`node tools/pentest.js` (script del repositorio, `npm run pentest`) ejecuta los
+escenarios del pliego y mide de verdad: path traversal HTTP, escape del sandbox
+con un `.lwd` malicioso (Chromium), manipulación del documento firmado,
+**gzip bomb de 1 GiB medido** (rechazada en 6 ms con 0,2 MB de heap), anti-replay
+con ciphertext forjado y repetidos concurrentes, y el P1-1 de `fileHub`. No
+encontró ningún fallo nuevo y confirmó el P1-1 corregido. Informe:
+[`docs/pentest-informe-2026-12-18.md`](pentest-informe-2026-12-18.md).
+
+**Pendiente:** un pentester **externo e independiente** (el pliego lo pide) y la
+**evaluación humana** de accesibilidad/UX
+([`docs/evaluacion-humana-a11y-ux.md`](evaluacion-humana-a11y-ux.md)).
+
+### Documentación
+
+`README.md` (versión, evidencia, seguridad y tres propiedades nuevas),
+`CHANGELOG.md` (`[0.2.8]`), `docs/api.md` (`fileHub`, `stream`, `mergeState`),
+`docs/pentest-informe-2026-12-18.md` y esta sección.
+
+---
+
 ## AUD-012 — tercera auditoría externa (2026-12-16)
 
 Veredicto: **aprobación condicionada**. El auditor pide no declarar el producto

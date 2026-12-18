@@ -114,10 +114,22 @@
     filasTotal: 4000000,          // filas decodificadas en todo el documento
     celdasTotal: 12000000         // filas × campos acumulados
   };
+  /* AUD-018 (P2): los límites se podían rebajar a 0, negativo, fraccionario,
+   * `NaN` o `Infinity` sin aviso. Un `0` desactiva la cota (todo pasa) y un
+   * negativo hace que la primera colección ya falle; `NaN` rompe las
+   * comparaciones en silencio. Sólo se admiten enteros positivos y finitos. */
   function mezclarLimites(extra) {
     var l = {};
     for (var k in LIMITES) l[k] = LIMITES[k];
-    if (extra) for (var k2 in extra) if (typeof extra[k2] === "number") l[k2] = extra[k2];
+    if (extra) {
+      for (var k2 in extra) {
+        var v = extra[k2];
+        if (typeof v !== "number" || !isFinite(v) || Math.floor(v) !== v || v <= 0) {
+          throw new Error("LWDCodec: límite '" + k2 + "' inválido (entero positivo requerido).");
+        }
+        l[k2] = v;
+      }
+    }
     return l;
   }
 

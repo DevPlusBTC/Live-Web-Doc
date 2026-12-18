@@ -15,17 +15,82 @@ from typing import Any
 
 from . import codec
 
-_BLOCK_RE = re.compile(
-    r"<(?P<tag>lwd-schema|lwd-data|lwd-provenance|lwd-agent|lwd-view)(?P<attrs>[^>]*)>"
-    r"(?P<body>.*?)</(?P=tag)>",
-    re.DOTALL,
+_ETIQUETAS = ("lwd-schema", "lwd-data", "lwd-provenance", "lwd-agent", "lwd-view")
+_META_RE = re.compile(r"<meta\b", re.IGNORECASE)
+_COMENTARIO_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+# AUD-018 (P2): el parser debía leer el HTML como lo lee el runtime de
+# referencia (``src/lwd.js``), no como lo leía una regex. Tres divergencias
+# reales, todas verificadas con un diferencial JS↔Python:
+#   - atributos con comillas simples o sin comillas (``name='v'``, ``name=v``):
+#     HTML los admite y el runtime los lee; la regex los perdía y la vista
+#     quedaba sin ``name``.
+#   - un ``>`` dentro de un atributo entrecomillado (``title="a>b"``): la
+#     regex cortaba la etiqueta y el cuerpo dejaba de ser JSON.
+#   - comentarios dentro del bloque (``<!-- c -->``): el runtime los excluye
+#     del ``textContent``; la regex los incluía y el JSON fallaba.
+_ATTR_RE = re.compile(
+    r"""([a-zA-Z_][\w:.-]*)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'=<>`]+))?"""
 )
-_META_RE = re.compile(r"<meta\b[^>]*>", re.IGNORECASE)
-_ATTR_RE = re.compile(r"([a-zA-Z_][\w:-]*)\s*=\s*\"([^\"]*)\"")
 
 
 def _attrs(text: str) -> dict[str, str]:
-    return {k: html.unescape(v) for k, v in _ATTR_RE.findall(text)}
+    """Atributos de una etiqueta tal como los ve el DOM: nombres en minúscula,
+    valor ``""`` si no lo llevan, y entidades resueltas."""
+    out: dict[str, str] = {}
+    for nombre, valor in _ATTR_RE.findall(text):
+        if valor is None or valor == "":
+            out[nombre.lower()] = ""
+            continue
+        valor = valor.strip()
+        if len(valor) >= 2 and valor[0] == valor[-1] and valor[0] in "\"'":
+            valor = valor[1:-1]
+        out[nombre.lower()] = html.unescape(valor)
+    return out
+
+
+_NOMBRE_RE = re.compile(r"[a-zA-Z_][\w:.-]*")
+
+
+def _etiqueta_abierta(documento: str, inicio: int) -> tuple[str, str, int] | None:
+    """``(nombre, atributos, fin)`` de la etiqueta que empieza en ``inicio``
+    (justo después de ``<``), o ``None`` si no se cierra. El ``>`` se busca
+    respetando las comillas, como hace el analizador HTML."""
+    m = _NOMBRE_RE.match(documento, inicio)
+    if m is None:
+        return None
+    nombre = m.group(0).lower()
+    i = m.end()
+    comilla: str | None = None
+    while i < len(documento):
+        c = documento[i]
+        if comilla is not None:
+            if c == comilla:
+                comilla = None
+        elif c in "\"'":
+            comilla = c
+        elif c == ">":
+            return nombre, documento[m.end():i], i + 1
+        i += 1
+    return None
+
+
+def _blocks(documento: str) -> dict[str, list[dict[str, Any]]]:
+    """Agrupa los bloques por etiqueta, conservando el orden de aparición."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for m in re.finditer(r"<([a-zA-Z_][\w:.-]*)", documento):
+        abierta = _etiqueta_abierta(documento, m.start(1))
+        if abierta is None:
+            continue
+        nombre, attrs_texto, fin_apertura = abierta
+        if nombre not in _ETIQUETAS:
+            continue
+        cierre = re.search(r"</\s*" + re.escape(nombre) + r"\s*>",
+                           documento[fin_apertura:], re.IGNORECASE)
+        if cierre is None:
+            continue
+        cuerpo = _COMENTARIO_RE.sub("", documento[fin_apertura:fin_apertura + cierre.start()])
+        out.setdefault(nombre, []).append({"attrs": _attrs(attrs_texto), "body": cuerpo})
+    return out
 
 
 def _read_json(text: str, label: str) -> Any:
@@ -38,17 +103,6 @@ def _read_json(text: str, label: str) -> Any:
         raise ValueError(f"LiveWebDoc: JSON inválido en <{label}>: {exc}") from exc
 
 
-def _blocks(document: str) -> dict[str, list[dict[str, Any]]]:
-    """Agrupa los bloques por etiqueta, conservando el orden de aparición."""
-    out: dict[str, list[dict[str, Any]]] = {}
-    for m in _BLOCK_RE.finditer(document):
-        out.setdefault(m.group("tag"), []).append({
-            "attrs": _attrs(m.group("attrs") or ""),
-            "body": m.group("body"),
-        })
-    return out
-
-
 def parse_html(document: str) -> dict[str, Any]:
     """Construye la entrada del motor a partir del HTML del documento."""
     blocks = _blocks(document)
@@ -59,7 +113,10 @@ def parse_html(document: str) -> dict[str, Any]:
 
     meta_tag = None
     for m in _META_RE.finditer(document):
-        attrs = _attrs(m.group(0))
+        abierta = _etiqueta_abierta(document, m.start() + 1)
+        if abierta is None or abierta[0] != "meta":
+            continue
+        attrs = _attrs(abierta[1])
         if attrs.get("name", "").lower() == "livewebdoc":
             meta_tag = attrs
             break

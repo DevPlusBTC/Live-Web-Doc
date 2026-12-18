@@ -39,11 +39,26 @@
     };
   }
 
+  /* AUD-018 (P1-1): un `nodeId` es el nombre del fichero de estado en la
+   * carpeta compartida. Sin este filtro, `nodeId = "x/../../tmp/otro/pwn"`
+   * escribía `lwd-x/../../tmp/otro/pwn.lwd.json` **fuera** de `dir` (path
+   * traversal). Se exigen tres cosas: identidad no vacía y acotada, sin
+   * separadores ni unidad, y que `path.basename(id) === id` (no hay forma de
+   * que `path.join` la reinterprete). */
+  function idSeguro(id) {
+    if (typeof id !== "string" || !id || id.length > 128) return false;
+    if (id === "." || id === "..") return false;
+    if (/[/\\\0]/.test(id)) return false;
+    if (/^[A-Za-z]:/.test(id)) return false;
+    return true;
+  }
+
   function normalizarPeers(peers, doc) {
     var out = [];
     (peers || []).forEach(function (p) {
       var id = typeof p === "string" ? p : (p && p.nodeId);
       if (!id || id === doc.nodeId) return;
+      if (!idSeguro(id)) return;              // AUD-018 (P1-1)
       if (out.indexOf(id) === -1) out.push(id);
     });
     return out;
@@ -224,8 +239,18 @@
     var intervalo = typeof opts.interval === "number" && opts.interval > 0 ? opts.interval : TICK;
 
     var estado = { soportado: true, dir: dir, peers: peerIds, lecturas: 0, envios: 0, error: null, parado: false };
+    var dirReal = path.resolve(dir);
 
-    function ficheroDe(id) { return path.join(dir, "lwd-" + id + ".lwd.json"); }
+    /* AUD-018 (P1-1): confinamiento en profundidad. `idSeguro` filtra los pares;
+     * aquí se comprueba además que la ruta resultante **sigue dentro de `dir`**.
+     * Si alguna de las dos defensas se relaja, la otra sigue en pie. */
+    function ficheroDe(id) {
+      var ruta = path.resolve(dir, "lwd-" + id + ".lwd.json");
+      if (path.dirname(ruta) !== dirReal) {
+        throw new Error("fileHub: identidad fuera del directorio ('" + id + "').");
+      }
+      return ruta;
+    }
 
     function emitir() {
       if (estado.parado) return;
@@ -235,6 +260,9 @@
       firmaRecibida = dg.firma;
       estado.envios += 1;
       try {
+        /* La identidad propia también se confina: si el `nodeId` del documento
+         * es una trayectoria, se informa del error en vez de escribir fuera. */
+        if (!idSeguro(doc.nodeId)) throw new Error("fileHub: nodeId no es una identidad segura ('" + doc.nodeId + "').");
         fs.mkdirSync(dir, { recursive: true });
         fs.writeFileSync(ficheroDe(doc.nodeId), JSON.stringify(st), "utf8");
         // Marca de vida: permite pares pasivos que sólo leen.

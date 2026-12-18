@@ -164,6 +164,23 @@ de la fuente. Se añaden el **plígo de pentest** (`docs/pentest-pliego.md`) y e
 (`docs/evaluacion-humana-a11y-ux.md`), que requiere personas y no se ha ejecutado.
 Ver el [registro de verificación](registro-de-verificacion.md#aud-017--octava-revisin-externa-2026-12-17).
 
+**`0.2.8`** cierra la **octava revisión externa (AUD-018)**, veredicto *no
+aprobada*: tres defectos **P1** (`fileHub` escribía fuera del directorio; la
+fusión CRDT resucitaba filas borradas; `stream()` vaciaba la colección con una
+respuesta inválida) y cinco **P2** (`__proto__`, parser de Python, límites de
+decodificación, consultas solapadas en el *stream* y gobernanza de la fusión).
+No cambia el binario (`LWD2C`) ni la versión de documento (`meta.version` 0.2) y
+no añade funcionalidades. `tests/aud018.test.js` (14 casos) y
+`python/tests/test_parser.py` (6 casos) **fallan contra `4537ce3`** y pasan con
+la corrección; `tests/parser-diferencial.test.js` concorda el parser de HTML de
+las dos implementaciones. Se ejecuta además un **pentest real**
+(`npm run pentest`, informe en
+[`docs/pentest-informe-2026-12-18.md`](pentest-informe-2026-12-18.md)): siete
+escenarios ejecutados (path traversal, sandbox, integridad, gzip bomb medido,
+anti-replay, `fileHub` y códec JS↔Python) sin hallazgos nuevos. Queda pendiente
+la **evaluación humana** de accesibilidad/UX. Ver el
+[registro de verificación](registro-de-verificacion.md#aud-018--octava-revisin-externa-2026-12-18).
+
 **`0.2.7`** cierra la **segunda vuelta de AUD-017**: el auditor aceptó que el
 ISIZE dejara de autorizar la reserva, pero marcó que el **límite de memoria
 declarado (1,5×) no estaba demostrado** y era el mejor caso. El límite real es

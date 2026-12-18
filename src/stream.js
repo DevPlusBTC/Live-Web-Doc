@@ -92,17 +92,32 @@
       if (typeof pull !== "function") throw new Error("LWDStream: la fuente requiere 'pull'.");
       var intervalo = typeof opts.interval === "number" && opts.interval > 0 ? opts.interval : TICK;
       var handle = { collection: collection, runs: 0, last: null, error: null, stopped: false };
+      /* AUD-018 (P2): consultas solapadas. El intervalo no esperaba a que el
+       * *pull* anterior terminara, así que una fuente lenta llegaba a tener dos
+       * peticiones en vuelo y la respuesta **más vieja** podía escribir después
+       * de la nueva (se pisaban). Sólo se permite una en vuelo. */
+      var enCurso = false;
 
       function tick() {
+        if (handle.stopped || enCurso) return;
+        enCurso = true;
         Promise.resolve()
           .then(function () { return pull(handle); })
           .then(function (filas) {
+            enCurso = false;
             if (handle.stopped) return;
-            doc.setData(collection, Array.isArray(filas) ? filas : []);
+            /* AUD-018 (P1-3): una respuesta que no es un array **no** vacía la
+             * colección. Antes `Array.isArray(filas) ? filas : []` convertía un
+             * `null`, un `{}` o un `undefined` en un borrado silencioso. */
+            if (!Array.isArray(filas)) {
+              throw new Error("LWDStream: la fuente devolvió " + (filas === null ? "null" : typeof filas) + " en lugar de un array de filas.");
+            }
+            doc.setData(collection, filas);
             handle.runs++;
             handle.last = new Date().toISOString();
           })
           .catch(function (e) {
+            enCurso = false;
             handle.error = e && e.message ? e.message : String(e);
           });
       }

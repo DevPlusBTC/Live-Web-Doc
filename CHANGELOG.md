@@ -4,6 +4,52 @@ Formato inspirado en [Keep a Changelog](https://keepachangelog.com/). Versionado
 semántico: la **versión de documento** (`meta.version`) evoluciona con la spec;
 la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompatible.
 
+## [0.2.8] — 2026-12-18
+
+Cierra la **octava revisión externa (AUD-018)**, veredicto *no aprobada*: tres
+defectos P1 y cinco P2. No cambia el binario (`LWD2C`) ni la versión de
+documento (`meta.version` 0.2), y **no añade funcionalidades**.
+
+### Corregido
+
+- **P1 — `fileHub` escribía fuera del directorio.** Un `nodeId` como
+  `x/../../../../tmp/otro/pwn` se usaba como nombre de fichero, de modo que
+  `path.join` normalizaba la trayectoria y el estado se escribía **fuera** de
+  `dir`. Ahora la identidad se filtra (`idSeguro`) y, además, `ficheroDe()`
+  comprueba que la ruta resultante sigue dentro del directorio.
+- **P1 — la fusión CRDT resucitaba filas borradas.** `mergeState` construía el
+  conjunto de claves sólo desde los arrays de datos; la tumba de una fila
+  ausente en los dos arrays se descartaba y una réplica con la fila vieja la
+  recuperaba. La unión incluye ahora las claves estampadas (`crdt.*.rows`).
+- **P1 — `stream()` vaciaba la colección con una respuesta inválida.**
+  `Array.isArray(filas) ? filas : []` convertía `null`, `{}` o `undefined` en un
+  borrado silencioso. Ahora se rechaza y no se tocan los datos; un array vacío
+  sí vacía (es una respuesta válida).
+- **P2 — claves `__proto__`/`constructor`/`prototype`.** Las claves dinámicas de
+  los mapas internos (proyección, índice de fusión, estampas, `unique`) usaban
+  asignación simple: con `__proto__` la clave se perdía o tocaba el prototipo.
+  Se definen con `Object.defineProperty` y se leen con `hasOwnProperty`.
+- **P2 — el parser de Python divergía del runtime.** Atributos con comillas
+  simples o sin comillas, un `>` dentro de un atributo entrecomillado y los
+  comentarios dentro del bloque. Ahora lee el HTML como el DOM.
+- **P2 — límites de decodificación.** `decodeColumnar` aceptaba `0`, negativos,
+  fraccionarios, `NaN` e `Infinity` como cotas. Se exigen enteros positivos.
+- **P2 — consultas solapadas en el *stream*.** El intervalo no esperaba a que el
+  *pull* anterior terminara: una fuente lenta tenía dos peticiones en vuelo y la
+  respuesta más vieja podía escribir después de la nueva. Sólo hay una en vuelo.
+- **P2 — la fusión no estaba sometida a gobernanza.** Una réplica podía recibir
+  por la red un estado que violara `required`, `unique`, `maxRows`, `type` o
+  `immutable`. El resultado se valida antes de tocar `data`; si bloquea, la
+  colección no se fusiona y se reporta (decisión determinista en todas las
+  réplicas).
+
+### Verificación
+
+`tests/aud018.test.js` (14 casos) y `python/tests/test_parser.py` (6 casos)
+**fallan contra `4537ce3`** (10 de 14 y 5 de 6, respectivamente) y pasan con
+la corrección. `tests/parser-diferencial.test.js` compara el parser JS y Python
+sobre HTML real.
+
 ## [0.2.7] — 2026-12-17
 
 Cierra la **segunda vuelta de AUD-017**: el auditor aceptó la corrección de la
