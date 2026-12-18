@@ -166,6 +166,23 @@ encontró ningún fallo nuevo y confirmó el P1-1 corregido. Informe:
 **evaluación humana** de accesibilidad/UX
 ([`docs/evaluacion-humana-a11y-ux.md`](evaluacion-humana-a11y-ux.md)).
 
+### CI, release y el fallo intermitente
+
+PR #16 (`856411d`): la CI dio **4/5** — «Tests, auditoría y validación» falló
+porque `validate` ejecuta `npm test` **dos veces** y la segunda arrojó
+**1 fallo** sin nombre, mientras la primera fue 0. Tres pasadas locales seguidas
+dieron **327/327**, así que el fallo era intermitente y no atribuible. PR #17
+(`a356909`) hace que el gate imprima las líneas `not ok`; la CI en `a356909` está
+**5/5** y el release se publicó sobre ella.
+
+| Comprobación | Resultado |
+|---|---|
+| CI en `a356909` | **5/5 SUCCESS** (tests + 3 motores + accesibilidad) |
+| `npm test` (tres pasadas locales) | **331 · 327 · 0 fallos** |
+| Tag `v0.2.8` | `921ca65` → `a356909` |
+| Release `v0.2.8` | id `487895626` |
+| Artefactos | `livewebdoc-0.2.8.tgz` (6.870.112 B); `lwdpy-0.2.8-py3-none-any.whl` + `lwdpy-0.2.8.tar.gz` (`twine check` PASSED) |
+
 ### Documentación
 
 `README.md` (versión, evidencia, seguridad y tres propiedades nuevas),

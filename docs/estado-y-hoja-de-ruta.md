@@ -181,6 +181,17 @@ anti-replay, `fileHub` y códec JS↔Python) sin hallazgos nuevos. Queda pendien
 la **evaluación humana** de accesibilidad/UX. Ver el
 [registro de verificación](registro-de-verificacion.md#aud-018--octava-revisin-externa-2026-12-18).
 
+**Release `v0.2.8` publicada** (id `487895626`,
+<https://github.com/DevPlusBTC/Live-Web-Doc/releases/tag/v0.2.8>): etiqueta
+`v0.2.8` → `a356909`; fusión del PR #16 (`856411d`, la CI dio un fallo
+intermitente en la segunda pasada de `npm test`) y del PR #17 (`a356909`), que
+hace que el gate imprima las líneas `not ok`; la CI en `a356909` está **5/5**.
+Artefactos verificados localmente: `livewebdoc-0.2.8.tgz` (npm pack,
+6.870.112 B) y `lwdpy-0.2.8-py3-none-any.whl` + `lwdpy-0.2.8.tar.gz`
+(`twine check` PASSED). `npm test` **331 · 327 · 0 fallos** (3 pasadas
+locales) · `validate` **97/0** · presupuesto **68,0 KB / 68 KB**. Siguen sin
+publicarse en npm (decisión tomada) y en PyPI (pendiente de token).
+
 **`0.2.7`** cierra la **segunda vuelta de AUD-017**: el auditor aceptó que el
 ISIZE dejara de autorizar la reserva, pero marcó que el **límite de memoria
 declarado (1,5×) no estaba demostrado** y era el mejor caso. El límite real es
