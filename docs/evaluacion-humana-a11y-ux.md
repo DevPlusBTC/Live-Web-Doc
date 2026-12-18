@@ -1,13 +1,22 @@
 # Evaluación humana de accesibilidad y experiencia (protocolo)
 
-**Encargo:** AUD-017. **Fecha:** 17 de diciembre de 2026.
+**Encargo:** AUD-017. **Fecha:** 17 de diciembre de 2026 (revisado el 18).
 **Estado:** protocolo listo; **la ejecución requiere personas** (no puede
 sustituirse por herramientas automáticas: lo que se evalúa es la experiencia
-real de quien usa el documento).
+real de quien usa el documento). Es el **único criterio de AUD-019 que queda
+pendiente de ejecución humana**; el resto (P1 con regresión, P2, CI, instalación
+limpia y pentest ejecutado) está cubierto.
 
-Las herramientas automáticas ya corren en CI: `npm run audit:a11y` (axe-core,
-WCAG 2.2 AA) da **0 violaciones** en las 11 demos. Este protocolo cubre lo que
-axe no puede ver.
+Las herramientas automáticas ya corren en CI y dan verde: `npm run audit:a11y`
+(axe-core, WCAG 2.2 AA) **0 violaciones** en las 11 demos; `tests/a11y.test.js`
+(9 casos) y los e2e de teclado, semántica y regiones vivas en Chromium. Este
+protocolo cubre lo que axe no puede ver.
+
+**Cobertura automatizable ejecutada en `cierra-aud-018` (2026-12-18):**
+`npm test` 331/0 (4 omitidos) · `npm run audit:a11y` 0 violaciones ·
+`node tests/browser.test.js` **45/45** en Chromium · `npm run wpt` 99/0.
+Lo que **no** puede automatizarse: las tareas 1, 3, 5, 6, 7, 8 y 10 con personas
+reales, y el SUS.
 
 ## 1. Quién participa
 

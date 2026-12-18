@@ -131,11 +131,46 @@ que diverge es `comillasSimples`: JS acepta, Python rechaza) y pasa después.
   dos tests que asumían la semántica anterior (`tests/crdt.test.js` y
   `tests/crdt-invariants.test.js`).
 
+### Verificación de la corrección (`cierra-aud-018`)
+
+| Comprobación | Resultado |
+|---|---|
+| `tests/aud018.test.js` contra `4537ce3` | **10 fallan, 4 pasan** |
+| `tests/aud018.test.js` con la corrección | **14 pasan, 0 fallan** |
+| `python/tests/test_parser.py` contra `4537ce3` | **5 fallos, 1 error** |
+| `python/tests/test_parser.py` con la corrección | **6 OK** |
+| `tests/parser-diferencial.test.js` | falla antes (primer caso: `comillasSimples`), pasa después |
+| `npm test` | **331 tests, 0 fallos** (327 en verde, 4 omitidos) |
+| Suite Python | **45 casos, OK** |
+| Validación integral | **97 comprobaciones, 0 fallos** |
+| e2e Chromium | **45/45** |
+| `npm run audit:a11y` | **0 violaciones** WCAG 2.2 AA |
+| `npm run wpt` | **99/0** |
+| `npm run cross:check` | **1107 operaciones, 0 diferencias** |
+| `npm run audit` | **118 + 12 + 33 + 26 casos, 0 fallos** |
+| Fuzzing | **3839 casos, 0 fallos** |
+| Presupuesto de tamaño | **68,0 KB** (presupuesto 68 KB) |
+| Build de demos | byte-idéntico (dos pasadas) |
+
+### Pentest ejecutado
+
+`node tools/pentest.js` (script del repositorio, `npm run pentest`) ejecuta los
+escenarios del pliego y mide de verdad: path traversal HTTP, escape del sandbox
+con un `.lwd` malicioso (Chromium), manipulación del documento firmado,
+**gzip bomb de 1 GiB medido** (rechazada en 6 ms con 0,2 MB de heap), anti-replay
+con ciphertext forjado y repetidos concurrentes, y el P1-1 de `fileHub`. No
+encontró ningún fallo nuevo y confirmó el P1-1 corregido. Informe:
+[`docs/pentest-informe-2026-12-18.md`](pentest-informe-2026-12-18.md).
+
+**Pendiente:** un pentester **externo e independiente** (el pliego lo pide) y la
+**evaluación humana** de accesibilidad/UX
+([`docs/evaluacion-humana-a11y-ux.md`](evaluacion-humana-a11y-ux.md)).
+
 ### Documentación
 
 `README.md` (versión, evidencia, seguridad y tres propiedades nuevas),
-`CHANGELOG.md` (`[0.2.8]`), `docs/api.md` (`fileHub`, `stream`, `mergeState`) y
-esta sección.
+`CHANGELOG.md` (`[0.2.8]`), `docs/api.md` (`fileHub`, `stream`, `mergeState`),
+`docs/pentest-informe-2026-12-18.md` y esta sección.
 
 ---
 

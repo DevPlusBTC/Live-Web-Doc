@@ -216,6 +216,7 @@ Toda limitación declarada está comprobada; nada queda como enunciado.
 | Contratos de agente (`agent-check --strict`) | **11/11** documentos conformes |
 | Accesibilidad (`tests/a11y.test.js` + e2e + axe-core) | **9 casos** + 4 e2e + **0 violaciones WCAG 2.2 AA** en las 11 demos (`npm run audit:a11y`) |
 | Benchmarks (`npm run benchmarks`) | 20.000 filas: `.lwd` **147,1 KB** vs 1.575 KB de HTML estático/JSON embebido |
+| Pentest ejecutado (`npm run pentest`) | **7 escenarios, 0 hallazgos nuevos** · gzip bomb de 1 GiB rechazada en 6 ms (0,2 MB de heap) |
 | Build de demos | byte-idéntico (dos pasadas) |
 | `npm pack --dry-run` | 160 ficheros · 11,2 MB desempaquetado · 6,6 MB tarball · 0 de `wpt/upstream` |
 
@@ -231,6 +232,11 @@ npm run audit
 npm run validate
 node tests/browser.test.js http://127.0.0.1:8080/ chromium,firefox,webkit
 ```
+
+Pentest ejecutado (ataques reales, no revisión de código):
+[`docs/pentest-informe-2026-12-18.md`](docs/pentest-informe-2026-12-18.md).
+La **evaluación humana** de accesibilidad/UX sigue pendiente de personas
+([protocolo](docs/evaluacion-humana-a11y-ux.md)).
 
 La CI (`.github/workflows/ci.yml`) corre todo en cada push y PR: el job de
 verificación (tests, Python, diferenciación, WPT, auditoría, contratos, build

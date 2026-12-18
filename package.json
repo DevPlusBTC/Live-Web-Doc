@@ -43,7 +43,8 @@
     "wpt:harness:fetch": "node tools/wpt-harness.js --fetch",
     "gen:sismos": "node tools/gen-sismos.js",
     "benchmarks": "node tools/benchmarks.js",
-    "benchmarks:all": "node tools/benchmarks.js --navegador=chromium,webkit"
+    "benchmarks:all": "node tools/benchmarks.js --navegador=chromium,webkit",
+    "pentest": "node tools/pentest.js"
   },
   "keywords": [
     "livewebdoc",
