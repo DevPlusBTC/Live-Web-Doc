@@ -4,6 +4,69 @@ Formato inspirado en [Keep a Changelog](https://keepachangelog.com/). Versionado
 semántico: la **versión de documento** (`meta.version`) evoluciona con la spec;
 la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompatible.
 
+## [0.2.9] — 2026-12-18
+
+No cambia el binario (`LWD2C`) ni la versión de documento (`meta.version` 0.2) y
+no añade funcionalidades: arregla el **fallo intermitente de la CI** detectado al
+fusionar `v0.2.8` (`856411d`, «tests 331, pass 326, fail 1» sin nombre de test).
+
+### Causa raíz
+
+Dos factores se sumaron:
+
+1. **El sandbox se quedó sin RAM por un `tmpfs` lleno.** `/tmp` es un `tmpfs` de
+   992 MB que llegó al **100 %** por clones y artefactos de verificaciones
+   anteriores. Un `tmpfs` **vive en RAM**, así que esos ~990 MB estaban restados
+   a la memoria disponible (de ~1224 MB libres a ~120 MB). Con ese margen, el
+   kernel mata cualquier proceso que reserve cientos de MB.
+2. **`node --test <29 archivos>` ejecuta todos los archivos en un solo proceso**,
+   de modo que la memoria de cada uno se acumula. Al llegar al límite, el kernel
+   mata el proceso con `SIGKILL` y el runner lo reporta como un **fallo del
+   archivo**, no como un omito — de ahí el «fail 1» imposible de atribuir. El
+   registro del kernel: `Out of memory: Killed process … (node) anon-rss ~280 MB`.
+
+### Corregido
+
+- **`npm test` ejecuta un proceso por archivo** (`tools/test.js`): al terminar
+  cada archivo su memoria se libera entera. Reintenta el archivo si el proceso
+  muere sin dejar su recuento, y reimprime un único resumen global para que
+  `validate` y la CI sigan parseando `# tests / # pass / # fail`.
+- **Los tests que reservan cientos de MB se omiten si no hay margen**
+  (`tests/ram.js`, `siPocaRam`): se comprueba en **tiempo de ejecución** el
+  margen real —lo más restrictivo entre el tope del cgroup y la RAM libre del
+  host— y se omiten con constancia la bomba de 300 MB, los trozos de 256 MiB,
+  los límites del inflador y los dos presupuestos globales. La reserva pedida es
+  de **250 MB**: suficiente para que el test se ejecute y deje aire a Chromium
+  (con 300 MB los pesados pasan y Chromium se omite; con 700 MB se omiten los
+  pesados).
+- **Los tests que lanzan Chromium** (`runtime`, `visor`) se omiten sin margen y
+  tienen `timeout`: antes, sin RAM, Chromium no arrancaba y el test se colgaba
+  más de 20 minutos.
+- **`validate` diagnostica**: vuelca la salida completa de `npm test` e imprime
+  las líneas `not ok`; antes sólo decía cuántos fallaban.
+
+### Ampliación del pentest (pliego §3.3 y §3.5)
+
+- **H. Memoria de la descompresión medida en Chromium.** Un `.lwd` real con el
+  códec inline y una bomba de 300 MB: **rechazado en 6 ms**, pico RSS del
+  proceso **132 MB** y **0,0 MB** de delta de heap JS. Antes sólo se medía en
+  Node (el pliego pide medir en los motores).
+- **I. Transporte: identidad y suplantación.** Un sobre cifrado por A declarando
+  `emisor: "b"` **se entrega** (comportamiento declarado: la clave comparte
+  pertenencia, no identidad); una clave distinta entrega **0** y un ciphertext
+  manipulado se **descarta por autenticidad** (AES-GCM). Sin hallazgos nuevos.
+
+### Verificación
+
+`npm test` **331 · 329 · 0 fallos · 2 omitidos** (sólo dos omisos inherentes:
+un `BroadcastChannel` ausente y el visor sin `BASE`) · `validate` **97/0** (con
+el e2e de Chromium ejecutado) · `python:test` **45 OK** · `cross:check` **1107/0** ·
+`audit` **118 + 12 + 33 + 26 / 0** · `agent-check --strict` **11/11** ·
+`build:examples` byte-idéntico · `audit:a11y` **0 violaciones** · `fuzz`
+**7687/0** · `pentest` **9 escenarios (A–I), 0 hallazgos** (memoria medida en Chromium) · `size-budget` **68,0 KB / 68 KB**.
+Pico del proceso de `tests/codec.test.js`: **606 MB** con los tests pesados
+ejecutándose; el sandbox tiene ahora ~1,2 GB libres.
+
 ## [0.2.8] — 2026-12-18
 
 Cierra la **octava revisión externa (AUD-018)**, veredicto *no aprobada*: tres
@@ -42,6 +105,17 @@ documento (`meta.version` 0.2), y **no añade funcionalidades**.
   `immutable`. El resultado se valida antes de tocar `data`; si bloquea, la
   colección no se fusiona y se reporta (decisión determinista en todas las
   réplicas).
+
+### Ampliación del pentest (pliego §3.3 y §3.5)
+
+- **H. Memoria de la descompresión medida en Chromium.** Un `.lwd` real con el
+  códec inline y una bomba de 300 MB: **rechazado en 6 ms**, pico RSS del
+  proceso **132 MB** y **0,0 MB** de delta de heap JS. Antes sólo se medía en
+  Node (el pliego pide medir en los motores).
+- **I. Transporte: identidad y suplantación.** Un sobre cifrado por A declarando
+  `emisor: "b"` **se entrega** (comportamiento declarado: la clave comparte
+  pertenencia, no identidad); una clave distinta entrega **0** y un ciphertext
+  manipulado se **descarta por autenticidad** (AES-GCM). Sin hallazgos nuevos.
 
 ### Verificación
 

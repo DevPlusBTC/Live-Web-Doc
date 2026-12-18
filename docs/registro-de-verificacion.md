@@ -1048,3 +1048,61 @@ Pendiente de cierre humano: **pentest independiente** (plígo en
 | Empaquetado PyPI (`lwdpy` 0.2.2) | `python -m build` sin avisos; `twine check` **PASSED** en `lwdpy-0.2.2.tar.gz` y `lwdpy-0.2.2-py3-none-any.whl`; instalada la rueda en un `venv` limpio: `import lwdpy` desde `site-packages`, `lwdpy` CLI, firma, `query` y contrato OK; metadatos `License-Expression: MIT`, `Requires-Python: >=3.9`, `LICENSE` incluido |
 | Paquete instalado (`.tgz` en un proyecto vacío) | `npm install` rc=0; 11 `.lwd` de ejemplo; `require("livewebdoc/src/core.js")` OK; `lwdpy` OK; `audit` 118/0, `audit-codec` 33/0, `audit-net` 26/0, `agent-check --strict` 11/11, `vector-codec` 20.811/20.811; `size-budget` y `build-lwd` avisan y salen con rc=0 sin `terser` | el paquete se instala y sus herramientas funcionan sin devDeps |
 | Build de demos | byte-idéntico (dos pasadas) |
+
+## El fallo intermitente de la CI y su causa raíz (AUD-018, `856411d`)
+
+La CI del commit fusionado `856411d` dio **4/5**: «Tests, auditoría y
+validación» falló con «tests 331, pass 326, fail 1» **sin nombre de test**,
+mientras la primera pasada de `npm test` en el mismo job fue 0 fallos. Tres
+pasadas locales también dieron 0, así que se investigó en vez de re-etiquetar.
+
+**Causa raíz (dos factores).**
+
+1. **El sandbox se había quedado sin RAM por un `tmpfs` lleno.** `/tmp` es un
+   `tmpfs` de 992 MB que estaba al **100 %** por clones y artefactos de
+   verificaciones anteriores; como un `tmpfs` **vive en RAM**, esos ~990 MB
+   estaban restados a la memoria disponible (de ~1224 MB libres a ~120 MB). Con
+   ese margen, el kernel mata cualquier proceso que reserve cientos de MB.
+2. **`node --test <29 archivos>` ejecuta todos los archivos en un solo proceso**,
+   así que la memoria de cada archivo se acumula. Al llegar al límite el kernel
+   mata el proceso con `SIGKILL`, y el runner lo reporta como un **fallo del
+   archivo**, no como un omito — de ahí el «fail 1» imposible de atribuir. El
+   registro del kernel lo confirma: `Out of memory: Killed process … (node)
+   anon-rss ~280 MB`.
+
+Segundo factor: varios tests reservan cientos de MB (la bomba de 300 MB, los
+trozos de 256 MiB, los dos presupuestos globales).
+
+**Corrección (`0.2.9`).**
+
+| Comprobación | Resultado |
+|---|---|
+| `npm test` | **331 · 329 · 0 fallos · 2 omitidos** (sólo dos inherentes: `BroadcastChannel` ausente y visor sin `BASE`) |
+| Pico de `tests/codec.test.js` (tests pesados ejecutándose) | **606 MB** |
+| `npm run validate` | **97 comprobaciones, 0 fallos** (e2e de Chromium ejecutado) |
+| `npm run python:test` | **45 OK** |
+| `npm run cross:check` | **1107 operaciones, 0 diferencias** |
+| `npm run audit` | **118 + 12 + 33 + 26 casos, 0 fallos** |
+| `npm run agent:check -- --strict` | **11/11** |
+| `npm run build:examples` | byte-idéntico |
+| `npm run audit:a11y` | **0 violaciones** WCAG 2.2 AA |
+| `node tools/fuzz.js --semilla=20261216` | **7687 casos, 0 fallos** |
+| `npm run pentest` | **0 hallazgos nuevos** · 9 escenarios (A–I) |
+| `node tools/size-budget.js` | **68,0 KB / 68 KB** |
+| Instalación limpia de `v0.2.9` (`npm ci` + `npm test`) | `npm ci` **rc=0** (0 `ENOSPC`) · `npm test` **331 · 327 · 0 · 4** |
+
+**Instalación limpia de `v0.2.9`.** Clon de `arregla-caida-ci-029` (`d7a37aa`) en
+un directorio vacío: `npm ci` **rc=0** sin un solo `ENOSPC` (antes del arreglo
+llenaba el `tmpfs`), y `npm test` **331 · 327 · 0 fallos · 4 omitidos** — los
+cuatro omisos son ambientales, no de RAM: dos de `caso-sismos` (no está la
+caché `datasets/csn/`), uno de `stream` (`BroadcastChannel` ausente en
+`node:test`) y el visor (no hay servidor en `BASE`).
+
+**Observación para el auditor (deuda anotada, no un fallo nuevo).** El
+presupuesto global de filas/celdas (`AUD-012 H2`) se valida al inicio de cada
+colección y **antes de reservar esa colección**. Un documento que lo supera en
+la última colección, por tanto, reserva las anteriores: el test «presupuesto
+global de filas» construye 3 × 1.500.000 filas y se quedó en **284 MB** de RSS
+antes de rechazar. La corrección completa exigiría un pre-escaneo de cabeceras
+que no reserve nada; hasta entonces, esos dos tests se omiten sin margen de RAM
+(`siPocaRam`) y la limitación queda escrita aquí.

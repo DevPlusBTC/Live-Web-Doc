@@ -22,25 +22,24 @@ Estado al cierre del P0 de producción y del caso de uso real.
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | **261 tests, 0 fallos** (259 en verde, 2 omitidos: e2e del visor sin servidor y un test de entorno) |
-| e2e Chromium 159 / Firefox 159 / WebKit 2.48 | **44/44** en Chromium y WebKit; Firefox verificado por scripts (sin RAM en el sandbox) |
+| `npm test` | **331 tests, 0 fallos** (329 en verde, 2 omitidos inherentes) |
+| e2e Chromium 159 / Firefox 159 / WebKit 2.48 | **45/45** en Chromium; WebKit y Firefox verificados por scripts |
 | `web-platform-tests` (`wpt/`) | **99 pruebas, 0 fallos** con los dos harnesses y en los tres motores |
 | Diferencial shim ↔ harness real de WPT | **25 casos, acuerdo** en los tres motores |
-| Diferenciación JS ↔ Python | **1107 operaciones, 0 diferencias** |
-| Suite Python | **39 casos, OK** |
+| Diferenciación JS ↔ Python | **1107 operaciones, 0 diferencias** · parser concordado (11 casos) |
+| Suite Python | **45 casos, OK** |
 | Vectores de códec JS↔referencia | **20 811 / 20 811 conformes** (corpus versionado) |
-| Auditoría adversarial | **189 casos, 0 fallos** |
+| Auditoría adversarial | **189 casos, 0 fallos** (118 + 12 + 33 + 26) |
 | Fuzzing general (`tools/fuzz.js`) | **7687 casos, 0 fallos** (semilla fija, 120 iteraciones) |
-| Validación integral | **95 comprobaciones, 0 fallos** |
+| Validación integral | **97 comprobaciones, 0 fallos** |
 | Contratos de agente | **11/11** documentos conformes |
-| Accesibilidad (`tests/a11y.test.js` + e2e) | **9 casos** + 4 e2e de teclado, semántica y regiones vivas |
+| Accesibilidad (`tests/a11y.test.js` + e2e) | **9 casos** + 4 e2e + **0 violaciones WCAG 2.2 AA** en las 11 demos (`npm run audit:a11y`) |
 | Build de demos | byte-idéntico (dos pasadas) |
-| `npm pack --dry-run` | 160 ficheros · 11,2 MB desempaquetado · 6,6 MB tarball · 0 de `wpt/upstream` |
+| `npm pack --dry-run` | 188 ficheros · 11,4 MB desempaquetado · 6,6 MB tarball · 0 de `wpt/upstream` |
 | **Auditoría externa consolidada** | **10 de 10 hallazgos cerrados** (ver §2.1) |
-| **Segunda auditoría (AUD-011)** | **H1–H7 cerrados + CI endurecido + vectores** (ver §2.2 y `docs/registro-de-verificacion.md`) |
-| **Tercera auditoría (AUD-012)** | **H1–H7 cerrados** (ver §2.3 y `docs/registro-de-verificacion.md`) |
-| **CI en `0dd6a91`** | **5/5 SUCCESS**, incluido el job de accesibilidad |
-| **CI** | **5/5 SUCCESS** en `0dd6a91` (Node 22 LTS; 3 motores + tests + accesibilidad WCAG 2.2 AA) |
+| **AUD-018** | 3 P1 + 5 P2 cerrados; `aud018.test.js` 14/14 y `parser-diferencial` 11/11 |
+| **Pentest ejecutado** | **9 escenarios (A–I), 0 hallazgos nuevos** · gzip bomb rechazada en 6 ms · memoria medida en Chromium (pico RSS 132 MB) |
+| **CI** | **5/5** en `a356909` y `18d992e`; `cbdffac` sin comprobar (sin credencial para relanzar el *run*) |
 
 La auditoría adversarial se ejecuta con `npm run audit` (189 casos, 0 fallos).
 
@@ -180,6 +179,20 @@ escenarios ejecutados (path traversal, sandbox, integridad, gzip bomb medido,
 anti-replay, `fileHub` y códec JS↔Python) sin hallazgos nuevos. Queda pendiente
 la **evaluación humana** de accesibilidad/UX. Ver el
 [registro de verificación](registro-de-verificacion.md#aud-018--octava-revisin-externa-2026-12-18).
+
+
+**`0.2.9`** no cambia el binario ni la versión de documento y no añade
+funcionalidades: arregla el **fallo intermitente de la CI** detectado al fusionar
+`v0.2.8`. La causa raíz son dos factores sumados: **el sandbox se había quedado
+sin RAM por un `tmpfs` lleno** (`/tmp`, 992 MB al 100 %, que vive en RAM y dejó
+~120 MB libres) y **`node --test` ejecuta los 29 archivos en un solo proceso**, por
+lo que la memoria se acumula hasta que el kernel mata el proceso con `SIGKILL` —
+reportado como un fallo del archivo y no como un omito. `npm test` pasa a
+ejecutar **un proceso por archivo** (`tools/test.js`, con reintento si el proceso
+muere sin dejar recuento) y los tests que reservan cientos de MB se **omiten con
+constancia** si no hay margen (`tests/ram.js`); `validate` vuelca la salida de
+`npm test` e imprime las líneas `not ok`. Resultado: **331 · 329 · 0 fallos · 2 omitidos** con los tests pesados ejecutándose (pico 606 MB) y `validate` **97/0**.
+Ver el [registro de verificación](registro-de-verificacion.md#el-fallo-intermitente-de-la-ci-y-su-causa-raíz-aud-018-856411d).
 
 **Release `v0.2.8` publicada** (id `487895626`,
 <https://github.com/DevPlusBTC/Live-Web-Doc/releases/tag/v0.2.8>): etiqueta
@@ -358,3 +371,28 @@ pública es 0.2** (no hay migración desde ninguna versión anterior).
    terceros (ya hay dos: JS y Python).
 4. **Working Group** — si la comunidad responde, carta de WG (ya redactada en
    [`wg-charter.md`](wg-charter.md)).
+
+## Estado al cierre de `0.2.9` (2026-12-18)
+
+**`main` = `cbdffac`** (protegida, 5 checks). Working tree **`0.2.9`** en la rama
+`arregla-caida-ci-029` (`87d32b4`), pendiente de abrir PR (no hay credencial de
+GitHub; el push es por SSH).
+
+**Cobertura de AUD-019** (criterios de AUD-018):
+
+| Criterio | Estado |
+|---|---|
+| P1 con regresión | ✅ `aud018.test.js` 14/14 |
+| P2 corregidos o justificados | ✅ 8/8 corregidos |
+| CI completa | ⚠️ `a356909` y `18d992e` 5/5; `cbdffac` **sin comprobar** (no hay credencial para relanzar el *run*) |
+| Instalación limpia | ✅ clon de `arregla-caida-ci-029`: `npm ci` rc=0 (0 `ENOSPC`) y `npm test` **331 · 327 · 0 · 4** |
+| Pentest real | ✅ `tools/pentest.js`, 0 hallazgos nuevos |
+| Evaluación humana a11y/UX | ⏳ **requiere personas**; el protocolo está listo |
+| Fallo intermitente de la CI | ✅ causa raíz (tmpfs lleno + un proceso por archivo) y arreglo verificados |
+
+**Sigue pendiente de credenciales:** la **revocación manual** de los tokens de
+GitHub (el 3º sigue activo; el 4º y el 5º se borraron del disco con `shred -u` y
+siguen sin revocar) y el **PR de `0.2.9`**. **Fuera de alcance:** grafos, nativo,
+backend, localización, matriz móvil, lector real, MIME IANA (D3) y publicación
+en npm (decisión tomada).
+
