@@ -75,7 +75,7 @@ test("AUD-019-01: fileHub sigue escribiendo con normalidad sin symlink", async (
   fs.rmSync(base, { recursive: true, force: true });
 });
 
-test("AUD-019-01: si el renombrado falla, el estado anterior no se corrompe", async () => {
+test("AUD-019-01: si la escritura se interrumpe, el estado anterior no se corrompe", async () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "lwd-aud019-atom-"));
   const dir = path.join(base, "hub");
   fs.mkdirSync(dir);
@@ -87,17 +87,24 @@ test("AUD-019-01: si el renombrado falla, el estado anterior no se corrompe", as
   assert.ok(fs.existsSync(ruta), "no se escribió el estado");
   const antes = fs.readFileSync(ruta, "utf8");
 
-  /* Simula un corte a mitad: el `rename` que consolida el estado falla. El
-   * fichero ya existente tiene que quedar intacto (escritura atómica). */
+  /* Simula un corte a mitad: la escritura del estado se interrumpe dejando
+   * basura. Con la escritura atómica (temporal + `rename`) el fichero
+   * existente no se toca; con una escritura directa quedaría corrupto. */
   const fsReal = require("fs");
-  const original = fsReal.renameSync;
-  fsReal.renameSync = function () { throw new Error("simulado: el renombrado falló"); };
+  const originalW = fsReal.writeFileSync;
+  fsReal.writeFileSync = function (ruta, datos, opts) {
+    if (String(ruta) === ruta) {
+      originalW.call(fsReal, ruta, "CORRUPTO", "utf8");
+      throw new Error("simulado: la escritura se interrumpió");
+    }
+    return originalW.apply(fsReal, arguments);
+  };
   const h2 = T.fileHub(d, { dir: dir, peers: [], interval: 15 });
   try {
     await new Promise((r) => setTimeout(r, 120));
   } finally {
     h2.stop();
-    fsReal.renameSync = original;
+    fsReal.writeFileSync = originalW;
   }
   assert.equal(fs.readFileSync(ruta, "utf8"), antes, "el estado anterior se corrompió");
   fs.rmSync(base, { recursive: true, force: true });

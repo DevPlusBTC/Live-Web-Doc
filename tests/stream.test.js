@@ -67,7 +67,9 @@ test("stream: una respuesta que no es un array no vacía la colección", async (
   handle.stop();
   assert.equal(d.collection("t").length, 1, "la colección se vació con una respuesta que no era un array");
   assert.equal(d.collection("t")[0].id, 1, "se perdió la fila que ya estaba");
-  assert.match(String(handle.error), /array/i, "el error no se registró");
+  /* El diagnóstico es del stream, no de `setData`: si el stream aceptara la
+   * respuesta y se la pasara a `setData`, el mensaje sería el de `setData`. */
+  assert.match(String(handle.error), /fuente devolvió/i, "el stream no rechazó la respuesta: " + handle.error);
 });
 
 test("stream: un pull que falla no rompe el hub y registra el error", async () => {
