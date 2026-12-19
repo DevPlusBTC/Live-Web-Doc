@@ -38,8 +38,8 @@ Estado al cierre del P0 de producción y del caso de uso real.
 | `npm pack --dry-run` | 188 ficheros · 11,4 MB desempaquetado · 6,6 MB tarball · 0 de `wpt/upstream` |
 | **Auditoría externa consolidada** | **10 de 10 hallazgos cerrados** (ver §2.1) |
 | **AUD-018** | 3 P1 + 5 P2 cerrados; `aud018.test.js` 14/14 y `parser-diferencial` 11/11 |
-| **Pentest ejecutado** | **9 escenarios (A–I), 0 hallazgos nuevos** · gzip bomb rechazada en 6 ms · memoria medida en Chromium (pico RSS 132 MB) |
-| **CI** | **5/5** en `a356909` y `18d992e`; `cbdffac` sin comprobar (sin credencial para relanzar el *run*) |
+| **Pentest ejecutado** | **9 escenarios (A–I), 0 hallazgos** · gzip bomb rechazada en 12 ms · memoria medida en Chromium (pico RSS 121 MB) |
+| **CI** | **5/5** en `cbdffac` y en `8a8e590` (`v0.2.9`) |
 
 La auditoría adversarial se ejecuta con `npm run audit` (189 casos, 0 fallos).
 
@@ -374,9 +374,8 @@ pública es 0.2** (no hay migración desde ninguna versión anterior).
 
 ## Estado al cierre de `0.2.9` (2026-12-18)
 
-**`main` = `cbdffac`** (protegida, 5 checks). Working tree **`0.2.9`** en la rama
-`arregla-caida-ci-029` (`1a0a10f`), pendiente de abrir PR (no hay credencial de
-GitHub; el push es por SSH).
+**`main` = `8a8e590`** (protegida, 5 checks) · **tag `v0.2.9`** → `c118f30` ·
+**Release `488721984`** (<https://github.com/DevPlusBTC/Live-Web-Doc/releases/tag/v0.2.9>).
 
 **Cobertura de AUD-019** (criterios de AUD-018):
 
@@ -384,15 +383,20 @@ GitHub; el push es por SSH).
 |---|---|
 | P1 con regresión | ✅ `aud018.test.js` 14/14 |
 | P2 corregidos o justificados | ✅ 8/8 corregidos |
-| CI completa | ⚠️ `a356909` y `18d992e` 5/5; `cbdffac` **sin comprobar** (no hay credencial para relanzar el *run*) |
-| Instalación limpia | ✅ clon de `arregla-caida-ci-029`: `npm ci` rc=0 (0 `ENOSPC`) y `npm test` **331 · 327 · 0 · 4** |
-| Pentest real | ✅ `tools/pentest.js`, 0 hallazgos nuevos |
+| CI completa | ✅ **5/5 en `cbdffac`** y **5/5 en `8a8e590`** (los cinco checks) |
+| Instalación limpia | ✅ clon del **tag `v0.2.9`**: `npm ci` **rc=0** (0 `ENOSPC`) y `npm test` **331 · 327 · 0 · 4** |
+| Pentest real | ✅ `tools/pentest.js`, **9 escenarios (A–I), 0 hallazgos** |
 | Evaluación humana a11y/UX | ⏳ **requiere personas**; el protocolo está listo |
 | Fallo intermitente de la CI | ✅ causa raíz (tmpfs lleno + un proceso por archivo) y arreglo verificados |
+| Deuda del presupuesto global (H2) | ✅ **corregida** (pre-escaneo sin reserva: 284 MB → 50 MB) |
 
-**Sigue pendiente de credenciales:** la **revocación manual** de los tokens de
-GitHub (el 3º sigue activo; el 4º y el 5º se borraron del disco con `shred -u` y
-siguen sin revocar) y el **PR de `0.2.9`**. **Fuera de alcance:** grafos, nativo,
-backend, localización, matriz móvil, lector real, MIME IANA (D3) y publicación
-en npm (decisión tomada).
+**Artefactos de la release:** `livewebdoc-0.2.9.tgz` (6.886.048 B),
+`lwdpy-0.2.9-py3-none-any.whl` y `lwdpy-0.2.9.tar.gz` (subidos a la Release,
+`twine check` PASSED).
+
+**Sigue pendiente de credenciales o terceros:** la **revocación manual** de los
+tokens de GitHub anteriores (el 3º sigue activo; el 4º y el 5º se borraron del
+disco con `shred -u`) y la **publicación en PyPI** (token). **Fuera de alcance:**
+grafos, nativo, backend, localización, matriz móvil, lector real, MIME IANA (D3)
+y publicación en npm (decisión tomada).
 

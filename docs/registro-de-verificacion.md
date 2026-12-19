@@ -1091,7 +1091,10 @@ trozos de 256 MiB, los dos presupuestos globales).
 | `npm run pentest` | **0 hallazgos** · 9 escenarios (A–I) · memoria medida en Chromium (pico RSS **121 MB**, heap **0,0 MB**) |
 | `node tools/size-budget.js` | **69,3 KB / 70 KB** |
 | Instalación limpia de `0.2.9` (`npm ci` + `npm test`) | `npm ci` **rc=0** (0 `ENOSPC`) · `npm test` **331 · 327 · 0 · 4** |
-| Artefactos `0.2.9` | `livewebdoc-0.2.9.tgz` (6.885.916 B); rueda + sdist (`twine check` PASSED) |
+| CI en `cbdffac` y en `8a8e590` | **5/5** los cinco checks en ambos |
+| Tag `v0.2.9` | `c118f30` → `8a8e590` |
+| Release `v0.2.9` | id `488721984` |
+| Artefactos `0.2.9` | `livewebdoc-0.2.9.tgz` (6.886.048 B); rueda + sdist (`twine check` PASSED), subidos a la Release |
 
 **Instalación limpia de `v0.2.9`.** Clon de `arregla-caida-ci-029` (`d7a37aa`) en
 un directorio vacío: `npm ci` **rc=0** sin un solo `ENOSPC` (antes del arreglo
