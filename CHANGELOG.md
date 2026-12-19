@@ -56,6 +56,21 @@ Dos factores se sumaron:
   pertenencia, no identidad); una clave distinta entrega **0** y un ciphertext
   manipulado se **descarta por autenticidad** (AES-GCM). Sin hallazgos nuevos.
 
+### Corregida la deuda del presupuesto global (AUD-012 H2)
+
+El presupuesto global de filas/celdas se validaba al inicio de cada colección y
+**antes de reservar esa colección**, pero las colecciones anteriores ya se habían
+materializado: un documento que lo supera en la **última** colección reservaba
+las anteriores (~**284 MB** medidos). `decodeColumnar` hace ahora un
+**pre-escaneo** que recorre las cabeceras y suma las filas y celdas declaradas
+**sin reservar nada**, y rechaza el documento antes de materializar ninguna
+columna. El pico del test «presupuesto global de filas» baja de **284 MB a
+50 MB**. Si el pre-escaneo no puede recorrer el documento con seguridad, se
+omite y el bucle principal valida como antes.
+
+Coste: **~1 KB** de runtime, así que el presupuesto de tamaño sube de 68 a
+**70 KB** (69,3 KB reales).
+
 ### Verificación
 
 `npm test` **331 · 329 · 0 fallos · 2 omitidos** (sólo dos omisos inherentes:
@@ -63,7 +78,7 @@ un `BroadcastChannel` ausente y el visor sin `BASE`) · `validate` **97/0** (con
 el e2e de Chromium ejecutado) · `python:test` **45 OK** · `cross:check` **1107/0** ·
 `audit` **118 + 12 + 33 + 26 / 0** · `agent-check --strict` **11/11** ·
 `build:examples` byte-idéntico · `audit:a11y` **0 violaciones** · `fuzz`
-**7687/0** · `pentest` **9 escenarios (A–I), 0 hallazgos** (memoria medida en Chromium) · `size-budget` **68,0 KB / 68 KB**.
+**7687/0** · `pentest` **9 escenarios (A–I), 0 hallazgos** (memoria medida en Chromium) · `size-budget` **69,3 KB / 70 KB**.
 Pico del proceso de `tests/codec.test.js`: **606 MB** con los tests pesados
 ejecutándose; el sandbox tiene ahora ~1,2 GB libres.
 

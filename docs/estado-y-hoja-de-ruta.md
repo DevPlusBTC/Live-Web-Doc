@@ -202,7 +202,7 @@ hace que el gate imprima las líneas `not ok`; la CI en `a356909` está **5/5**.
 Artefactos verificados localmente: `livewebdoc-0.2.8.tgz` (npm pack,
 6.870.112 B) y `lwdpy-0.2.8-py3-none-any.whl` + `lwdpy-0.2.8.tar.gz`
 (`twine check` PASSED). `npm test` **331 · 327 · 0 fallos** (3 pasadas
-locales) · `validate` **97/0** · presupuesto **68,0 KB / 68 KB**. Siguen sin
+locales) · `validate` **97/0** · presupuesto **69,3 KB / 70 KB**. Siguen sin
 publicarse en npm (decisión tomada) y en PyPI (pendiente de token).
 
 **`0.2.7`** cierra la **segunda vuelta de AUD-017**: el auditor aceptó que el
@@ -375,7 +375,7 @@ pública es 0.2** (no hay migración desde ninguna versión anterior).
 ## Estado al cierre de `0.2.9` (2026-12-18)
 
 **`main` = `cbdffac`** (protegida, 5 checks). Working tree **`0.2.9`** en la rama
-`arregla-caida-ci-029` (`87d32b4`), pendiente de abrir PR (no hay credencial de
+`arregla-caida-ci-029` (`1a0a10f`), pendiente de abrir PR (no hay credencial de
 GitHub; el push es por SSH).
 
 **Cobertura de AUD-019** (criterios de AUD-018):

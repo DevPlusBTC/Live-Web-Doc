@@ -30,7 +30,12 @@ const FUENTES = [
  * la evidencia medible de que ninguna ruta reserva por encima del presupuesto
  * ( `performance.memory` no mide los buffers externos y no existe en
  * Firefox/WebKit): 66,7 KB. Se sube a 68 KB con el mismo criterio. */
-const PRESUPUESTO_POR_DEFECTO = 68 * 1024;
+/* 0.2.9 añade el **pre-escaneo** de los presupuestos globales (AUD-012 H2):
+ * rechaza un documento que supera `filasTotal`/`celdasTotal` **antes** de
+ * materializar ninguna columna, de modo que una entrada hostil ya no obliga a
+ * reservar ~284 MB (bajado a 47 MB). Cuesta ~1 KB: se sube a 70 KB con el mismo
+ * criterio (margen medible y sin recortar correcciones). */
+const PRESUPUESTO_POR_DEFECTO = 70 * 1024;
 
 let presupuesto = PRESUPUESTO_POR_DEFECTO;
 for (const a of process.argv.slice(2)) {

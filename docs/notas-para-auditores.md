@@ -86,7 +86,7 @@ Cifras a fecha de hoy (`0.2.9`, 2026-12-18): `npm test` **331 · 329 · 0 fallos
 2 omitidos** · `validate` **97/0** · auditorías **118+12+33+26/0** · a11y
 **0 violaciones** · e2e **45/45** (Chromium) · `cross:check` **1107/0** ·
 `python:test` **45 OK** · `agent:check` **11/11** · `fuzz` **7687/0** ·
-`pentest` **0 hallazgos** · runtime **68,0 KB** (presupuesto 68 KB).
+`pentest` **0 hallazgos** · runtime **69,3 KB** (presupuesto 70 KB).
 Instalación limpia de `v0.2.9`: `npm ci` **rc=0** y `npm test`
 **331 · 327 · 0 · 4** (los 4 omisos son ambientales, no de RAM).
 
@@ -95,11 +95,11 @@ Instalación limpia de `v0.2.9`: `npm ci` **rc=0** y `npm test`
 - La CI es evidencia del repositorio, **no** una ejecución del auditor.
 - La revisión de código no sustituye un pentest.
 - La accesibilidad se mide con **axe-core**, no con un lector de pantalla real.
-- El **presupuesto global** de filas/celdas se valida antes de reservar cada
-  colección, no antes de reservar el documento: un documento que lo supera en
-  la última colección reserva las anteriores (~284 MB medidos). Es la única
-  limitación de memoria que queda abierta; está anotada en
-  `docs/registro-de-verificacion.md`.
+- El **presupuesto global** de filas/celdas se validaba antes de reservar cada
+  colección, no antes de reservar el documento: un documento que lo superaba en
+  la última colección reservaba las anteriores (~284 MB medidos). **Corregido
+  en `0.2.9`** con un pre-escaneo que no reserva nada (pico **50 MB**). Queda
+  ~1 KB de coste, con el presupuesto de tamaño en **70 KB**.
 - El caso real (CSN) depende de una fuente externa que **cambia**: el parser
   avisa y falla si la estructura cambia, pero no puede garantizarla.
 
@@ -117,6 +117,6 @@ Instalación limpia de `v0.2.9`: `npm ci` **rc=0** y `npm test`
 - **Publicar en PyPI** (requiere token de PyPI). En **npm** no se publica, por
   decisión tomada.
 
-**Deuda técnica anotada:** el presupuesto global de filas/celdas (H2), ya
-descrito en §6.
+**Deuda técnica:** ninguna abierta. El presupuesto global de filas/celdas (H2)
+se corrigió en `0.2.9` (pre-escaneo sin reserva, ~284 MB → 50 MB).
 
