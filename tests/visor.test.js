@@ -14,6 +14,7 @@ const assert = require("node:assert");
 const http = require("node:http");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
+const { siPocaRam } = require("./ram");
 
 const RAIZ = path.join(__dirname, "..");
 /* Puerto efímero: el SO asigna uno libre, para que ficheros de test que corren
@@ -114,7 +115,9 @@ test("visor: el parámetro no se usa para salir de la carpeta", async () => {
 
 /* Comprobación en un navegador real: el documento arranca dentro del sandbox
  * y, al no tener origen compartido, no puede tocar el documento del visor. */
-test("visor: el sandbox confina el documento (Chromium)", { skip: !process.env.BASE ? "sin servidor (BASE)" : false }, async () => {
+test("visor: el sandbox confina el documento (Chromium)",
+  { skip: !process.env.BASE ? "sin servidor (BASE)" : false, timeout: 120000 }, async (t) => {
+  if (siPocaRam(t, 400, "Chromium")) return;
   const pw = require("playwright");
   const browser = await pw.chromium.launch();
   try {

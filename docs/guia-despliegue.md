@@ -102,7 +102,7 @@ paquete queda bien enlazado si algún día se publica en el registro.
 | Concepto | Peso / tiempo |
 |---|---|
 | Runtime inline minificado | **64,4 KB** (codec 14,6 · core 28,8 · runtime 8,6 · transporte 7,8 · stream 2,4 · persist 2,3) |
-| Documento pequeño típico | 64–68 KB |
+| Documento pequeño típico | 64–70 KB |
 | Caso real (118.004 filas) | **3,36 MB** · gzip 2,47 MB · brotli 2,46 MB |
 | Apertura del caso real, Chromium (HTTP) | 12,2 s |
 | Apertura del caso real, Firefox (`file://`) | 10,8 s |

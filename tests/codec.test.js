@@ -4,6 +4,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const LWDCodec = require("../src/codec");
+/* Memoria: `siPocaRam` omite los tests que reservan cientos de MB si el sandbox
+ * no tiene margen (el kernel los mataría con SIGKILL). */
+const { siPocaRam } = require("./ram");
 
 const DEMOS = ["informe", "catalogo", "procedencia", "gobernanza"];
 
@@ -370,9 +373,10 @@ test("hostil: bytes sobrantes al final se rechazan", () => {
   assert.throws(() => LWDCodec.decodeColumnar(crudo(completo, aU8(0))), /sobrantes/);
 });
 
-test("hostil: una bomba gzip se rechaza sin inflar más de la cuenta (AUD-012 H3)", async () => {
+test("hostil: una bomba gzip se rechaza sin inflar más de la cuenta (AUD-012 H3)", async (t) => {
   // 300 MB de ceros comprimidos en ~300 KB: sin cota, `gunzipSync` reservaría
   // 300 MB antes de poder comprobar nada. La cota debe cortar antes.
+  if (siPocaRam(t, 250, "la bomba de 300 MB")) return;
   const zlib = require("node:zlib");
   const bomba = zlib.gzipSync(Buffer.alloc(300 * 1024 * 1024, 0));
   assert.ok(bomba.length < 1024 * 1024, "la bomba debe ser pequeña en disco");
@@ -437,8 +441,9 @@ test("hostil: el fallback DecompressionStream no materializa por encima del lím
   assert.equal(out[64 * 1024], 2);
 });
 
-test("hostil: leerLimitado cancela al superar el límite (AUD-013 H8)", async () => {
+test("hostil: leerLimitado cancela al superar el límite (AUD-013 H8)", async (t) => {
   // Un solo trozo por encima de `GZIP_MAX`: debe rechazarse sin devolver nada.
+  if (siPocaRam(t, 250, "el trozo de 256 MB")) return;
   const porEncima = GZIP_MAX_PRUEBA();
   const stream = new ReadableStream({
     start(c) { c.enqueue(porEncima); c.close(); }
@@ -465,21 +470,11 @@ test("hostil: la salida inflada usa buffer tipado, sin amplificación de memoria
   assert.equal(u8[u8.length - 1], 7);
 });
 
-/* Memoria disponible, como en `tools/validate.js`: en un host congestionado los
- * tests que inflan cientos de MB matan el proceso en lugar de fallar. Se omite
- * con constancia, igual que hace la suite de navegador. */
-function memoriaLibreMb() {
-  try {
-    const m = /MemAvailable:\s+(\d+)\s+kB/.exec(require("node:fs").readFileSync("/proc/meminfo", "utf8"));
-    if (m) return Math.floor(Number(m[1]) / 1024);
-  } catch (e) { /* fuera de Linux, no se limita */ }
-  return 99999;
-}
-
 test("hostil: un output justo por debajo del límite se infla; por encima, se rechaza (AUD-014 H14)",
-  { skip: memoriaLibreMb() < 1500 && "poca memoria libre (" + memoriaLibreMb() + " MB)" }, async () => {
+  async (t) => {
   // 256 MiB de ceros: el límite es `> GZIP_MAX`, así que exactamente en el
   // límite debe pasar; el bomber de 300 MB debe seguir cortando.
+  if (siPocaRam(t, 250, "el output de 256 MB")) return;
   const zlib = require("node:zlib");
   const enElLimite = Buffer.alloc(256 * 1024 * 1024, 0);
   const gzLimite = new Uint8Array(zlib.gzipSync(enElLimite));
@@ -545,7 +540,8 @@ test("hostil: ISIZE menor que la salida se rechaza al momento (AUD-017 H14-T02)"
 });
 
 test("hostil: ISIZE = GZIP_MAX con contenido válido se infla entero (AUD-017 H14-T04)",
-  { skip: memoriaLibreMb() < 1500 && "poca memoria libre (" + memoriaLibreMb() + " MB)" }, async () => {
+  async (t) => {
+    if (siPocaRam(t, 250, "el cuerpo de 256 MB")) return;
     const zlib = require("node:zlib");
     const G = 256 * 1024 * 1024; // GZIP_MAX
     const bueno = Buffer.from(zlib.gzipSync(Buffer.alloc(G - 1, 3)));
@@ -613,7 +609,10 @@ test("hostil: varias descompresiones simultáneas caben en el presupuesto (AUD-0
     "concurrente fuera de presupuesto: " + JSON.stringify(e));
 });
 
-test("hostil: la salida por encima del límite global no se materializa (AUD-017 H14-T10)", async () => {
+test("hostil: la salida por encima del límite global no se materializa (AUD-017 H14-T10)", async (t) => {
+  // El propio test construye el trozo de 256 MiB: sin margen, el pico del
+  // archivo (314 MB medidos) mata el proceso antes de poder comprobar nada.
+  if (siPocaRam(t, 250, "el trozo de 256 MB")) return;
   const porEncima = new Uint8Array(256 * 1024 * 1024 + 1);
   const stream = new ReadableStream({ start(c) { c.enqueue(porEncima); c.close(); } });
   LWDCodec.reiniciarRegistroInflado();

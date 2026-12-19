@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/DevPlusBTC/Live-Web-Doc/actions"><img src="https://github.com/DevPlusBTC/Live-Web-Doc/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="spec-v0.md"><img src="https://img.shields.io/badge/versi%C3%B3n-0.2.8-2563EB" alt="versión 0.2.8"></a>
+  <a href="spec-v0.md"><img src="https://img.shields.io/badge/versi%C3%B3n-0.2.9-2563EB" alt="versión 0.2.9"></a>
   <a href="spec-v0.md"><img src="https://img.shields.io/badge/spec-v0.2-0B1220" alt="spec v0.2"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT%20%2F%20CC--BY-34A853" alt="Licencia MIT / CC-BY"></a>
   <a href="https://github.com/DevPlusBTC/Live-Web-Doc/actions"><img src="https://img.shields.io/badge/tests-331%20passing-0F9D58" alt="331 tests"></a>
@@ -90,8 +90,8 @@ node tools/build-lwd.js examples/src/informe.json -o examples/informe.lwd
 
 # 3) Verificar la entrega
 npm install
-npm test                            # 207 tests
-npm run validate                    # 86 comprobaciones
+npm test                            # 331 tests
+npm run validate                    # 97 comprobaciones
 ```
 
 Ejemplos incluidos: `informe`, `catalogo`, `procedencia`, `gobernanza`, `red`
@@ -195,7 +195,7 @@ Medido con 5.000 filas × 7 columnas (Node 20):
 El runtime viaja inline (autocontenido) y el build lo minifica con `terser`
 (sólo dependencia de desarrollo): **66,5 KB** (codec 16,5 · core 28,8 ·
 runtime 8,6 · transporte 8,0 · stream 2,4 · persist 2,3). Un documento pequeño
-queda en 64–68 KB; el caso real (118.004 filas) en **3.373,0 KB** (gzip
+queda en 64–70 KB; el caso real (118.004 filas) en **3.373,0 KB** (gzip
 2.474,4 · brotli 2.459,9).
 
 ## Evidencia y verificación
@@ -204,7 +204,7 @@ Toda limitación declarada está comprobada; nada queda como enunciado.
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | **331 tests, 0 fallos** (327 en verde, 4 omitidos) |
+| `npm test` | **331 tests, 0 fallos** (329 en verde, 2 omitidos) |
 | e2e en navegador (Chromium 159, Firefox 159 y WebKit 2.48) | **44/44** en Chromium y WebKit; Firefox verificado por scripts |
 | `web-platform-tests` (`wpt/`) | **99 pruebas, 0 fallos** con **los dos harnesses** y en los tres motores |
 | Diferencial shim ↔ harness real de WPT | **25 casos, acuerdo** en los tres motores |
@@ -218,7 +218,7 @@ Toda limitación declarada está comprobada; nada queda como enunciado.
 | Benchmarks (`npm run benchmarks`) | 20.000 filas: `.lwd` **147,1 KB** vs 1.575 KB de HTML estático/JSON embebido |
 | Pentest ejecutado (`npm run pentest`) | **7 escenarios, 0 hallazgos nuevos** · gzip bomb de 1 GiB rechazada en 6 ms (0,2 MB de heap) |
 | Build de demos | byte-idéntico (dos pasadas) |
-| `npm pack --dry-run` | 160 ficheros · 11,2 MB desempaquetado · 6,6 MB tarball · 0 de `wpt/upstream` |
+| `npm pack --dry-run` | 188 ficheros · 11,4 MB desempaquetado · 6,6 MB tarball · 0 de `wpt/upstream` |
 
 Reproducir:
 

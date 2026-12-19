@@ -27,7 +27,7 @@ cerrado al nivel que puede cerrarse; lo demás es un encargo externo.
 |---|---|
 | «Vuelven los mismos issues» | Cada ronda **profundiza** el anterior: H8 profundiza H3, H9 profundiza H5, H10 profundiza H4. No son regresiones. |
 | `validate` a veces omite el e2e | Es **deliberado**: con <1,2 GB libres se omite la suite de navegador y se deja constancia. En la CI corre. |
-| `npm test` omite un test (3 omitidos) | El test que infla 256 MiB se omite con <1,5 GB libres porque recibía **SIGKILL** (OOM). En la CI corre. |
+| `npm test` omite tests | Es **deliberado** y con constancia: `tests/ram.js` omite en tiempo de ejecución los tests que reservan cientos de MB si no hay margen, porque el kernel los mataba con **SIGKILL**. Con RAM normal corren (331 · 329 · 0 · 2). |
 | El commit de merge sale `E` en `%G?` local | Lo firma **GitHub**, no tu clave: local no la conoce. En GitHub dice `verified: true`. |
 | Commits antiguos sin firma (`%G?` = `N`) | La firma se activó en `1b3c0ec`. **La historia no se firma retroactivamente.** |
 | El manifiesto no verifica el contenido externo | Es **alcance declarado**: huella la URL y los atributos (incluido `<base>` y `preload`), no el contenido, porque no descarga lo externo. Está en `docs/api.md`. |
@@ -64,6 +64,9 @@ Es lo único que mueve el veredicto. Por orden:
 4. **El anti-replay** con mensajes concurrentes y ciphertexts no autenticados.
 5. **Instalación limpia** (ya superada una vez; conviene repetirla): `git clone` +
    `npm ci` + `npm test` + `npm run build:examples`.
+6. **Memoria de la descompresión en Chromium, medida**: el pentest (escenario H)
+   sirve un `.lwd` con una bomba de 300 MB y el códec inline, y mide el pico RSS
+   del proceso (**132 MB**) y el heap JS (**0,0 MB**) con rechazo en 6 ms.
 
 ## 5. Cómo reproducir
 
@@ -71,7 +74,7 @@ Es lo único que mueve el veredicto. Por orden:
 git clone https://github.com/DevPlusBTC/Live-Web-Doc.git
 cd Live-Web-Doc
 npm ci
-npm test                 # 296 tests
+npm test                 # 331 tests
 npm run validate         # 97 comprobaciones
 npm run build:examples   # idempotente
 npm run audit            # 118 + 12 + 33 + 26 casos
@@ -79,14 +82,41 @@ npm run audit:a11y       # 0 violaciones WCAG 2.2 AA
 npm run cross:check      # 1107 operaciones JS↔Python
 ```
 
-Cifras a fecha de hoy: `npm test` **296/0** · `validate` **97/0** · auditorías
-**118+12+33+26/0** · a11y **0 violaciones** · e2e **45/45** (Chromium y WebKit) ·
-`cross:check` **1107/0** · `agent:check` **11/11** · runtime **66,5 KB** (presupuesto 68 KB).
+Cifras a fecha de hoy (`0.2.9`, 2026-12-18): `npm test` **331 · 329 · 0 fallos ·
+2 omitidos** · `validate` **97/0** · auditorías **118+12+33+26/0** · a11y
+**0 violaciones** · e2e **45/45** (Chromium) · `cross:check` **1107/0** ·
+`python:test` **45 OK** · `agent:check` **11/11** · `fuzz` **7687/0** ·
+`pentest` **0 hallazgos** · runtime **69,3 KB** (presupuesto 70 KB).
+Instalación limpia de `v0.2.9`: `npm ci` **rc=0** y `npm test`
+**331 · 327 · 0 · 4** (los 4 omisos son ambientales, no de RAM).
 
 ## 6. Limitaciones que asumimos
 
 - La CI es evidencia del repositorio, **no** una ejecución del auditor.
 - La revisión de código no sustituye un pentest.
 - La accesibilidad se mide con **axe-core**, no con un lector de pantalla real.
+- El **presupuesto global** de filas/celdas se validaba antes de reservar cada
+  colección, no antes de reservar el documento: un documento que lo superaba en
+  la última colección reservaba las anteriores (~284 MB medidos). **Corregido
+  en `0.2.9`** con un pre-escaneo que no reserva nada (pico **50 MB**). Queda
+  ~1 KB de coste, con el presupuesto de tamaño en **70 KB**.
 - El caso real (CSN) depende de una fuente externa que **cambia**: el parser
   avisa y falla si la estructura cambia, pero no puede garantizarla.
+
+## 7. Pendientes reales a `0.2.9` (sin maquillaje)
+
+**No se pueden cerrar desde el código** (requieren credenciales o personas):
+
+- **Revocar los tokens de GitHub.** El 3º sigue activo; el 4º y el 5º se borraron
+  del disco con `shred -u` y siguen sin revocar. Es el pendiente más urgente.
+- **Abrir el PR de `0.2.9`** y comprobar la **CI de `cbdffac`** (`a356909` y
+  `18d992e` están 5/5).
+- **Pentester externo e independiente** (el pliego lo pide).
+- **Evaluación humana** de accesibilidad/UX: requiere 2–4 personas; el protocolo
+  está en `docs/evaluacion-humana-a11y-ux.md`.
+- **Publicar en PyPI** (requiere token de PyPI). En **npm** no se publica, por
+  decisión tomada.
+
+**Deuda técnica:** ninguna abierta. El presupuesto global de filas/celdas (H2)
+se corrigió en `0.2.9` (pre-escaneo sin reserva, ~284 MB → 50 MB).
+

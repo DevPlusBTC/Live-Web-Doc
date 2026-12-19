@@ -503,6 +503,55 @@
 
   /* ---------------- Decodificación ---------------- */
 
+  /* Recorre una columna **sin reservar nada** (sólo para el pre-escaneo de los
+   * presupuestos globales, AUD-012 H2). No valida límites: el `Reader` lanza si
+   * una longitud no cabe en el buffer, y el bucle principal los valida igual.
+   * Devuelve false si la codificación no se puede saltar con seguridad. */
+  function saltarColumna(r, nRows, type, enc) {
+    var bm = r.bytes(bitsCount(nRows)), nn = 0, i;
+    for (i = 0; i < nRows; i++) if (!isNullBit(bm, i)) nn++;
+    if (enc === E_PLAIN) {
+      if (type === T_BOOL) r.bytes(nn);
+      else if (type === T_INT32) r.bytes(nn * 4);
+      else if (type === T_FLOAT64) r.bytes(nn * 8);
+      else if (type === T_STRING || type === T_JSON) { for (i = 0; i < nn; i++) r.bytes(r.u32()); }
+      else return false;
+    } else if (enc === E_DICT) {
+      if (type !== T_STRING) return false;
+      var nd = r.u32(); for (i = 0; i < nd; i++) r.bytes(r.u16());
+      for (i = 0; i < nn; i++) r.varint();
+    } else if (enc === E_DELTA) {
+      if (type !== T_INT32) return false;
+      for (i = 0; i < nn; i++) r.svarint();
+    } else if (enc === E_RLE) {
+      if (type !== T_BOOL) return false;
+      var nr = r.u32(); for (i = 0; i < nr; i++) { r.u8(); r.varint(); }
+    } else return false;
+    return true;
+  }
+
+  /* Suma las filas y las celdas **declaradas** sin reservar nada, para poder
+   * rechazar el presupuesto global antes de materializar columnas. */
+  function preescanearGlobales(buffer) {
+    try {
+      var r = new Reader(buffer), c, f;
+      if (r.ascii(5) !== MAGIC || r.u8() !== VERSION) return null;
+      var nCols = r.u32(), filas = 0, celdas = 0;
+      for (c = 0; c < nCols; c++) {
+        r.ascii(r.u16());
+        var nr = r.u32(), nf = r.u16();
+        filas += nr;
+        celdas += nr * nf;
+        for (f = 0; f < nf; f++) {
+          r.ascii(r.u16());
+          var ty = r.u8();
+          if (ty !== T_NULL && !saltarColumna(r, nr, ty, r.u8())) return null;
+        }
+      }
+      return { filas: filas, celdas: celdas };
+    } catch (e) { return null; }
+  }
+
   function decodeColumnar(buffer, limitesExtra) {
     var lim = mezclarLimites(limitesExtra);
     var r = new Reader(new Uint8Array(buffer), lim);
@@ -517,6 +566,18 @@
     // Presupuestos **globales** del documento (AUD-012 H2). Se acumulan al leer
     // cada cabecera y se comprueban antes de reservar nada.
     var filasTotal = 0, celdasTotal = 0;
+    /* Pre-escaneo: si se puede, el presupuesto global se rechaza **antes** de
+     * reservar nada. Sin él, un documento que supera el total en la última
+     * colección ya materializó las anteriores (~284 MB medidos). */
+    var pre = preescanearGlobales(new Uint8Array(buffer));
+    if (pre) {
+      if (pre.filas > lim.filasTotal) {
+        err("el documento supera el presupuesto global de filas (" + lim.filasTotal + ")");
+      }
+      if (pre.celdas > lim.celdasTotal) {
+        err("el documento supera el presupuesto global de celdas (" + lim.celdasTotal + ")");
+      }
+    }
     for (var c = 0; c < nCols; c++) {
       var nameLen = r.u16();
       if (nameLen > lim.nombre) err("nombre de colección demasiado largo");

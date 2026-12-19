@@ -29,7 +29,10 @@ function ejecutar(cmd, opts) {
   opts = opts || {};
   const entorno = Object.assign({}, process.env, opts.env || {});
   try {
-    const out = cp.execSync(cmd, { cwd: RAIZ, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 600000, env: entorno });
+    /* 20 min: la suite puede esperar a que el sandbox libere RAM antes de
+     * arrancar cada archivo (`tools/test.js`), y en CI los tres navegadores y
+     * el documento grande necesitan su tiempo. */
+    const out = cp.execSync(cmd, { cwd: RAIZ, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 1200000, env: entorno });
     return { code: 0, out };
   } catch (e) {
     return { code: e.status == null ? 1 : e.status, out: String(e.stdout || "") + String(e.stderr || "") };
@@ -45,6 +48,8 @@ ok("npm test pasa", r.code === 0 && m && m[3] === "0", m ? `tests ${m[1]}, pass 
 /* AUD-018: cuando la suite falla, el resumen solo dice cuántos fallan; sin el
  * nombre del test el gate no es diagnosticable. Se anotan los `not ok`. */
 if (r.code !== 0 || (m && m[3] !== "0")) {
+  const volcado = path.join(require("os").tmpdir(), "validate-npm-test.log");
+  try { fs.writeFileSync(volcado, r.out); console.log("salida completa de `npm test` en " + volcado); } catch (e) { /* sin tmp */ }
   const rotos = r.out.split("\n").filter((l) => /^\s*not ok\b/.test(l)).slice(0, 10);
   if (rotos.length) console.log("tests fallidos:\n  " + rotos.join("\n  "));
   else console.log("sin líneas 'not ok' (¿fallo del runner?). Últimas líneas:\n  " + r.out.trim().split("\n").slice(-8).join("\n  "));

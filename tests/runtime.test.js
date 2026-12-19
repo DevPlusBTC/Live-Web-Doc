@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const os = require("node:os");
 const { build } = require("../tools/build-lwd.js");
+const { siPocaRam } = require("./ram");
 
 let JSDOM;
 try {
@@ -90,7 +91,10 @@ test("runtime: el documento de procedencia muestra linaje y contrato", { skip: !
   assert.ok(d.querySelectorAll("#tabla-metricas tbody tr").length >= 5);
 });
 
-test("capabilities: el documento declara red y cifrado", async () => {
+test("capabilities: el documento declara red y cifrado", { timeout: 120000 }, async (t) => {
+  // Chromium necesita un colchón de RAM: sin él no arranca y el test se cuelga
+  // hasta el timeout del runner, o el kernel lo mata con SIGKILL.
+  if (siPocaRam(t, 400, "Chromium")) return;
   const navegador = require("playwright").chromium;
   const b = await navegador.launch();
   const p = await b.newPage();

@@ -12,9 +12,10 @@ Las herramientas automáticas ya corren en CI y dan verde: `npm run audit:a11y`
 (9 casos) y los e2e de teclado, semántica y regiones vivas en Chromium. Este
 protocolo cubre lo que axe no puede ver.
 
-**Cobertura automatizable ejecutada en `cierra-aud-018` (2026-12-18):**
-`npm test` 331/0 (4 omitidos) · `npm run audit:a11y` 0 violaciones ·
-`node tests/browser.test.js` **45/45** en Chromium · `npm run wpt` 99/0.
+**Cobertura automatizable ejecutada en `arregla-caida-ci-029` (`0.2.9`,
+2026-12-18):** `npm test` **331 · 329 · 0 fallos · 2 omitidos** · `npm run
+audit:a11y` **0 violaciones** · `node tests/browser.test.js` **45/45** en Chromium
+· `npm run wpt` **99/0** · `npm run validate` **97/0**.
 Lo que **no** puede automatizarse: las tareas 1, 3, 5, 6, 7, 8 y 10 con personas
 reales, y el SUS.
 
