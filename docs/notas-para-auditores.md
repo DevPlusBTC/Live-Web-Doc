@@ -117,6 +117,10 @@ Instalación limpia de `v0.2.9`: `npm ci` **rc=0** y `npm test`
 - **Publicar en PyPI** (requiere token de PyPI). En **npm** no se publica, por
   decisión tomada.
 
-**Deuda técnica:** ninguna abierta. El presupuesto global de filas/celdas (H2)
+**AUD-019 (segunda revisión adversarial):** tres hallazgos — symlink en
+`fileHub`, `__proto__` en la fusión CRDT y `offset`/`limit` 0 — corregidos y
+cerrados con regresión y con tres escenarios nuevos de pentest (J, K, L). El
+pentest pasó de 9 a **12 escenarios** y la medición de memoria a tres motores con
+25 repeticiones. **Deuda técnica:** ninguna abierta. El presupuesto global de filas/celdas (H2)
 se corrigió en `0.2.9` (pre-escaneo sin reserva, ~284 MB → 50 MB).
 

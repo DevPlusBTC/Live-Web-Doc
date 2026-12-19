@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/DevPlusBTC/Live-Web-Doc/actions"><img src="https://github.com/DevPlusBTC/Live-Web-Doc/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="spec-v0.md"><img src="https://img.shields.io/badge/versi%C3%B3n-0.2.9-2563EB" alt="versión 0.2.9"></a>
+  <a href="spec-v0.md"><img src="https://img.shields.io/badge/versi%C3%B3n-0.2.10-2563EB" alt="versión 0.2.10"></a>
   <a href="spec-v0.md"><img src="https://img.shields.io/badge/spec-v0.2-0B1220" alt="spec v0.2"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT%20%2F%20CC--BY-34A853" alt="Licencia MIT / CC-BY"></a>
   <a href="https://github.com/DevPlusBTC/Live-Web-Doc/actions"><img src="https://img.shields.io/badge/tests-331%20passing-0F9D58" alt="331 tests"></a>
@@ -204,7 +204,7 @@ Toda limitación declarada está comprobada; nada queda como enunciado.
 
 | Comprobación | Resultado |
 |---|---|
-| `npm test` | **331 tests, 0 fallos** (329 en verde, 2 omitidos) |
+| `npm test` | **340 tests, 0 fallos** (338 en verde, 2 omitidos) |
 | e2e en navegador (Chromium 159, Firefox 159 y WebKit 2.48) | **44/44** en Chromium y WebKit; Firefox verificado por scripts |
 | `web-platform-tests` (`wpt/`) | **99 pruebas, 0 fallos** con **los dos harnesses** y en los tres motores |
 | Diferencial shim ↔ harness real de WPT | **25 casos, acuerdo** en los tres motores |

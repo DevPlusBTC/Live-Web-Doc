@@ -243,13 +243,35 @@
 
     /* AUD-018 (P1-1): confinamiento en profundidad. `idSeguro` filtra los pares;
      * aquí se comprueba además que la ruta resultante **sigue dentro de `dir`**.
-     * Si alguna de las dos defensas se relaja, la otra sigue en pie. */
+     * Si alguna de las dos defensas se relaja, la otra sigue en pie.
+     *
+     * AUD-019-01: el confinamiento textual no basta. `writeFileSync` **sigue los
+     * enlaces simbólicos** que ya existan en la ruta, de modo que un par con
+     * acceso de escritura a la carpeta podía apuntar `lwd-<id>.lwd.json` a un
+     * fichero ajeno y el estado se escribía fuera. Ahora:
+     *   - se rechaza cualquier ruta que sea un enlace (lectura y escritura);
+     *   - se escribe en un temporal del mismo directorio y se renombra, que es
+     *     atómico y **no** sigue el enlace de destino. */
+    function esEnlace(ruta) {
+      try { return fs.lstatSync(ruta).isSymbolicLink(); } catch (e) { return false; }
+    }
     function ficheroDe(id) {
       var ruta = path.resolve(dir, "lwd-" + id + ".lwd.json");
       if (path.dirname(ruta) !== dirReal) {
         throw new Error("fileHub: identidad fuera del directorio ('" + id + "').");
       }
+      if (esEnlace(ruta)) {
+        throw new Error("fileHub: la ruta es un enlace simbólico ('" + id + "').");
+      }
       return ruta;
+    }
+    /* Escritura atómica y sin seguir enlaces: el temporal vive en el mismo
+     * directorio (confinado) y `rename` sustituye el enlace en vez de atravesarlo. */
+    function escribirAtomico(ruta, datos) {
+      var tmp = ruta + ".tmp-" + process.pid + "-" + Math.random().toString(36).slice(2);
+      fs.writeFileSync(tmp, datos, "utf8");
+      try { fs.renameSync(tmp, ruta); }
+      catch (e) { try { fs.unlinkSync(tmp); } catch (x) { /* noop */ } throw e; }
     }
 
     function emitir() {
@@ -264,9 +286,9 @@
          * es una trayectoria, se informa del error en vez de escribir fuera. */
         if (!idSeguro(doc.nodeId)) throw new Error("fileHub: nodeId no es una identidad segura ('" + doc.nodeId + "').");
         fs.mkdirSync(dir, { recursive: true });
-        fs.writeFileSync(ficheroDe(doc.nodeId), JSON.stringify(st), "utf8");
+        escribirAtomico(ficheroDe(doc.nodeId), JSON.stringify(st));
         // Marca de vida: permite pares pasivos que sólo leen.
-        fs.writeFileSync(path.join(dir, "peers.json"), JSON.stringify({ nodeId: doc.nodeId, at: Date.now() }), "utf8");
+        escribirAtomico(path.join(dir, "peers.json"), JSON.stringify({ nodeId: doc.nodeId, at: Date.now() }));
       } catch (e) { estado.error = e && e.message ? e.message : String(e); }
     }
 

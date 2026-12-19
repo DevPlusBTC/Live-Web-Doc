@@ -164,8 +164,8 @@ def parse_html(document: str) -> dict[str, Any]:
         name = attrs.get("name") or d.get("name")
         if not name:
             raise ValueError("LiveWebDoc: <lwd-view> sin 'name'.")
-        # Se replica la forma del runtime de referencia: los valores falsos se
-        # normalizan a ``null`` (``offset: 0`` y ``limit: 0`` se pierden aquí).
+        # AUD-019-03: antes ``or None`` convertía el 0 en ``null`` y se perdía.
+        # Un 0 es un valor válido («desde el principio» / «sin límite»).
         views.append({
             "name": name,
             "description": attrs.get("description") or d.get("description") or "",
@@ -176,8 +176,8 @@ def parse_html(document: str) -> dict[str, Any]:
             "where": d.get("where") or None,
             "groupBy": d.get("groupBy") or None,
             "orderBy": d.get("orderBy") or None,
-            "offset": d.get("offset") or None,
-            "limit": d.get("limit") or None,
+            "offset": d.get("offset") if d.get("offset") is not None else None,
+            "limit": d.get("limit") if d.get("limit") is not None else None,
             "parameters": d.get("parameters") or [],
             "returns": d.get("returns") or None,
             "target": attrs.get("target") or d.get("target") or None,

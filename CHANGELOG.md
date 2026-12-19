@@ -4,6 +4,45 @@ Formato inspirado en [Keep a Changelog](https://keepachangelog.com/). Versionado
 semántico: la **versión de documento** (`meta.version`) evoluciona con la spec;
 la **versión de códec** (`LWD2C` byte) sólo cambia si el binario es incompatible.
 
+## [0.2.10] — 2026-12-19
+
+Cierra la **segunda revisión adversarial (AUD-019)**, que encontró tres fallos
+nuevos sobre `v0.2.9`. No cambia el binario (`LWD2C`) ni la versión de documento
+(`meta.version` 0.2) y no añade funcionalidades.
+
+### Corregido
+
+- **AUD-019-01 (P1) — `fileHub` seguía los enlaces simbólicos.** Con
+  `lwd-<id>.lwd.json` apuntando a un fichero ajeno, `writeFileSync` **atravesaba
+  el enlace** y el estado se escribía fuera del directorio (reproducido: el
+  fichero exterior quedaba sobrescrito). Ahora la ruta enlazada se **rechaza**
+  (lectura y escritura) y la escritura es **atómica** (temporal en el mismo
+  directorio + `rename`, que no sigue el enlace de destino).
+- **AUD-019-02 (P1) — la fusión CRDT perdía un campo `__proto__`.**
+  `mergeCrdtRow` asignaba `row[f] = v` sobre un objeto normal: con
+  `f = "__proto__"` eso no crea la clave (cambia el prototipo o se ignora). Se
+  define ahora con `Object.defineProperty` (`ponerCampo`), igual que ya hacía
+  `mergeRow` y `deepClone`.
+- **AUD-019-03 (P2) — `offset: 0` y `limit: 0` se convertían en `null`.**
+  `def.offset || null` (JS) y `d.get("offset") or None` (Python) descartaban el
+  cero, que es un valor válido («desde el principio» / «sin límite»). Ahora se
+  conserva el 0 y sólo la ausencia es `null`.
+
+### Pentest ampliado (12 escenarios, A–L)
+
+- **H** mide la memoria en **tres motores** (Chromium, Firefox y WebKit, con
+  reintento si un motor no arranca) y con **25 repeticiones** y muestreo de
+  15 ms: el muestreo anterior (200 ms) no capturaba un rechazo de 6 ms.
+- **J**, **K** y **L** atacan los tres hallazgos nuevos: symlink en `fileHub`,
+  `__proto__` en la fusión CRDT y `offset`/`limit` 0 en los dos parseadores.
+
+### Verificación
+
+`npm test` **340 · 338 · 0 fallos · 2 omitidos** · `validate` **97/0** ·
+`python:test` **45 OK** · `cross:check` **1107/0** · `audit` **189/0** ·
+`fuzz` **7687/0** · `pentest` **12 escenarios, 0 hallazgos** · `size-budget`
+**70 KB**. Las demos se regeneran (el runtime cambió).
+
 ## [0.2.9] — 2026-12-18
 
 No cambia el binario (`LWD2C`) ni la versión de documento (`meta.version` 0.2) y

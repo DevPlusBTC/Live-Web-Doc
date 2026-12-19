@@ -179,8 +179,10 @@
         where: def.where || null,
         groupBy: def.groupBy || null,
         orderBy: def.orderBy || null,
-        offset: def.offset || null,
-        limit: def.limit || null,
+        /* AUD-019-03: `||` convertía el 0 en `null`. Un 0 es un valor válido
+         * («desde el principio» / «sin límite»), así que se conserva. */
+        offset: def.offset != null ? def.offset : null,
+        limit: def.limit != null ? def.limit : null,
         parameters: def.parameters || [],
         returns: def.returns || null,
         target: viewEl.getAttribute("target") || def.target || null,

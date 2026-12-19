@@ -1108,3 +1108,37 @@ un documento que lo supera en la **última** reservaba las anteriores: el test
 celdas sin reservar) y rechaza el documento antes de materializar nada: el pico
 baja a **50 MB**. Los dos tests ya no llevan `siPocaRam`. Coste: ~1 KB de
 runtime; el presupuesto de tamaño sube de 68 a **70 KB** (69,3 KB reales).
+
+## AUD-019 — segunda revisión adversarial (2026-12-19)
+
+**Veredicto del revisor: NO APROBADA** sobre `v0.2.9`, con tres hallazgos. Los
+tres se **reproducen antes de corregir** (evidencia «falla antes» en
+`/home/user/repro019.js`, `/home/user/repro2.js`, `/home/user/repro-hub.js`).
+
+| ID | Severidad | Hallazgo | Corrección | Regresión |
+|---|---|---|---|---|
+| AUD-019-01 | P1 | `fileHub` seguía un **symlink** y escribía fuera (`writeFileSync` atraviesa el enlace) | rechazo de rutas enlazadas + escritura atómica (temporal + `rename`) | `tests/aud019.test.js` (2) + pentest **J** |
+| AUD-019-02 | P1 | la fusión CRDT perdía un campo `__proto__` (`row[f] = v` sobre objeto normal) | `ponerCampo` con `defineProperty` en `mergeCrdtRow` | `tests/aud019.test.js` (2) + pentest **K** |
+| AUD-019-03 | P2 | `offset: 0` y `limit: 0` se convertían en `null` (`\|\|`, `or None`) | `!= null` / `is not None` | `tests/aud019.test.js` (4) + `parser-diferencial` (1) + pentest **L** |
+
+**Limitaciones del pentest señaladas y corregidas:**
+
+- El muestreo de RSS era de 200 ms para un rechazo de ~6 ms: no demostraba el
+  pico. Ahora **25 repeticiones** con muestreo de **15 ms** por motor.
+- Sólo se medía en Chromium. Ahora se mide en **Chromium, Firefox y WebKit**
+  (Firefox se omite en el sandbox si no arranca; se anota).
+
+**Verificación de `0.2.10`:**
+
+| Comprobación | Resultado |
+|---|---|
+| `npm test` | **340 · 338 · 0 fallos · 2 omitidos** |
+| `npm run validate` | **97 comprobaciones, 0 fallos** |
+| `npm run python:test` | **45 OK** |
+| `npm run cross:check` | **1107 operaciones, 0 diferencias** |
+| `npm run audit` | **189 casos, 0 fallos** |
+| `node tools/fuzz.js --semilla=20261216` | **7687 casos, 0 fallos** |
+| `npm run pentest` | **12 escenarios (A–L), 0 hallazgos** |
+| `node tools/size-budget.js` | **dentro de 70 KB** |
+| `npm run build:examples` | byte-idéntico |
+

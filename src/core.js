@@ -218,10 +218,20 @@
    * Fusiona una fila entre dos réplicas, campo a campo.
    * Devuelve la fila resultante, sus estampas y si está viva.
    */
+  /* Define una clave **como propiedad propia**, sin pasar por el setter de
+   * `__proto__`. AUD-019-02: `row["__proto__"] = v` sobre un objeto normal no
+   * crea la clave (cambia el prototipo o se ignora), así que un campo llamado
+   * `__proto__` se perdía en la fusión. */
+  function ponerCampo(obj, clave, valor) {
+    Object.defineProperty(obj, clave, {
+      value: valor, enumerable: true, configurable: true, writable: true
+    });
+  }
+
   function mergeCrdtRow(rowA, staA, rowB, staB) {
     var campos = {};
-    if (rowA) Object.keys(rowA).forEach(function (f) { campos[f] = true; });
-    if (rowB) Object.keys(rowB).forEach(function (f) { campos[f] = true; });
+    if (rowA) Object.keys(rowA).forEach(function (f) { ponerCampo(campos, f, true); });
+    if (rowB) Object.keys(rowB).forEach(function (f) { ponerCampo(campos, f, true); });
 
     var stamps = {};
     var row = {};
@@ -229,8 +239,8 @@
       var sa = staA && staA.fields[f];
       var sb = staB && staB.fields[f];
       var c = cmpStamp(sa, sb);
-      if (c >= 0 && rowA && rowA[f] !== undefined) { row[f] = rowA[f]; stamps[f] = sa; }
-      else if (rowB && rowB[f] !== undefined) { row[f] = rowB[f]; stamps[f] = sb; }
+      if (c >= 0 && rowA && rowA[f] !== undefined) { ponerCampo(row, f, rowA[f]); ponerCampo(stamps, f, sa); }
+      else if (rowB && rowB[f] !== undefined) { ponerCampo(row, f, rowB[f]); ponerCampo(stamps, f, sb); }
     });
 
     var del = maxStamp(staA && staA.del, staB && staB.del) || null;

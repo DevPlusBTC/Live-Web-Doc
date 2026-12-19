@@ -92,3 +92,14 @@ test("AUD-018 P2: el parser de Python coincide con el runtime en HTML real", { s
   }
   assert.equal(diferencias, 0, "ningún caso debe rechazar: " + diferencias);
 });
+
+test("AUD-019-03: el cero de offset/limit no se normaliza a null", { skip: !JSDOM }, async () => {
+  const js = await parseJS(CASOS.viewCero);
+  const py = await parsePy(CASOS.viewCero);
+  assert.equal(js.ok, true);
+  assert.equal(py.ok, true);
+  assert.equal(js.data.views[0].offset, 0, "JS convirtió offset 0 en " + JSON.stringify(js.data.views[0].offset));
+  assert.equal(js.data.views[0].limit, 0, "JS convirtió limit 0 en " + JSON.stringify(js.data.views[0].limit));
+  assert.equal(py.data.views[0].offset, 0, "Python convirtió offset 0 en " + JSON.stringify(py.data.views[0].offset));
+  assert.equal(py.data.views[0].limit, 0, "Python convirtió limit 0 en " + JSON.stringify(py.data.views[0].limit));
+});
