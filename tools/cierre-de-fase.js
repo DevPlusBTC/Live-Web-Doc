@@ -39,12 +39,13 @@ function ejecutar(cmd, opts) {
   const cwd = opts.cwd || RAIZ;
   const entorno = Object.assign({}, process.env, opts.env || {});
   const timeout = opts.timeout || 1200000;
-  try {
-    const out = cp.execSync(cmd, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout, env: entorno });
-    return { code: 0, out };
-  } catch (e) {
-    return { code: e.status == null ? 1 : e.status, out: String(e.stdout || "") + String(e.stderr || "") };
-  }
+  /* spawnSync con shell: los chequeos usan `&&`, `|` y bucles, y el resultado
+   * de las suites (p. ej. `unittest`) llega por **stderr**: hay que leerlo. */
+  const r = cp.spawnSync(cmd, {
+    cwd: cwd, encoding: "utf8", timeout: timeout, env: entorno, shell: true,
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  return { code: r.status == null ? 1 : r.status, out: String(r.stdout || "") + String(r.stderr || "") };
 }
 function leer(p) { return fs.readFileSync(path.join(RAIZ, p), "utf8"); }
 function sha(p) {
