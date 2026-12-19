@@ -374,7 +374,7 @@ pública es 0.2** (no hay migración desde ninguna versión anterior).
 
 ## Estado al cierre de `0.2.9` (2026-12-18)
 
-**`main` = `8a8e590`** (protegida, 5 checks) · **tag `v0.2.9`** → `c118f30` ·
+**`main` = `31cb14c`** (protegida, 5 checks; el código de `v0.2.9` es `8a8e590`, y `31cb14c` sólo añade constancia) · **tag `v0.2.9`** → `c118f30` ·
 **Release `488721984`** (<https://github.com/DevPlusBTC/Live-Web-Doc/releases/tag/v0.2.9>).
 
 **Cobertura de AUD-019** (criterios de AUD-018):
