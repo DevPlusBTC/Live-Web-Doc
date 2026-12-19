@@ -82,6 +82,10 @@ el e2e de Chromium ejecutado) · `python:test` **45 OK** · `cross:check` **1107
 Pico del proceso de `tests/codec.test.js`: **606 MB** con los tests pesados
 ejecutándose; el sandbox tiene ahora ~1,2 GB libres.
 
+**Publicado:** `main` = `8a8e590` (PR #19, CI **5/5**), tag `v0.2.9` → `c118f30`
+y Release `488721984`. Instalación limpia del tag: `npm ci` **rc=0** y
+`npm test` **331 · 327 · 0 · 4**.
+
 ## [0.2.8] — 2026-12-18
 
 Cierra la **octava revisión externa (AUD-018)**, veredicto *no aprobada*: tres
