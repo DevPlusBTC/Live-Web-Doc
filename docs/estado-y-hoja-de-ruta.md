@@ -202,7 +202,7 @@ hace que el gate imprima las líneas `not ok`; la CI en `a356909` está **5/5**.
 Artefactos verificados localmente: `livewebdoc-0.2.8.tgz` (npm pack,
 6.870.112 B) y `lwdpy-0.2.8-py3-none-any.whl` + `lwdpy-0.2.8.tar.gz`
 (`twine check` PASSED). `npm test` **331 · 327 · 0 fallos** (3 pasadas
-locales) · `validate` **97/0** · presupuesto **68,0 KB / 68 KB**. Siguen sin
+locales) · `validate` **97/0** · presupuesto **69,3 KB / 70 KB**. Siguen sin
 publicarse en npm (decisión tomada) y en PyPI (pendiente de token).
 
 **`0.2.7`** cierra la **segunda vuelta de AUD-017**: el auditor aceptó que el

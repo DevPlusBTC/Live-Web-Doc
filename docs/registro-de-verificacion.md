@@ -1088,7 +1088,7 @@ trozos de 256 MiB, los dos presupuestos globales).
 | `npm run audit:a11y` | **0 violaciones** WCAG 2.2 AA |
 | `node tools/fuzz.js --semilla=20261216` | **7687 casos, 0 fallos** |
 | `npm run pentest` | **0 hallazgos nuevos** · 9 escenarios (A–I) |
-| `node tools/size-budget.js` | **68,0 KB / 68 KB** |
+| `node tools/size-budget.js` | **69,3 KB / 70 KB** |
 | Instalación limpia de `v0.2.9` (`npm ci` + `npm test`) | `npm ci` **rc=0** (0 `ENOSPC`) · `npm test` **331 · 327 · 0 · 4** |
 
 **Instalación limpia de `v0.2.9`.** Clon de `arregla-caida-ci-029` (`d7a37aa`) en
@@ -1098,11 +1098,11 @@ cuatro omisos son ambientales, no de RAM: dos de `caso-sismos` (no está la
 caché `datasets/csn/`), uno de `stream` (`BroadcastChannel` ausente en
 `node:test`) y el visor (no hay servidor en `BASE`).
 
-**Observación para el auditor (deuda anotada, no un fallo nuevo).** El
-presupuesto global de filas/celdas (`AUD-012 H2`) se valida al inicio de cada
-colección y **antes de reservar esa colección**. Un documento que lo supera en
-la última colección, por tanto, reserva las anteriores: el test «presupuesto
-global de filas» construye 3 × 1.500.000 filas y se quedó en **284 MB** de RSS
-antes de rechazar. La corrección completa exigiría un pre-escaneo de cabeceras
-que no reserve nada; hasta entonces, esos dos tests se omiten sin margen de RAM
-(`siPocaRam`) y la limitación queda escrita aquí.
+**Deuda del presupuesto global (`AUD-012 H2`) — corregida en `0.2.9`.** El
+presupuesto global se validaba antes de reservar **cada** colección, de modo que
+un documento que lo supera en la **última** reservaba las anteriores: el test
+«presupuesto global de filas» se quedó en **284 MB** de RSS antes de rechazar.
+`decodeColumnar` hace ahora un **pre-escaneo** (recorre cabeceras y suma filas y
+celdas sin reservar) y rechaza el documento antes de materializar nada: el pico
+baja a **50 MB**. Los dos tests ya no llevan `siPocaRam`. Coste: ~1 KB de
+runtime; el presupuesto de tamaño sube de 68 a **70 KB** (69,3 KB reales).

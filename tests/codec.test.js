@@ -303,10 +303,7 @@ function cabeceras(nCols, nRows, nFields) {
   return partes;
 }
 
-test("hostil: el presupuesto global de filas se aplica al documento, no a cada colección", (t) => {
-  // Construir las filas declaradas reserva cientos de MB antes de que el
-  // presupuesto global las rechace: sin margen, el proceso muere (AUD-018).
-  if (siPocaRam(t, 250, "las 4,5 M de filas declaradas")) return;
+test("hostil: el presupuesto global de filas se aplica al documento, no a cada colección", () => {
   // 3 colecciones de 1.500.000 filas: cada una pasa `filas` (2 M), pero juntas
   // suman 4.500.000, por encima de `filasTotal` (4 M). AUD-012 (H2): sin
   // límite global, el documento entero se reserva sin cota agregada.
@@ -316,10 +313,7 @@ test("hostil: el presupuesto global de filas se aplica al documento, no a cada c
     /presupuesto global de filas/);
 });
 
-test("hostil: el presupuesto global de celdas se aplica al documento", (t) => {
-  // Construir las filas declaradas reserva cientos de MB antes de que el
-  // presupuesto global las rechace: sin margen, el proceso muere (AUD-018).
-  if (siPocaRam(t, 250, "las 16 M de celdas declaradas")) return;
+test("hostil: el presupuesto global de celdas se aplica al documento", () => {
   // 4 colecciones de 1.000.000 filas x 4 campos: cada una cabe en `celdas` (5 M)
   // y en `filas` (2 M), y las filas suman exactamente `filasTotal` (4 M), pero
   // las celdas suman 16 M, por encima de `celdasTotal` (12 M).
