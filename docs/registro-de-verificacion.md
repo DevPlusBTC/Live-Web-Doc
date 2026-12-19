@@ -1142,3 +1142,41 @@ tres se **reproducen antes de corregir** (evidencia «falla antes» en
 | `node tools/size-budget.js` | **dentro de 70 KB** |
 | `npm run build:examples` | byte-idéntico |
 
+## Gate de cierre de fase (`npm run fase`)
+
+`tools/cierre-de-fase.js` es el instrumento que sostiene la firma de una fase.
+No es parte de `npm test` y no opina: recopila evidencia y cae si algo no la
+sostiene.
+
+**Cinco barridas:**
+
+1. **Identidad** — el árbol tiene que estar limpio; el veredicto queda atado a
+   un commit, un hash de árbol y una versión coherente (`package.json`,
+   `pyproject.toml`, `__init__.py`).
+2. **Suites canónicas** — `npm test`, `validate`, `python:test`, `cross:check`,
+   `audit`, `fuzz`, `size-budget`, idempotencia de las demos, `agent:check
+   --strict` y `pentest`.
+3. **Falsabilidad** — siete mutaciones inyectadas en una copia del árbol, cada
+   una de las cuales **debe** volver rojo un test. Si un test no puede fallar,
+   no es cobertura. Esto es lo que destapó tres coberturas falsas.
+4. **Lectura adversaria** — recorrido del código por clases de fallo
+   (`|| null`, asignación por clave, `writeFileSync`, `JSON.parse`,
+   `Buffer.concat`, `Math.random`, `Number`/`parseInt`) con las ocurrencias
+   que hay que revisar a mano.
+5. **Veredicto** — `APROBADA` solo si las cinco barridas sostienen la firma.
+   Las reservas (evaluación humana, Firefox omitido, PyPI, IANA) se declaran
+   por escrito, no se esconden.
+
+**Las siete mutaciones:** symlink en `fileHub`, escritura no atómica, `__proto__`
+en `mergeCrdtRow` (las dos ramas), `offset || null`, `offset or None` en Python,
+`GZIP_MAX` sin cota, y respuesta no-array en `stream`.
+
+**Hallazgo del primer gate:** cuatro de las siete mutaciones no eran detectadas.
+Dos causas: una mutación mal elegida (solo tocaba una rama) y **tres coberturas
+falsas** (no existía ningún test para `stream` no-array, para la atomicidad de
+la escritura ni para el `offset` 0 en Python). Las tres se corrigieron; el gate
+volvió a dar verde en las siete.
+
+El informe se escribe en `~/privado/cierres/cierre-<fecha>.md`, fuera del
+repositorio, para no ensuciar el árbol que acaba de limpiarse.
+

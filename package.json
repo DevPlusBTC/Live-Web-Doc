@@ -44,7 +44,8 @@
     "gen:sismos": "node tools/gen-sismos.js",
     "benchmarks": "node tools/benchmarks.js",
     "benchmarks:all": "node tools/benchmarks.js --navegador=chromium,webkit",
-    "pentest": "node tools/pentest.js"
+    "pentest": "node tools/pentest.js",
+    "fase": "node tools/cierre-de-fase.js"
   },
   "keywords": [
     "livewebdoc",

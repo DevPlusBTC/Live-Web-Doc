@@ -124,3 +124,12 @@ pentest pasó de 9 a **12 escenarios** y la medición de memoria a tres motores 
 25 repeticiones. **Deuda técnica:** ninguna abierta. El presupuesto global de filas/celdas (H2)
 se corrigió en `0.2.9` (pre-escaneo sin reserva, ~284 MB → 50 MB).
 
+## Gate de cierre de fase
+
+Cada fase se cierra con `npm run fase` (`tools/cierre-de-fase.js`), que además
+de las suites inyecta **siete mutaciones** y exige que un test se vuelva rojo
+con cada una. Su primer uso, sobre `0.2.10`, destapó **tres coberturas falsas**
+que los tests existentes no cubrían (respuesta no-array en `stream`, atomicidad
+de la escritura en `fileHub` y `offset`/`limit` 0 en el parser Python); están
+corregidas y el gate ahora las detecta. El detalle está en
+`docs/registro-de-verificacion.md`.
