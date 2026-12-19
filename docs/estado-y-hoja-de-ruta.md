@@ -394,9 +394,19 @@ pública es 0.2** (no hay migración desde ninguna versión anterior).
 `lwdpy-0.2.9-py3-none-any.whl` y `lwdpy-0.2.9.tar.gz` (subidos a la Release,
 `twine check` PASSED).
 
-**Sigue pendiente de credenciales o terceros:** la **revocación manual** de los
-tokens de GitHub anteriores (el 3º sigue activo; el 4º y el 5º se borraron del
-disco con `shred -u`) y la **publicación en PyPI** (token). **Fuera de alcance:**
-grafos, nativo, backend, localización, matriz móvil, lector real, MIME IANA (D3)
-y publicación en npm (decisión tomada).
+**Pendientes que requieren credenciales o personas** (el detalle y las
+instrucciones exactas están en `privado/pendientes-instrucciones.md`):
+
+- **Revocar los tokens de GitHub** (el 3º sigue activo; el 4º, el 5º y el del
+  chat están borrados del disco pero sin revocar): la API no los revoca sin su
+  valor ni scopes de administrador.
+- **Publicar en PyPI** (no hay credenciales: `~/.pypirc` ausente y keyring vacío).
+- **Imagen de social preview**: el asset está en `assets/social-preview.png`, pero
+  GitHub no la expone por API; se sube a mano en *Settings*.
+- **Evaluación humana a11y/UX**: requiere 2–4 personas.
+- **Registro del MIME en IANA**: borrador listo en `docs/registro-iana.md`.
+- **Pentester externo e independiente**: lo pide el pliego.
+
+**Fuera de alcance (decidido):** grafos, nativo, backend, localización, matriz
+móvil, lector real y publicación en npm.
 
