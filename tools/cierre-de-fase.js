@@ -89,40 +89,41 @@ const CLASES = [
 const MUTACIONES = {
   "symlink-filehub": {
     fichero: "src/transport.js",
-    buscar: "if (esEnlace(ruta)) {",
-    reemplazar: "if (false && esEnlace(ruta)) {"
+    cambios: [["if (esEnlace(ruta)) {", "if (false && esEnlace(ruta)) {"]]
   },
   "no-atomica": {
     fichero: "src/transport.js",
-    buscar: "escribirAtomico(ficheroDe(doc.nodeId), JSON.stringify(st));",
-    reemplazar: "fs.writeFileSync(ficheroDe(doc.nodeId), JSON.stringify(st), \"utf8\");"
+    cambios: [["escribirAtomico(ficheroDe(doc.nodeId), JSON.stringify(st));",
+                "fs.writeFileSync(ficheroDe(doc.nodeId), JSON.stringify(st), \"utf8\");"]]
   },
   "proto-crdt": {
     fichero: "src/core.js",
-    buscar: "if (c >= 0 && rowA && rowA[f] !== undefined) { ponerCampo(row, f, rowA[f]); ponerCampo(stamps, f, sa); }",
-    reemplazar: "if (c >= 0 && rowA && rowA[f] !== undefined) { row[f] = rowA[f]; stamps[f] = sa; }"
+    cambios: [
+      ["if (c >= 0 && rowA && rowA[f] !== undefined) { ponerCampo(row, f, rowA[f]); ponerCampo(stamps, f, sa); }",
+       "if (c >= 0 && rowA && rowA[f] !== undefined) { row[f] = rowA[f]; stamps[f] = sa; }"],
+      ["else if (rowB && rowB[f] !== undefined) { ponerCampo(row, f, rowB[f]); ponerCampo(stamps, f, sb); }",
+       "else if (rowB && rowB[f] !== undefined) { row[f] = rowB[f]; stamps[f] = sb; }"]
+    ]
   },
   "offset-nulo": {
     fichero: "src/lwd.js",
-    buscar: "offset: def.offset != null ? def.offset : null,",
-    reemplazar: "offset: def.offset || null,"
+    cambios: [["offset: def.offset != null ? def.offset : null,", "offset: def.offset || null,"]]
   },
   "parser-python-cero": {
     fichero: "python/lwdpy/parser.py",
-    buscar: "\"offset\": d.get(\"offset\") if d.get(\"offset\") is not None else None,",
-    reemplazar: "\"offset\": d.get(\"offset\") or None,"
+    cambios: [["\"offset\": d.get(\"offset\") if d.get(\"offset\") is not None else None,",
+                "\"offset\": d.get(\"offset\") or None,"]]
   },
   "gzip-sin-cota": {
     fichero: "src/codec.js",
-    buscar: "var GZIP_MAX = 256 * 1024 * 1024;",
-    reemplazar: "var GZIP_MAX = 256 * 1024 * 1024 * 1024;"
+    cambios: [["var GZIP_MAX = 256 * 1024 * 1024;", "var GZIP_MAX = 256 * 1024 * 1024 * 1024;"]]
   },
   "stream-no-array": {
     fichero: "src/stream.js",
-    buscar: "if (!Array.isArray(filas)) {",
-    reemplazar: "if (false && !Array.isArray(filas)) {"
+    cambios: [["if (!Array.isArray(filas)) {", "if (false && !Array.isArray(filas)) {"]]
   }
 };
+
 
 /* Heurísticas de la lectura adversaria: construcciones donde un autor suele
  * no ver el fallo porque ya cree que está bien. */
@@ -181,7 +182,7 @@ function barridaSuites() {
   const chequeos = [
     ["npm test", "npm test", function (s) { const m = s.match(/# fail\s+(\d+)/); return m && Number(m[1]) === 0; }, "# fail 0"],
     ["validate", "npm run validate", function (s) { return /, 0 fallos/.test(s) && !/^FALLO/m.test(s); }, "0 fallos"],
-    ["python:test", "npm run python:test", function (s) { return /\nOK\b/.test(s); }, "OK"],
+    ["python:test", "npm run python:test", function (s) { return /^OK\b/m.test(s); }, "OK"],
     ["cross:check", "npm run cross:check", function (s) { return /0 diferencias/.test(s); }, "0 diferencias"],
     ["audit", "npm run audit", function (s) { return !/fallos? [^0]/.test(s.replace(/0 fallos/g, "")); }, "0 fallos"],
     ["fuzz", "node tools/fuzz.js --semilla=20261216", function (s) { return /0 fallos/.test(s); }, "0 fallos"],
@@ -219,11 +220,17 @@ function barridaFalsabilidad() {
     const ruta = path.join(copia, mut.fichero);
     if (!fs.existsSync(ruta)) { falla("falsabilidad", clase.id + ": el fichero " + mut.fichero + " no existe en la copia"); continue; }
     const original = fs.readFileSync(ruta, "utf8");
-    if (original.indexOf(mut.buscar) < 0) {
-      falla("falsabilidad", clase.id + " (" + clase.mutacion + "): el patrón ya no está en " + mut.fichero + " — la tabla de mutaciones quedó vieja");
+    let mutado = original;
+    let falta = null;
+    for (const [antes, despues] of mut.cambios) {
+      if (mutado.indexOf(antes) < 0) { falta = antes.slice(0, 60); break; }
+      mutado = mutado.replace(antes, despues);
+    }
+    if (falta) {
+      falla("falsabilidad", clase.id + " (" + clase.mutacion + "): el patrón ya no está en " + mut.fichero + " (\"" + falta + "…) — la tabla de mutaciones quedó vieja");
       continue;
     }
-    fs.writeFileSync(ruta, original.replace(mut.buscar, mut.reemplazar));
+    fs.writeFileSync(ruta, mutado);
     const esPython = clase.test.indexOf(".py") >= 0 || mut.fichero.indexOf(".py") >= 0;
     const cmd = esPython
       ? "cd python && python3 -m unittest tests.test_parser"

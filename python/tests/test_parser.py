@@ -36,6 +36,28 @@ class TestParserHTML(unittest.TestCase):
         finally:
             os.unlink(ruta)
 
+    def test_view_offset_limit_cero(self):
+        """AUD-019-03: el 0 es un valor válido, no una ausencia."""
+        ruta = escribir('<lwd-view name="v">{"offset":0,"limit":0}</lwd-view>'
+                        '<lwd-schema>{"collections":{}}</lwd-schema>')
+        try:
+            doc = load_file(ruta)
+            vista = doc["views"][0]
+            self.assertEqual(vista["offset"], 0)
+            self.assertEqual(vista["limit"], 0)
+        finally:
+            os.unlink(ruta)
+
+    def test_view_sin_offset_limit_es_none(self):
+        ruta = escribir('<lwd-view name="v"></lwd-view>'
+                        '<lwd-schema>{"collections":{}}</lwd-schema>')
+        try:
+            doc = load_file(ruta)
+            self.assertIsNone(doc["views"][0]["offset"])
+            self.assertIsNone(doc["views"][0]["limit"])
+        finally:
+            os.unlink(ruta)
+
     def test_atributos_sin_comillas(self):
         ruta = escribir('<lwd-view name=v></lwd-view>'
                         '<lwd-schema>{"collections":{}}</lwd-schema>')

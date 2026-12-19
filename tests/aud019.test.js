@@ -75,6 +75,34 @@ test("AUD-019-01: fileHub sigue escribiendo con normalidad sin symlink", async (
   fs.rmSync(base, { recursive: true, force: true });
 });
 
+test("AUD-019-01: si el renombrado falla, el estado anterior no se corrompe", async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "lwd-aud019-atom-"));
+  const dir = path.join(base, "hub");
+  fs.mkdirSync(dir);
+  const d = doc("x");
+  const h = T.fileHub(d, { dir: dir, peers: [], interval: 15 });
+  await new Promise((r) => setTimeout(r, 120));
+  h.stop();
+  const ruta = path.join(dir, "lwd-x.lwd.json");
+  assert.ok(fs.existsSync(ruta), "no se escribió el estado");
+  const antes = fs.readFileSync(ruta, "utf8");
+
+  /* Simula un corte a mitad: el `rename` que consolida el estado falla. El
+   * fichero ya existente tiene que quedar intacto (escritura atómica). */
+  const fsReal = require("fs");
+  const original = fsReal.renameSync;
+  fsReal.renameSync = function () { throw new Error("simulado: el renombrado falló"); };
+  const h2 = T.fileHub(d, { dir: dir, peers: [], interval: 15 });
+  try {
+    await new Promise((r) => setTimeout(r, 120));
+  } finally {
+    h2.stop();
+    fsReal.renameSync = original;
+  }
+  assert.equal(fs.readFileSync(ruta, "utf8"), antes, "el estado anterior se corrompió");
+  fs.rmSync(base, { recursive: true, force: true });
+});
+
 /* ---------------- AUD-019-02: `__proto__` en la fusión CRDT ---------------- */
 
 test("AUD-019-02: la fusión CRDT conserva un campo llamado __proto__", () => {

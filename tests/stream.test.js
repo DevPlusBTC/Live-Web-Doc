@@ -55,6 +55,21 @@ test("stream: una fuente con pull aplica las filas y es cancelable", async () =>
   assert.ok(typeof handle.last === "string" && handle.last.length > 0, "registra la hora del último pull");
 });
 
+test("stream: una respuesta que no es un array no vacía la colección", async () => {
+  const d = docCrdt([{ id: 1, x: "a" }]);
+  const hub = createHub(d);
+  let llamadas = 0;
+  const handle = hub.stream("t", {
+    interval: 20,
+    pull: () => { llamadas++; return llamadas === 1 ? { id: 2 } : [{ id: 1, x: "a" }]; }
+  });
+  await new Promise((r) => setTimeout(r, 130));
+  handle.stop();
+  assert.equal(d.collection("t").length, 1, "la colección se vació con una respuesta que no era un array");
+  assert.equal(d.collection("t")[0].id, 1, "se perdió la fila que ya estaba");
+  assert.match(String(handle.error), /array/i, "el error no se registró");
+});
+
 test("stream: un pull que falla no rompe el hub y registra el error", async () => {
   const d = docCrdt([]);
   const hub = createHub(d);
